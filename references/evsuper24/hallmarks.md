@@ -57,3 +57,6 @@ shape from the picture. All seven hallmarks are present.
 
 `refs.json` holds the last prompt of each view. Seeds: side 4, three-quarter
 front 4, three-quarter rear 2, front 4, rear 4, dashboard 5.
+
+Before a build: redraw. These pictures read as a particular maker's car (the wedge nose, the side intakes and
+the engine cover), and every car here is an original design.
