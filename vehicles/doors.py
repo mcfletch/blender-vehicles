@@ -1,7 +1,11 @@
-"""The doors: cut from the body with a shut-line gap, each its own object hinged at its front edge."""
+"""The doors: cut from the body with a shut-line gap, each its own object, hinged or sliding.
+
+A hinged side door's origin is on its hinge line at its front edge, a barn
+door's on its outer edge, and a sliding door's on its own front edge. What a
+door takes of the greenhouse (:mod:`vehicles.cabin`) is parented to it.
+"""
 from __future__ import annotations
 
-import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -11,47 +15,47 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from vehicles.greenhouse import PILLAR_DEPTH, Greenhouse
+from vehicles.openings import barn_outline, door_outline, side_openings
 from vehicles.parts import onto_body, side_mirror, tube
-from vehicles.profile import Point, at, inset_polygon
+from vehicles.profile import Point, along, at, inset_polygon
 from vehicles.scene import Build
-from vehicles.solids import apply_boolean, apply_modifiers, copy_object, loft, side_prism
+from vehicles.solids import apply_boolean, apply_modifiers, box, copy_object, front_prism, loft, side_prism
+from vehicles.surface import face
 
-__all__ = ['Door', 'door_outline', 'doors', 'leaves']
-
-#: Which way the outline's lower corners turn: +1 rounds the corners at the foot of the door.
-CORNER_TURN = 1.0
-
-
-def door_outline(car: Build, inset: float) -> list[Point]:
-    """The door's outline on the side view, ``(s, z)``, brought in by ``inset`` all round below the belt: its front edge leans
-    forward from the A pillar's foot at the belt down to the sill, and its lower corners are rounded."""
-    d, belt = car.spec.doors, car.spec.belt_z
-    f, ff, r, b, t, c = d.front + inset, d.front_foot + inset, d.rear - inset, d.bottom_z + inset, d.top_z, d.corner
-    arc = lambda cs, cz, a0: [(cs + c * math.cos(a), cz + CORNER_TURN * c * math.sin(a)) for a in np.linspace(a0, a0 + math.pi / 2, 7)]
-    top_front = f + (f - ff) * (t - belt) / (belt - b)
-    return [(top_front, t)] + arc(ff + c, b + c, math.pi) + arc(r - c, b + c, math.pi * 1.5)[1:] + [(r, t)]
+__all__ = ['Door', 'doors', 'hinged', 'leaves']
 
 
 @dataclass(frozen=True)
 class Door:
-    """One door of each side: its name's end, its opening's outline and the same brought in by the shut line's gap, its hinge's
-    ``s`` and the line of its handle."""
+    """A side door: its name's end, how it moves ('hinge' or 'slide'), its opening's outline and the same brought in by the
+    shut line's gap, the ``s`` of its origin and the line of its handle. A door with a ``frame`` takes the greenhouse's wall."""
 
-    suffix: str                       # '' for the front door, 'rear_' for the rear: the group is 'door.<suffix><side>'
+    key: str                          # the group is 'door.<key>'
+    kind: str
     outline: list[Point]
     panel: list[Point]
     hinge_s: float
     handle: Sequence[Point]
+    frame: bool = False
 
 
-def leaves(car: Build) -> list[Door]:
-    """The doors of one side, front first."""
+def leaves(car: Build, label: str) -> list[Door]:
+    """The doors of the ``label`` side, front to back."""
     d = car.spec.doors
-    out = [Door('', door_outline(car, 0.0), door_outline(car, d.gap), d.hinge_s, d.handle)]
-    if d.second is not None:
-        outline = list(d.second.outline)
-        out.append(Door('rear_', outline, inset_polygon(outline, d.gap), d.second.hinge_s, d.second.handle))
+    out = []
+    for key, outline in side_openings(car.spec, label):
+        if key.startswith('slide_'):
+            out.append(Door(key, 'slide', outline, inset_polygon(outline, d.gap), min(s for s, _z in outline), d.slide.handle, True))
+        elif key.startswith('rear_'):
+            out.append(Door(key, 'hinge', outline, inset_polygon(outline, d.gap), d.second.hinge_s, d.second.handle))
+        else:
+            out.append(Door(key, 'hinge', outline, door_outline(d, car.spec.belt_z, d.gap), d.hinge_s, d.handle, d.framed))
     return out
+
+
+def hinged(car: Build, label: str) -> list[Door]:
+    """The hinged doors of the ``label`` side, front first: neighbours among them close against a post."""
+    return [leaf for leaf in leaves(car, label) if leaf.kind == 'hinge']
 
 
 def _crossings(outline: Sequence[tuple[float, float]], z: float) -> list[float]:
@@ -68,10 +72,9 @@ def _posts(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     window = Greenhouse(c)
     sill = c.foot_z - 0.16              # where the sweep to the window starts
     made = []
-    found = leaves(car)
-    for k, ahead in enumerate(found[:-1]):
-        pillar = c.pillars[k] if k < len(c.pillars) else None
-        for side, label in ((-1, 'left'), (1, 'right')):
+    for side, label in ((-1, 'left'), (1, 'right')):
+        for k, ahead in enumerate(hinged(car, label)[:-1]):
+            pillar = c.pillars[k] if k < len(c.pillars) else None
             rings = []
             for z in [*np.linspace(inside.floor_z - 0.02, sill, 12, endpoint=False), *np.linspace(sill, c.foot_z, 7)]:
                 shut = max(_crossings(ahead.outline, min(max(z, spec.doors.bottom_z + 0.05), spec.doors.top_z - 0.05)))
@@ -128,39 +131,121 @@ def _shut_gap(car: Build, body: bpy.types.Object, ahead: Door, behind: Door, x0:
     heights = [float(z) for z in np.linspace(spec.doors.bottom_z + 0.005, spec.doors.top_z - 0.005, 9)]
     front = [(max(_crossings(ahead.outline, z)) - 0.003, z) for z in heights]
     back = [(min(_crossings(behind.outline, z)) + 0.003, z) for z in heights]
-    opening = side_prism(car, 'cut.shut.%s' % behind.suffix, front + back[::-1], x0, x1, car.mat['paint'])
+    opening = side_prism(car, 'cut.shut.%s' % behind.key, front + back[::-1], x0, x1, car.mat['paint'])
     apply_boolean(car, body, opening, 'DIFFERENCE')
 
 
+def _hang(part: bpy.types.Object, door: bpy.types.Object, hinge: Vector) -> None:
+    part.parent = door
+    part.matrix_parent_inverse = Matrix.Translation(-hinge)
+
+
+def _placed(car: Build, door: bpy.types.Object, hinge: Vector) -> bpy.types.Object:
+    """``door`` with its origin moved to ``hinge``."""
+    door.data.transform(Matrix.Translation(-hinge))
+    door.location = hinge
+    return door
+
+
+def _track(car: Build, body: bpy.types.Object, leaf: Door, side: int) -> list[bpy.types.Object]:
+    """The track a sliding door runs in, along the body behind its opening, and returns the door's roller arm in it."""
+    slide = car.spec.doors.slide
+    if leaf.kind != 'slide' or slide is None or slide.track_z is None:
+        return []
+    end = max(_crossings(leaf.outline, slide.track_z), default=max(s for s, _z in leaf.outline))
+    run = along([(end + 0.02, slide.track_z), (min(end + slide.travel, car.spec.body.length - 0.25), slide.track_z)], 24)
+    for name, lift, radius in (('track', 0.004, 0.016), ('track.lip', 0.014, 0.006)):
+        points = onto_body(car, body, run, side, lift)
+        points = [(x, y, z + (0.016 if name == 'track.lip' else 0.0)) for x, y, z in points]
+        tube(car, car.name(name, leaf.key), points, radius, car.mat['dark'], profile=True)
+    grip = onto_body(car, body, [(end - 0.05, slide.track_z)], side, 0.012)
+    if not grip:
+        return []
+    return [box(car, car.name('door', leaf.key, 'roller'), grip[0], (0.03, 0.09, 0.035), car.mat['dark'], bevel=0.008)]
+
+
+def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carried: list[bpy.types.Object]) -> bpy.types.Object:
+    spec = car.spec
+    # from just inside the hollowed cabin's wall: any further out leaves a sheet of the body across the doorway
+    x0, x1 = side * min(0.70, spec.interior.half_width - 0.08), side * 1.6
+    opening = side_prism(car, 'cut.door.' + leaf.key, leaf.outline, x0, x1, car.mat['paint'])
+    near = x0 - side * 0.01
+    if leaf.kind == 'slide':          # a panel no deeper than it steps out, so it runs past the body behind it
+        near = side * (max(at(spec.body.half_width, s) for s, _z in leaf.outline) - max(spec.doors.slide.out - 0.01, 0.03))
+    panel = side_prism(car, 'cut.doorpanel.' + leaf.key, leaf.panel, near, x1, car.mat['paint'])
+    grip = onto_body(car, body, leaf.handle, side, 0.012)
+    door = copy_object(car, body, car.name('door', leaf.key))
+    apply_boolean(car, door, panel, 'INTERSECT')
+    parts = [] if leaf.frame else [_rail(car, body, leaf, side, leaf.key)]
+    parts += _track(car, body, leaf, side)
+    apply_boolean(car, body, opening, 'DIFFERENCE')
+    s = leaf.hinge_s
+    hinge = Vector((side * at(spec.body.half_width, s), car.y(s), spec.doors.hinge_z))
+    _placed(car, door, hinge)
+    parts.append(tube(car, car.name('door', leaf.key, 'handle'), grip, 0.009, car.mat['chrome']))
+    if leaf.key in ('left', 'right'):
+        parts += side_mirror(car, leaf.key, side)
+    for part in [*parts, *carried]:
+        _hang(part, door, hinge)
+    return door
+
+
+def _barn_doors(car: Build, body: bpy.types.Object, carried: dict[str, list[bpy.types.Object]]) -> list[bpy.types.Object]:
+    """The pair of doors in the tail, each hinged on an upright line at its outer edge, at the rearmost the tail stands there."""
+    spec, barn = car.spec, car.spec.doors.barn
+    if barn is None:
+        return []
+    length = spec.body.length
+    s0, s1 = length - 0.4, length + 0.3
+    made = []
+    whole = []
+    for side, label in ((-1, 'left'), (1, 'right')):
+        key = 'barn_' + label
+        outline = barn_outline(barn, side, spec.doors.gap * 2)
+        panel = front_prism(car, 'cut.doorpanel.' + key, inset_polygon(outline, 1e-4), s0, s1, car.mat['paint'])
+        door = copy_object(car, body, car.name('door', key))
+        apply_boolean(car, door, panel, 'INTERSECT')
+        whole.append((key, side, door))
+    opening = barn_outline(barn, 1, 0.0)[1:-1]
+    opening = [*opening, *[(-x, z) for x, z in reversed(opening)]]
+    apply_boolean(car, body, front_prism(car, 'cut.door.barn', opening, s0, s1, car.mat['paint']), 'DIFFERENCE')
+    backs = [face(spec.body, barn.half_width, float(z), tail=True) for z in np.linspace(barn.bottom_z, spec.cabin.foot_z - 0.02, 8)]
+    hinge_s = max(s for s in backs if s is not None)
+    for key, side, door in whole:
+        hinge = Vector((side * barn.half_width, car.y(hinge_s), spec.doors.hinge_z))
+        _placed(car, door, hinge)
+        parts = list(carried.get(key, []))
+        x = side * 0.09
+        at_s = face(spec.body, x, barn.handle_z, tail=True)
+        if key == 'barn_right' and at_s is not None:
+            y = car.y(at_s) - 0.02
+            parts.append(tube(car, car.name('door', key, 'handle'), [(x - 0.04, y, barn.handle_z), (x + 0.04, y, barn.handle_z)],
+                              0.011, car.mat['chrome'], profile=True))
+        for k, z in enumerate((barn.bottom_z + 0.14, spec.cabin.foot_z - 0.1)):        # the hinges' knuckles
+            knuckle_s = face(spec.body, side * (barn.half_width + 0.012), z, tail=True)
+            if knuckle_s is not None:
+                parts.append(box(car, car.name('hinge', key, '%d' % k), (side * (barn.half_width + 0.012), car.y(knuckle_s) - 0.008, z),
+                                 (0.04, 0.022, 0.09), car.mat['paint'], bevel=0.007))
+        for part in parts:
+            if part.name.startswith(car.name('hinge')):     # the knuckle's leaf stays on the body
+                continue
+            _hang(part, door, hinge)
+        made.append(door)
+    return made
+
+
 def doors(car: Build, body: bpy.types.Object, carried: dict[str, list[bpy.types.Object]]) -> list[bpy.types.Object]:
-    """The doors, cut from ``body``, each with its origin on the hinge line so it swings open about its local Z axis. The
-    handle, the front door's mirror and the parts in ``carried`` (by the group's end, such as ``rear_left``: the glass and trim
-    a door takes with it) are parented to it."""
+    """The doors, cut from ``body``, each with its origin on its hinge line, so it swings about its local Z axis, or at its
+    front edge for one that slides. The handle, the front door's mirror and the parts in ``carried`` (by the door's name, such
+    as ``rear_left``: what a door takes of the greenhouse) are parented to it."""
     spec = car.spec
     apply_modifiers(body)
     made = []
     _posts(car, body)                   # while the body's sides are whole, to stand the posts just inside them
     for side, label in ((-1, 'left'), (1, 'right')):
-        # from just inside the hollowed cabin's wall: any further out leaves a sheet of the body across the doorway
+        for leaf in leaves(car, label):
+            made.append(_side_door(car, body, leaf, side, carried.get(leaf.key, [])))
         x0, x1 = side * min(0.70, spec.interior.half_width - 0.08), side * 1.6
-        for leaf in leaves(car):
-            key = leaf.suffix + label
-            opening = side_prism(car, 'cut.door.' + key, leaf.outline, x0, x1, car.mat['paint'])
-            panel = side_prism(car, 'cut.doorpanel.' + key, leaf.panel, x0 - side * 0.01, x1, car.mat['paint'])
-            grip = onto_body(car, body, leaf.handle, side, 0.012)
-            door = copy_object(car, body, car.name('door', key))
-            apply_boolean(car, door, panel, 'INTERSECT')
-            rail = _rail(car, body, leaf, side, key)
-            apply_boolean(car, body, opening, 'DIFFERENCE')
-            hinge = Vector((side * at(spec.body.half_width, leaf.hinge_s), car.y(leaf.hinge_s), spec.doors.hinge_z))
-            door.data.transform(Matrix.Translation(-hinge))
-            door.location = hinge
-            handle = tube(car, car.name('door', key, 'handle'), grip, 0.009, car.mat['chrome'])
-            mirror = [] if leaf.suffix else side_mirror(car, label, side)
-            for part in [handle, rail, *mirror, *carried.get(key, [])]:
-                part.parent = door
-                part.matrix_parent_inverse = Matrix.Translation(-hinge)
-            made.append(door)
-        for ahead, behind in zip(leaves(car), leaves(car)[1:]):
+        for ahead, behind in zip(hinged(car, label), hinged(car, label)[1:]):
             _shut_gap(car, body, ahead, behind, x0, x1)
-    return made
+    return made + _barn_doors(car, body, carried)

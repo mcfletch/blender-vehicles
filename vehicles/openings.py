@@ -1,0 +1,130 @@
+"""Where the doors are and how each one moves, and the floor's rise over the wheels. NumPy alone, so it is checked outside Blender.
+
+A door is known by the end of its node's name: ``left`` and ``right`` for the
+front doors, ``rear_left`` and ``rear_right`` for a second hinged pair,
+``slide_left`` and ``slide_right`` for a sliding door, and ``barn_left`` and
+``barn_right`` for the pair in the tail. Outlines of side doors are ``(s, z)``
+on the side view; those of barn doors are ``(x, z)`` seen from behind.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+
+import numpy as np
+
+from vehicles.profile import Point, inset_polygon
+from vehicles.spec import BarnDoors, Doors, Spec
+
+__all__ = ['SIDES', 'barn_outline', 'door_keys', 'door_outline', 'floor_height', 'inside', 'motion', 'pose', 'side_openings',
+           'wheel_box']
+
+SIDES = ('left', 'right')
+
+#: The share of a sliding door's travel spent stepping out from the body before it runs back.
+STEP_OUT = 0.2
+
+#: How far a wheel box stands above the top of its wheel opening, and in from the tyre's inner face.
+BOX_OVER, BOX_IN = 0.03, 0.1
+
+
+def door_outline(doors: Doors, belt: float, inset: float) -> list[Point]:
+    """The front door's outline on the side view, brought in by ``inset``: ``doors.outline`` where one is drawn, and otherwise
+    a front edge leaning from the A pillar's foot at the ``belt`` down to the sill, with rounded lower corners."""
+    d = doors
+    if d.outline is not None:
+        return inset_polygon(d.outline, inset) if inset else list(d.outline)
+    f, ff, r, b, t, c = d.front + inset, d.front_foot + inset, d.rear - inset, d.bottom_z + inset, d.top_z, d.corner
+    arc = lambda cs, cz, a0: [(cs + c * math.cos(a), cz + c * math.sin(a)) for a in np.linspace(a0, a0 + math.pi / 2, 7)]
+    top_front = f + (f - ff) * (t - belt) / (belt - b)
+    return [(top_front, t)] + arc(ff + c, b + c, math.pi) + arc(r - c, b + c, math.pi * 1.5)[1:] + [(r, t)]
+
+
+def barn_outline(barn: BarnDoors, side: int, gap: float) -> list[Point]:
+    """One barn door seen from behind, ``(x, z)``: ``side`` -1 for the left and 1 for the right, ``gap`` left between the two."""
+    near, far, low, high, c = 0.5 * gap, barn.half_width, barn.bottom_z, barn.top_z, barn.corner
+    arc = lambda cx, cz, a0: [(cx + c * math.cos(a), cz + c * math.sin(a)) for a in np.linspace(a0, a0 + math.pi / 2, 5)]
+    right = [(near, low), *arc(far - c, low + c, math.pi * 1.5), *arc(far - c, high - c, 0.0), (near, high)]
+    return [(side * x, z) for x, z in right]
+
+
+def inside(outline: Sequence[Point], a: float, b: float) -> bool:
+    """Whether the point ``(a, b)`` lies inside the closed ``outline``."""
+    hit = False
+    for (a0, b0), (a1, b1) in zip(outline, [*outline[1:], outline[0]]):
+        if (b0 > b) != (b1 > b) and a < a0 + (a1 - a0) * (b - b0) / (b1 - b0):
+            hit = not hit
+    return hit
+
+
+def side_openings(spec: Spec, label: str) -> list[tuple[str, list[Point]]]:
+    """The openings in the ``label`` side of the car, front to back: each door's name and its outline."""
+    d = spec.doors
+    out = [(label, door_outline(d, spec.belt_z, 0.0))]
+    if d.second is not None:
+        out.append(('rear_' + label, list(d.second.outline)))
+    if d.slide is not None and label in d.slide.sides:
+        out.append(('slide_' + label, list(d.slide.outline)))
+    return out
+
+
+def door_keys(spec: Spec) -> list[str]:
+    """Every door of the car, each side's hinged doors first, then the sliding doors and the barn doors."""
+    d = spec.doors
+    keys = [prefix + label for prefix in ('', *(['rear_'] if d.second is not None else [])) for label in SIDES]
+    if d.slide is not None:
+        keys += ['slide_' + label for label in SIDES if label in d.slide.sides]
+    if d.barn is not None:
+        keys += ['barn_' + label for label in SIDES]
+    return keys
+
+
+def motion(spec: Spec, key: str) -> dict:
+    """How the door ``key`` opens, in glTF's axes (+Y up, the nose toward -Z, +X to the car's right) about and from its node.
+
+    ``{'motion': 'hinge', 'hinge_axis', 'open_degrees'}``: turn the node about the axis by ``open_degrees``.
+    ``{'motion': 'slide', 'path'}``: move the node from where it is shut through each offset of ``path`` in turn, in
+    straight lines; the last is fully open.
+    """
+    outward = -1.0 if key.endswith('left') else 1.0
+    if key.startswith('slide_'):
+        slide = spec.doors.slide
+        assert slide is not None
+        out = outward * slide.out
+        return {'motion': 'slide', 'path': [[out, 0.0, 0.0], [out, 0.0, slide.travel]]}
+    if key.startswith('barn_'):
+        assert spec.doors.barn is not None
+        degrees = spec.doors.barn.open_degrees
+    else:
+        degrees = spec.doors.open_degrees
+    return {'motion': 'hinge', 'hinge_axis': [0.0, 1.0, 0.0], 'open_degrees': outward * degrees}
+
+
+def pose(how: dict, share: float) -> tuple[float, tuple[float, float, float]]:
+    """A door moving as ``how`` (:func:`motion`), ``share`` of the way open: the degrees it has turned and the offset it has
+    moved by, in glTF's axes. A sliding door's step out takes the first :data:`STEP_OUT` of its opening."""
+    if how['motion'] == 'hinge':
+        return share * how['open_degrees'], (0.0, 0.0, 0.0)
+    points = [(0.0, 0.0, 0.0), *map(tuple, how['path'])]
+    times = [0.0, *np.linspace(STEP_OUT, 1.0, len(points) - 1)]
+    x, y, z = (float(np.interp(share, times, [p[k] for p in points])) for k in range(3))
+    return 0.0, (x, y, z)
+
+
+def wheel_box(spec: Spec, s: float) -> tuple[float, float, float] | None:
+    """The box over the wheel whose opening reaches ``s``: the height of its top, and its inner side's distance from the middle.
+    None where no wheel opening is at ``s``."""
+    w = spec.wheels
+    for arch in (w.front_arch, w.rear_arch):
+        if min(p for p, _z in arch) - BOX_OVER <= s <= max(p for p, _z in arch) + BOX_OVER:
+            return max(z for _s, z in arch) + BOX_OVER, w.track - 0.5 * w.width - BOX_IN
+    return None
+
+
+def floor_height(spec: Spec, x: float, s: float, floor: float | None = None) -> float:
+    """The height of the floor at ``(x, s)``: ``floor`` (the cabin's when None), or the top of the wheel box standing there."""
+    base = spec.interior.floor_z if floor is None else floor
+    box = wheel_box(spec, s) if spec.interior.wheel_boxes else None
+    if box is None or abs(x) < box[1]:
+        return base
+    return max(base, box[0])

@@ -13,11 +13,17 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import ndimage
 
-__all__ = ['LINES', 'Line', 'edges', 'measure']
+__all__ = ['LINES', 'Line', 'edges', 'measure', 'required']
 
 #: The lines every side view is traced for.
 LINES = ('roof', 'windshield', 'backlight', 'side window', 'belt', 'hood', 'deck', 'nose', 'tail', 'sill', 'fender line',
          'front arch', 'rear arch', 'front bumper', 'rear bumper')
+
+
+def required(lid: bool) -> tuple[str, ...]:
+    """The lines a car's side view is traced for: all of :data:`LINES`, or without the deck for a body with no ``lid`` behind
+    its back window, as an estate or a van has none."""
+    return tuple(name for name in LINES if lid or name != 'deck')
 
 
 @dataclass(frozen=True)

@@ -11,10 +11,11 @@ import bpy
 from mathutils import Matrix, Vector
 
 from vehicles.lod import groups
+from vehicles.openings import motion, pose
 from vehicles.parts import tube
 from vehicles.scene import Build
 
-__all__ = ['CLOSEUPS', 'VIEWS', 'render_closeups', 'render_edges', 'render_levels', 'render_views']
+__all__ = ['CLOSEUPS', 'VIEWS', 'door_views', 'render_closeups', 'render_edges', 'render_levels', 'render_views']
 
 #: The standard views: name, direction from the car to the camera, and the lens, mm.
 VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24), 70.0), ('front', (0.0, 1.0, 0.08), 85.0),
@@ -23,6 +24,7 @@ VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24),
 
 #: The views a part is judged in: a toy-like grille, tail or seat shows here and not in the views of the whole car.
 CLOSEUPS = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open', 'underside')
+#: The extra pictures of a car with doors of other kinds (:func:`door_views`) are named as they are.
 
 
 def _camera(car: Build, name: str) -> bpy.types.Object:
@@ -63,6 +65,11 @@ def _fill(at_: Vector, watts: float, size: float) -> Iterator[None]:
         bpy.data.lights.remove(data)
 
 
+def _height(spec) -> float:
+    """How high the roof stands."""
+    return max(z for _s, z in spec.cabin.roof_line)
+
+
 def render_views(car: Build, directory: str, references: str | None = None, size: int = 1024) -> list[str]:
     """Render the car's views into ``directory`` and return their paths.
 
@@ -79,7 +86,8 @@ def render_views(car: Build, directory: str, references: str | None = None, size
     os.makedirs(directory, exist_ok=True)
     spec = car.spec
     written = []
-    middle = Vector((0.0, 0.0, 0.72))
+    top = _height(spec)
+    middle = Vector((0.0, 0.0, max(0.72, 0.5 * top)))
     cameras = os.path.join(references, 'cameras.json') if references else None
     if cameras and os.path.exists(cameras):
         with open(cameras) as handle:
@@ -112,6 +120,10 @@ def render_views(car: Build, directory: str, references: str | None = None, size
         else:
             d = Vector(direction).normalized()
             distance = reach * lens / 18.0 * (0.6 if name in ('front', 'rear') else 1.0)
+            if name in ('front', 'rear'):
+                distance = max(distance, 1.25 * top * lens / 36.0)       # a tall body is framed by its height
+            elif name == 'top':
+                distance += max(0.0, top - 1.45)
             _aim(cam, middle + d * distance, middle)
         scene.camera = cam
         _shoot(os.path.join(directory, name + '.png'))
@@ -140,10 +152,12 @@ def render_closeups(car: Build, directory: str) -> list[str]:
     nose, tail = car.y(0.0), car.y(spec.body.length)
     inside = spec.interior
     eye = driver_eye(car)
+    tall = max(1.0, _height(spec) / 1.5)            # a tall body is shot from further off, and aimed higher
     dash = Vector((-0.15, car.y(inside.dash_s), inside.dash_z - 0.05))
     shots = {
-        'close_nose': (Vector((0.9, nose + 2.0, 0.95)), Vector((0.05, nose, 0.62)), 70.0),
-        'close_tail': (Vector((-0.9, tail - 2.0, 1.05)), Vector((-0.05, tail, 0.68)), 70.0),
+        'close_nose': (Vector((0.9 * tall, nose + 2.0 * tall ** 2, 0.95 * tall)), Vector((0.05, nose, 0.62 * tall)), 70.0),
+        'close_tail': (Vector((-0.9 * tall, tail - 2.0 * tall ** 2, 1.05 * tall)), Vector((-0.05, tail, 0.68 * tall ** 1.5)),
+                       70.0),
         'close_dash': (Vector((0.1, eye.y - 0.2, eye.z + 0.02)), dash, 22.0),
         'close_seats': (Vector((0.35, dash.y - 0.12, inside.dash_z + 0.16)), Vector((-0.2, car.y(inside.seats[0]), 0.6)), 18.0),
     }
@@ -160,37 +174,64 @@ def render_closeups(car: Build, directory: str) -> list[str]:
         written.append(scene.render.filepath)
     with _fill(Vector((-3.0, car.y(inside.seats[0]), 1.6)), 90.0, 1.5):
         written.append(_cutaway(car, directory))
-    written.append(_doors_open(car, directory))
+    written += _doors_open(car, directory)
     written.append(_underside(car, directory))
     return written
 
 
-def _doors_open(car: Build, directory: str) -> str:
-    """The left side with every door swung open, from the front quarter: what stands in the way in, how thick each edge is and
-    what the doors leave behind show only here."""
-    found = groups(car)
-    moved = []
-    for key, group in found.items():
-        if group.kind != 'door' or not key.endswith('left'):
-            continue
-        hinge = group.pivot.translation
-        swing = Matrix.Translation(hinge) @ Matrix.Rotation(math.radians(-55.0), 4, 'Z') @ Matrix.Translation(-hinge)
-        # a part parented to another of the group follows it
-        roots = [ob for ob in group.parts if ob.parent not in group.parts]
-        bpy.context.view_layer.update()
-        for ob in roots:
-            moved.append((ob, ob.matrix_world.copy()))
-            ob.matrix_world = swing @ ob.matrix_world
-    middle = car.y(0.5 * (car.spec.wheels.front_s + car.spec.wheels.rear_s))
+def door_views(spec) -> list[str]:
+    """The pictures of the doors swung or slid open that a car of ``spec`` has: ``doors_open``, its left side from the front
+    quarter; ``doors_open_right`` where the right side has a door of its own kind; and ``doors_open_rear`` for barn doors."""
+    d = spec.doors
+    right = d.slide is not None and 'right' in d.slide.sides
+    return ['doors_open', *(['doors_open_right'] if right else []), *(['doors_open_rear'] if d.barn is not None else [])]
+
+
+def _doors_open(car: Build, directory: str) -> list[str]:
+    """Each of :func:`door_views` with the doors it shows open: what stands in the way in, how thick each edge is and what the
+    doors leave behind show only here."""
+    spec = car.spec
+    found = {key.split('.', 1)[1]: group for key, group in groups(car).items() if group.kind == 'door'}
+    middle = car.y(0.5 * (spec.wheels.front_s + spec.wheels.rear_s))
+    tall = max(1.0, _height(spec) / 1.45)
+    tail = car.y(spec.body.length)
+    shots = {
+        # which doors open, where the camera stands and what it looks at
+        'doors_open': (lambda key: key.endswith('left') and not key.startswith('barn'),
+                       Vector((-5.0 * tall, middle + 2.6 * tall, 2.1 * tall)), Vector((-0.6, middle, 0.7 * tall))),
+        'doors_open_right': (lambda key: key.endswith('right') and not key.startswith('barn'),
+                             Vector((5.0 * tall, middle + 1.6 * tall, 2.1 * tall)), Vector((0.6, middle, 0.7 * tall))),
+        'doors_open_rear': (lambda key: key.startswith('barn'), Vector((-2.4 * tall, tail - 4.6 * tall, 2.0 * tall)),
+                            Vector((0.0, tail, 0.7 * tall))),
+    }
     cam = _camera(car, 'cam.doors')
     cam.data.lens = 55.0
-    _aim(cam, Vector((-5.0, middle + 2.6, 2.1)), Vector((-0.6, middle, 0.7)))
     bpy.context.scene.camera = cam
-    path = os.path.join(directory, 'doors_open.png')
-    _shoot(path)
-    for ob, was in moved:
-        ob.matrix_world = was
-    return path
+    written = []
+    for name in door_views(spec):
+        opens, position, target = shots[name]
+        moved = []
+        for key, group in found.items():
+            if not opens(key):
+                continue
+            degrees, (x, y, z) = pose(motion(spec, key), 0.85 if key.startswith(('left', 'right', 'rear')) else 1.0)
+            hinge = group.pivot.translation
+            swing = (Matrix.Translation(Vector((x, -z, y))) @ Matrix.Translation(hinge)            # glTF's axes to Blender's
+                     @ Matrix.Rotation(math.radians(degrees), 4, 'Z') @ Matrix.Translation(-hinge))
+            # a part parented to another of the group follows it
+            roots = [ob for ob in group.parts if ob.parent not in group.parts]
+            bpy.context.view_layer.update()
+            for ob in roots:
+                moved.append((ob, ob.matrix_world.copy()))
+                ob.matrix_world = swing @ ob.matrix_world
+        _aim(cam, position, target)
+        path = os.path.join(directory, name + '.png')
+        with _fill(Vector((position.x * 0.5, position.y * 0.5 + target.y * 0.5, 1.6)), 40.0 if spec.bay is not None else 0.0, 1.5):
+            _shoot(path)
+        written.append(path)
+        for ob, was in moved:
+            ob.matrix_world = was
+    return written
 
 
 def _underside(car: Build, directory: str) -> str:
@@ -263,8 +304,9 @@ def _cutaway(car: Build, directory: str) -> str:
     inside = car.spec.interior
     figure = _driver(car)
     cam = _camera(car, 'cam.cutaway')
-    cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.6
-    cam.location = Vector((-10.0, car.y(0.5 * (inside.dash_s + inside.seats[0])), 0.78))
+    top = _height(car.spec)
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', max(2.6, 1.2 * top)
+    cam.location = Vector((-10.0, car.y(0.5 * (inside.dash_s + inside.seats[0])), max(0.78, 0.5 * top)))
     cam.rotation_euler = (math.pi / 2, 0.0, -math.pi / 2)
     cam.data.clip_start = 10.0 + inside.driver_x - 0.13
     scene.camera = cam

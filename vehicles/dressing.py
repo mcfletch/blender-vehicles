@@ -26,36 +26,39 @@ GRAIN = (1.6, 0.25)
 
 
 def dressing(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
-    """Put on ``car``'s woodgrain, mouldings and roof rack. Call once the body's openings are cut and before the doors are."""
+    """Put on ``car``'s woodgrain, mouldings, swages and roof rack. Call once the body's openings are cut and before the doors are."""
     spec = car.spec
     parts: list[bpy.types.Object] = []
     if spec.woodgrain is not None:
         parts += _woodgrain(car, body)
     for k, line in enumerate(spec.mouldings):
         parts += _moulding(car, body, 'moulding.%d' % k, line, 0.008)
+    for k, line in enumerate(spec.swages):          # painted ribs, standing half out of the panel
+        parts += _moulding(car, body, 'swage.%d' % k, line, 0.011, material='paint', lift=0.0)
     if spec.rack is not None:
         parts += _rack(car)
     return parts
 
 
-def _spans(car: Build, z: float) -> list[tuple[str | None, float]]:
-    """Each shut line's ``s`` at height ``z`` with the group of what follows it: the doors' edges, front to back."""
+def _spans(car: Build, z: float, label: str) -> list[tuple[str | None, float]]:
+    """Each shut line's ``s`` at height ``z`` on the ``label`` side, with the door that starts there (None where one ends):
+    the doors' edges, front to back."""
     out: list[tuple[str | None, float]] = []
-    for leaf in leaves(car):
+    for leaf in leaves(car, label):
         crossings = []
         for (s0, z0), (s1, z1) in zip(leaf.outline, [*leaf.outline[1:], leaf.outline[0]]):
             if min(z0, z1) <= z <= max(z0, z1) and z0 != z1:
                 crossings.append(s0 + (s1 - s0) * (z - z0) / (z1 - z0))
         if crossings:
-            out.append((leaf.suffix, min(crossings)))
+            out.append((leaf.key, min(crossings)))
             out.append((None, max(crossings)))
     return out
 
 
-def _pieces(car: Build, line: list[Point]) -> list[tuple[str | None, list[Point]]]:
-    """``line`` parted at the shut lines, each piece with the end of its door's group, None for the body's."""
+def _pieces(car: Build, line: list[Point], label: str) -> list[tuple[str | None, list[Point]]]:
+    """``line`` on the ``label`` side parted at the shut lines, each piece with its door's name, None for the body's."""
     z = sum(z for _s, z in line) / len(line)
-    spans = _spans(car, z)
+    spans = _spans(car, z, label)
     cuts: list[float] = []
     owners: list[str | None] = [None]
     for owner, s in spans:
@@ -69,21 +72,23 @@ def _pieces(car: Build, line: list[Point]) -> list[tuple[str | None, list[Point]
     return [(owners[sum(c < m for c in cuts)], piece) for m, piece in zip(middles, pieces)]
 
 
-def _keep(part: bpy.types.Object, owner: str | None, label: str) -> bpy.types.Object:
+def _keep(part: bpy.types.Object, owner: str | None) -> bpy.types.Object:
     if owner is not None:
-        part['group'] = 'door.' + owner + label
+        part['group'] = 'door.' + owner
     return part
 
 
-def _moulding(car: Build, body: bpy.types.Object, name: str, line, radius: float) -> list[bpy.types.Object]:
+def _moulding(car: Build, body: bpy.types.Object, name: str, line, radius: float, material: str = 'chrome',
+              lift: float = 0.6) -> list[bpy.types.Object]:
+    """A strip of ``radius`` along ``line`` on each side, its axis ``lift`` radii off the panel."""
     made = []
     for side, label in ((-1, 'left'), (1, 'right')):
-        for k, (owner, piece) in enumerate(_pieces(car, along(line, 96))):
-            points = onto_body(car, body, along(piece, max(3, int((piece[-1][0] - piece[0][0]) / 0.04))), side, radius * 0.6)
+        for k, (owner, piece) in enumerate(_pieces(car, along(line, 96), label)):
+            points = onto_body(car, body, along(piece, max(3, int((piece[-1][0] - piece[0][0]) / 0.04))), side, radius * lift)
             if len(points) < 2:
                 continue
-            strip = tube(car, car.name(name, label, str(k)), points, radius, car.mat['chrome'], profile=True)
-            made.append(_keep(strip, owner, label))
+            strip = tube(car, car.name(name, label, str(k)), points, radius, car.mat[material], profile=True)
+            made.append(_keep(strip, owner))
     return made
 
 
@@ -145,7 +150,7 @@ def _woodgrain(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     made = []
     for side, label in ((-1, 'left'), (1, 'right')):
-        for k, (owner, piece) in enumerate(_pieces(car, top)):
+        for k, (owner, piece) in enumerate(_pieces(car, top, label)):
             start, end = piece[0][0], piece[-1][0]
             columns = np.linspace(start, end, max(3, int((end - start) / 0.02)))
             rows, uvs = [], []
@@ -165,7 +170,7 @@ def _woodgrain(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
                 rows.append(row)
                 uvs.append(uv)
             if len(rows) > 1:
-                made.append(_keep(_sheet(car, car.name('wood', label, str(k)), rows, uvs, side < 0), owner, label))
+                made.append(_keep(_sheet(car, car.name('wood', label, str(k)), rows, uvs, side < 0), owner))
     made += _moulding(car, body, 'wood.top', wood.top, 0.009) + _moulding(car, body, 'wood.bottom', bottom, 0.009)
     if wood.tail:
         made += _tail_band(car, wood.top[-1][1], wood.bottom[-1][1])

@@ -79,6 +79,8 @@ def test_the_body_stands_outside_the_foot_of_the_side_windows(spec: Spec) -> Non
     house = Greenhouse(spec.cabin)
     close = []
     for s in np.arange(house.a_foot + 0.05, spec.cabin.back_corner - 0.3, 0.05):
+        if house.window_top(s) <= spec.cabin.foot_z:        # a blind wall may stand flush with the body: there is no glass
+            continue
         half, _marks = section(spec.body, s)
         for drop in (0.03, 0.06, 0.10):
             x = _outer_x(half, spec.cabin.foot_z - drop)
@@ -161,3 +163,31 @@ def test_side_glass_is_curved_from_the_belt_to_its_top(car: str) -> None:
     foot, top = cabin.foot_z, house.window_top(s)
     chord = 0.5 * (house.x(s, foot) + house.x(s, top))
     assert house.x(s, 0.5 * (foot + top)) - chord > 0.015
+
+
+def test_a_snapped_window_keeps_a_column_at_each_corner_of_its_top() -> None:
+    cabin = importlib.import_module('cars.coupe50').SPEC.cabin
+    plain, snapped = Greenhouse(cabin), Greenhouse(replace(cabin, snap_window=True))
+    assert len(snapped.stations()) == len(plain.stations())
+    assert np.all(np.diff(snapped.stations()) > 0)
+    inner = [s for s, _z in cabin.side_window if snapped.a_top < s < snapped.eave_end]
+    for s in inner:
+        assert np.min(np.abs(snapped.stations() - s)) < 1e-9, s
+
+
+def test_the_tail_may_be_rounded_in_plan_apart_from_the_windshield() -> None:
+    cabin = importlib.import_module('cars.coupe50').SPEC.cabin
+    plain, rounder = Greenhouse(cabin), Greenhouse(replace(cabin, back_plan=(2.0, 2.0)))
+    assert rounder.windshield() == pytest.approx(plain.windshield())
+    u = 0.6
+    header = cabin.backlight[1][0]
+    assert abs(rounder.roof_point(u, 1.0)[1] - header) > abs(plain.roof_point(u, 1.0)[1] - header)
+    assert rounder.backlight()[-1] == pytest.approx(rounder.roof()[-1], abs=1e-6)
+
+
+def test_a_rounded_back_turns_into_the_walls() -> None:
+    cabin = importlib.import_module('cars.coupe50').SPEC.cabin
+    row = Greenhouse(replace(cabin, back_plan=(4.0, 4.0))).backlight()[0]
+    (inner_x, inner_s, _), (x, s, _) = row[-2], row[-1]
+    assert abs(s - inner_s) > 2 * abs(x - inner_x)       # all but running fore and aft where it meets the side
+    assert s == pytest.approx(cabin.back_corner)

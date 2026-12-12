@@ -29,7 +29,8 @@ if HERE not in sys.path:
 
 from tools import sheet  # noqa: E402  the repository root has to be on the path first
 from vehicles.checks import Finding, judge  # noqa: E402
-from vehicles.contours import LINES, measure  # noqa: E402
+from vehicles.contours import measure, required  # noqa: E402
+from vehicles.roundness import has_lid  # noqa: E402
 
 #: The furthest, in metres, nine tenths of a traced line may be from an edge of the build.
 FAR = 0.04
@@ -45,7 +46,7 @@ def contours(car: str, out: str) -> list[Finding]:
     with open(path) as handle:
         traced = json.load(handle)
     mpp, lines = traced['mpp'], {k: [tuple(p) for p in v] for k, v in traced['lines'].items()}
-    untraced = [name for name in LINES if name not in lines]
+    untraced = [name for name in required(has_lid(importlib.import_module('cars.' + car).SPEC)) if name not in lines]
     findings = [Finding('every controlling line traced', not untraced, ', '.join(untraced), 'trace them in contours.json')]
     reference = Image.open(os.path.join(HERE, 'references', car, traced['picture'])).convert('RGB')
     built = sheet.on_white(os.path.join(out, 'edges.png')).resize(reference.size)
@@ -86,9 +87,11 @@ def main(argv: list[str]) -> int:
         print('check.py: the build failed')
         return 2
     sheet.main([args.car, '--out', out])
-    closeups = [(name, sheet.on_white(os.path.join(out, name + '.png')))
-                for name in ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open',
-                             'underside')]
+    with open(os.path.join(out, 'report.json')) as handle:
+        shot = [os.path.basename(path)[:-4] for path in json.load(handle)['views']]
+    names = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open', 'doors_open_right',
+             'doors_open_rear', 'underside')
+    closeups = [(name, sheet.on_white(os.path.join(out, name + '.png'))) for name in names if name in shot]
     sheet.grid(closeups, 2, 720).save(os.path.join(out, 'closeups.jpg'), quality=90)
     with open(os.path.join(out, 'measure.json')) as handle:
         found = json.load(handle)

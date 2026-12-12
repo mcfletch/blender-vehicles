@@ -25,6 +25,7 @@ from mathutils import Matrix, Vector
 
 from vehicles import glb
 from vehicles.interior import driver_eye, steering_axis
+from vehicles.openings import motion
 from vehicles.parts import rotation_to
 from vehicles.scene import Build
 from vehicles.spec import LevelOfDetail
@@ -220,7 +221,7 @@ def _gl(v: Sequence[float]) -> list[float]:
 
 def manifest(car: Build, found: dict[str, Group]) -> dict:
     """What a game needs to drive the car, in glTF's axes and in metres: the nodes that turn and the axes they turn about, the
-    wheels' radius, the doors' opening angles, the driver's eye and the car's size."""
+    wheels' radius, how each door swings or slides (:func:`vehicles.openings.motion`), the driver's eye and the car's size."""
     spec = car.spec
     w = spec.wheels
     wheels = []
@@ -231,9 +232,7 @@ def manifest(car: Build, found: dict[str, Group]) -> dict:
                        'position': _gl(g.pivot.translation), 'radius': w.radius,
                        # rolling forward turns the wheel the negative way about its axle
                        'spin_axis': [1.0, 0.0, 0.0], 'forward_sign': -1, 'steer_axis': [0.0, 1.0, 0.0], 'steer_degrees': w.steer_degrees})
-    doors = [{'node': car.name(key), 'hinge_axis': [0.0, 1.0, 0.0],
-              'open_degrees': spec.doors.open_degrees * (-1 if key.endswith('left') else 1)}
-             for key, g in sorted(found.items()) if g.kind == 'door']
+    doors = [{'node': car.name(key), **motion(spec, key.split('.', 1)[1])} for key, g in sorted(found.items()) if g.kind == 'door']
     return {
         'name': spec.name,
         'length': round(spec.body.length, 4),

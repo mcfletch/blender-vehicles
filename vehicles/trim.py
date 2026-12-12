@@ -5,6 +5,7 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+from vehicles.openings import barn_outline, inside
 from vehicles.parts import lathe, rotation_to, tube
 from vehicles.profile import at
 from vehicles.scene import Build
@@ -25,18 +26,29 @@ def trim(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     plate_z = t.plate_z if t.plate_z is not None else bumper.rear_z + 0.15
     badge_z = t.badge_z if t.badge_z is not None else at(spec.body.crown, 0.05) - 0.03
     rear_badge_z = t.rear_badge_z if t.rear_badge_z is not None else plate_z + 0.13
-    y = _surface(car, shell, 0.0, plate_z, front=False)
-    parts += _plate(car, 'rear', y - 0.006, plate_z)
+    y = _surface(car, shell, t.plate_x, plate_z, front=False)
+    parts += _on_door(car, _plate(car, 'rear', t.plate_x, y - 0.006, plate_z), t.plate_x, plate_z)
     front_z = t.front_plate_z if t.front_plate_z is not None else bumper.front_z - 0.03
-    parts += _plate(car, 'front', _foremost(car.collection.objects[car.name('bumper', 'front')], graph) + 0.006, front_z)
-    for name, z, front in (('front', badge_z, True), ('rear', rear_badge_z, False)):
-        y = _surface(car, shell, 0.0, z, front)
+    parts += _plate(car, 'front', 0.0, _foremost(car.collection.objects[car.name('bumper', 'front')], graph) + 0.006, front_z)
+    for name, x, z, front in (('front', 0.0, badge_z, True), ('rear', t.rear_badge_x, rear_badge_z, False)):
+        y = _surface(car, shell, x, z, front)
         sign = 1.0 if front else -1.0
-        parts.append(lathe(car, car.name('badge', name), [(0.0, 0.012), (0.03, 0.01), (0.042, 0.004), (0.045, -0.004)],
-                           car.mat['chrome'], 40, location=(0.0, y, z), rotation=rotation_to((0.0, sign, 0.0))))
+        badge = lathe(car, car.name('badge', name), [(0.0, 0.012), (0.03, 0.01), (0.042, 0.004), (0.045, -0.004)],
+                      car.mat['chrome'], 40, location=(x, y, z), rotation=rotation_to((0.0, sign, 0.0)))
+        parts += [badge] if front else _on_door(car, [badge], x, z)
     _exhaust(car)
     if t.wipers:
         _wipers(car, graph)
+    return parts
+
+
+def _on_door(car: Build, parts: list[bpy.types.Object], x: float, z: float) -> list[bpy.types.Object]:
+    """``parts`` at ``(x, z)`` on the tail, given to the barn door that stands there so they swing with it."""
+    barn = car.spec.doors.barn
+    for side, label in ((-1, 'left'), (1, 'right')):
+        if barn is not None and inside(barn_outline(barn, side, 0.0), x, z):
+            for part in parts:
+                part['group'] = 'door.barn_' + label
     return parts
 
 
@@ -58,13 +70,13 @@ def _foremost(ob: bpy.types.Object, graph: bpy.types.Depsgraph) -> float:
     return y
 
 
-def _plate(car: Build, end: str, y: float, z: float) -> list[bpy.types.Object]:
+def _plate(car: Build, end: str, middle: float, y: float, z: float) -> list[bpy.types.Object]:
     """A number plate in a chrome frame."""
     half, high = 0.16, 0.055
     edge = [(-half, -high), (half, -high), (half, high), (-half, high)]
-    frame = tube(car, car.name('plate', end, 'frame'), [(x, y, z + dz) for x, dz in edge], 0.007, car.mat['chrome'], profile=True,
+    frame = tube(car, car.name('plate', end, 'frame'), [(middle + x, y, z + dz) for x, dz in edge], 0.007, car.mat['chrome'], profile=True,
                  closed=True)
-    face = box(car, car.name('plate', end), (0.0, y, z), (2 * half, 0.012, 2 * high), car.mat['whitewall'], bevel=0.003)
+    face = box(car, car.name('plate', end), (middle, y, z), (2 * half, 0.012, 2 * high), car.mat['whitewall'], bevel=0.003)
     return [frame, face]
 
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from cars.coupe50 import SPEC
 from vehicles.roundness import LEAST, curves, flat
 from vehicles.surface import raked, section
@@ -46,3 +48,26 @@ def test_a_car_whose_back_window_reaches_the_tail_has_no_lid_to_crown() -> None:
     estate = replace(SPEC, cabin=replace(SPEC.cabin, backlight=((SPEC.body.length - 0.1, 1.0), SPEC.cabin.backlight[1])))
     assert 'lid crown' not in curves(estate)
     assert 'lid crown' in curves(SPEC)
+
+
+def test_a_wall_that_carries_the_side_up_to_the_roof_is_part_of_its_lean() -> None:
+    """A van's body side runs on into the greenhouse wall, so the side leans in all the way to the roof's edge."""
+    body = replace(BODY, shoulder_radius=0.0, tumble=(0.45, 0.01, 0.15))
+    car = replace(SPEC, body=body)
+    assert curves(car)['side lean above'] < LEAST['side lean above'][0]     # the greenhouse stands well in: the body's own lean
+    wide = max(x for x, _z in section(body, 0.5 * body.length)[0])
+    flush = replace(SPEC.cabin, belt_half_width=[(0.0, wide - 0.015), (9.0, wide - 0.015)],
+                    eave_half_width=[(0.0, wide - 0.12), (9.0, wide - 0.12)])
+    assert curves(replace(car, cabin=flush))['side lean above'] == pytest.approx(0.12, abs=0.01)
+
+
+def test_a_body_with_no_hood_shut_line_is_held_to_its_snout() -> None:
+    cab = replace(SPEC.cabin, windshield=((0.4, SPEC.cabin.windshield[0][1]), SPEC.cabin.windshield[1]))
+    car = replace(SPEC, body=replace(BODY, hood_shut=None), cabin=cab)
+    assert 'hood crown' in curves(car)
+    # measured ahead of the windshield's foot, not at a share of the length that lies under the glass
+    def domed(at_s: float) -> float:
+        crown = [(0.0, 0.8), (at_s - 0.1, 0.8), (at_s, 1.0), (at_s + 0.1, 0.8), (5.0, 0.8)]
+        return curves(replace(car, body=replace(car.body, crown=crown, fender=[(0.0, 0.8), (5.0, 0.8)])))['hood crown']
+
+    assert domed(0.3) > domed(0.15 * BODY.length) + 0.1

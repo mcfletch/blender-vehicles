@@ -13,10 +13,12 @@ from vehicles.profile import at
 from vehicles.spec import Spec
 from vehicles.surface import raked, section
 
-__all__ = ['LEAST', 'curves', 'flat']
+__all__ = ['LEAST', 'curves', 'flat', 'has_lid']
 
 #: The shortest trunk lid, in metres: a back window whose foot is nearer the tail than this leaves none.
 LID = 0.3
+#: A greenhouse whose foot stands this little inside the body's widest, in metres, is a wall continuing the body's side.
+CONTINUES = 0.06
 #: Each measure: the least of it, in metres, and what sets it.
 LEAST = {
     'roof fall': (0.05, 'Cabin.eave lower, or Cabin.roof_line higher, over the middle of the roof'),
@@ -33,8 +35,16 @@ LEAST = {
 }
 
 
+def has_lid(spec: Spec) -> bool:
+    """Whether metal lies flat behind the back window: an estate's or a van's window reaches the tail."""
+    return spec.cabin.backlight[0][0] < spec.body.length - LID
+
+
 def curves(spec: Spec) -> dict[str, float]:
-    """Each of :data:`LEAST`'s measures of ``spec``, in metres."""
+    """Each of :data:`LEAST`'s measures of ``spec``, in metres.
+
+    Where the greenhouse's wall continues the body's side, as on a van, the side's lean is measured to the roof's edge.
+    A body with no hood shut line has its snout's crown measured as its hood's."""
     body = spec.body
     length = body.length
 
@@ -58,17 +68,23 @@ def curves(spec: Spec) -> dict[str, float]:
     wide = max(x for x, _z in points)
     foot = at(body.bottom, middle) + 0.08
     low = max(x for x, z in points if abs(z - foot) < 0.05)
-    out = {'side lean above': wide - points[marks['crest']][0], 'side tuck below': wide - low}
+    house = Greenhouse(spec.cabin)
+    lean = wide - points[marks['crest']][0]
+    if wide - house.x(middle, spec.cabin.foot_z) <= CONTINUES:       # the greenhouse's wall carries the side up to the roof
+        lean = max(lean, wide - house.x(middle, house.eave_z(middle)))
+    out = {'side lean above': lean, 'side tuck below': wide - low}
     for end, k, sign in (('nose', 0, 1.0), ('tail', 1, -1.0)):
         tip = k * length
         out[end + ' corners'] = width(tip + sign * 0.45) - width(tip + sign * 0.02)
         out[end + ' top roll'] = top(tip + sign * 0.2) - top(tip + sign * 0.01)
         z = 0.5 * (at(body.bottom, tip) + at(body.shoulder, tip))
         out[end + ' bow'] = abs(raked(body, tip, z, 0.8 * at(body.half_width, tip)) - raked(body, tip, z, 0.0))
-    out['hood crown'] = crown(0.15 * length)
-    if spec.cabin.backlight[0][0] < length - LID:          # an estate's back window reaches the tail: it has no lid
+    if body.hood_shut is None:          # a cab-forward body: its snout, ahead of the windshield's foot
+        out['hood crown'] = crown(min(0.15 * length, 0.75 * spec.cabin.windshield[0][0]))
+    else:
+        out['hood crown'] = crown(0.15 * length)
+    if has_lid(spec):
         out['lid crown'] = crown(length - 0.4)
-    house = Greenhouse(spec.cabin)
     out['roof fall'] = house.spine_z(house.crown_s) - house.eave_z(house.crown_s)
     return out
 

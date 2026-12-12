@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 from vehicles.profile import Point, Table
 
 __all__ = [
-    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'Rack', 'RearDoor', 'RearFender',
-    'Scoop', 'Spec', 'Trim', 'Wheels', 'Woodgrain',
+    'BarnDoors', 'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'LoadBay', 'Rack',
+    'RearDoor', 'RearFender', 'Scoop', 'SlidingDoor', 'Spec', 'Trim', 'Wheels', 'Woodgrain',
 ]
 
 RGBA = tuple[float, float, float, float]
@@ -69,7 +69,8 @@ class Body:
     ``end_round`` is the radius the top and the floor roll over at the nose and
     the tail, and ``plan_round`` the radius of the corners seen from above; 0
     leaves an end square. ``cap_crease`` is how sharp the edge round each end
-    face is, 0 to 1. ``end_bow`` curves each end seen from above, and
+    face is, 0 to 1. ``hood_shut`` is None on a cab-forward body, which has no hood.
+    ``end_bow`` curves each end seen from above, and
     ``shoulder_radius`` rolls the side over into the top. The defaults are a
     rounded car; :mod:`vehicles.roundness` holds a car to the least of each.
 
@@ -88,7 +89,7 @@ class Body:
     bottom: Table
     half_width: Table
     sweep: Table
-    hood_shut: tuple[float, float]      # s of the hood's front and rear shut lines
+    hood_shut: tuple[float, float] | None    # s of the hood's front and rear shut lines; None for a body with no hood
     trunk_shut: float | None         # s of the trunk lid's front shut line
     front_fender: FrontFender = field(default_factory=FrontFender)
     rear_fender: RearFender = field(default_factory=RearFender)
@@ -154,6 +155,9 @@ class Cabin:
     shoulder: float = 0.7               # how round the roof's edge is: lower rounds it more
     header_plan: float = 4.0            # how square the headers are seen from above
     foot_plan: float = 3.0              # and the windows' feet
+    #: Superellipse exponents, (header, foot), that turn the back of the greenhouse round into its walls; None for a back
+    #: window shaped by ``header_plan`` and ``foot_plan`` as the windshield is.
+    back_plan: tuple[float, float] | None = None
     brow: float = 0.10                  # how far back from a header the roof curves down into its window
     pillar_gap: float = 0.022           # the A pillar's width, along the car
     rail: float = 0.022                 # the least paint between the side window and the eave
@@ -162,6 +166,10 @@ class Cabin:
     gasket: dict[str, float] = field(default_factory=lambda: {'windshield': 0.018, 'backlight': 0.016})
     a_pillar_radius: float | None = 0.016
     roof: str = 'roof'                  # the material of the roof and pillars: 'roof' for a two-tone car, 'paint' for one colour
+    blind_back: bool = False            # the end above the belt is a painted panel with no back window in it
+    snap_window: bool = False           # put a wall column at each point of ``side_window``, so a squared-off window keeps its corners
+    drip: str = 'chrome'                # the material of the drip rail along the roof's edge
+    surround: str = 'chrome'            # the material of the bead round each window
     #: Painted posts across the side window, front to back, each ``((s, s), (s, s))``: its front and back edge at the belt, then
     #: at the window's top. With none, one window is split at the door's rear edge.
     pillars: Sequence[tuple[Point, Point]] = ()
@@ -197,9 +205,40 @@ class Rack:
 
 
 @dataclass
+class SlidingDoor:
+    """A door that steps ``out`` from the side and runs ``travel`` metres rearward along it: its opening's outline on the side view,
+    ``(s, z)``, the line of its handle, and the side or sides of the car that have one. ``track_z`` is the height of the track
+    it runs in along the body behind it; None for no track to be seen."""
+
+    outline: Sequence[Point]
+    handle: Sequence[Point]
+    sides: Sequence[str] = ('right',)
+    travel: float = 0.8
+    out: float = 0.08
+    track_z: float | None = None
+
+
+@dataclass
+class BarnDoors:
+    """A pair of doors in the tail, each hinged at its outer edge, parting at the middle: the opening is ``half_width`` either side,
+    from ``bottom_z`` to ``top_z``, its corners rounded by ``corner``."""
+
+    half_width: float
+    bottom_z: float
+    top_z: float
+    corner: float = 0.06
+    open_degrees: float = 100.0
+    handle_z: float = 1.1
+
+
+@dataclass
 class Doors:
     """The doors on the side view: the opening's front edge at the belt (``front``) and at the sill (``front_foot``), its rear edge,
-    foot and top, and the corner radius."""
+    foot and top, and the corner radius.
+
+    ``outline``, ``(s, z)``, replaces the shape those make for a door of another, such as one that follows a wheel arch. A
+    ``framed`` door reaches above the belt and takes the greenhouse's wall inside its outline with it: ``top_z`` is then the top
+    of the frame round its window."""
 
     front: float
     front_foot: float
@@ -214,6 +253,10 @@ class Doors:
     gap: float = 0.00415
     open_degrees: float = 65.0
     second: RearDoor | None = None       # the rear doors of a four-door car
+    outline: Sequence[Point] | None = None
+    framed: bool = False
+    slide: SlidingDoor | None = None
+    barn: BarnDoors | None = None
 
 
 @dataclass
@@ -238,6 +281,8 @@ class Interior:
     wheel_radius: float = 0.20
     wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
     recline: float = 20.0               # degrees the seat backs lean rearward from upright
+    #: The floor rises in a box over each wheel that stands into the cabin, as a van's does.
+    wheel_boxes: bool = False
     #: Each dial's x offset from the column, radius and kind (``vehicles.dials.KINDS``). Speed and fuel are required.
     gauges: Sequence[tuple[float, float, str]] = ((0.0, 0.075, 'speed'), (0.14, 0.04, 'fuel'))
     gauge_colour: RGBA = (0.62, 1.0, 0.78, 1.0)
@@ -268,6 +313,7 @@ class Bumper:
     overriders: Sequence[float] = (-0.44, 0.44)
     overrider_radius: float = 0.058
     brackets: Sequence[float] = (-0.55, -0.2, 0.2, 0.55)
+    material: str = 'chrome'
     reach: float | None = None       # how far the bar's face stands past the end at its middle; ``standoff`` sets it when None
     measure_z: float | None = None   # the height the body's width is read at for the wrap; the bar's own when None
 
@@ -285,6 +331,8 @@ class Trim:
     exhaust_z: float | None = None
     exhaust_radius: float = 0.036
     wipers: bool = True
+    plate_x: float = 0.0                    # the rear number plate's middle across the car,
+    rear_badge_x: float = 0.0               # and the rear badge's
 
 
 @dataclass
@@ -300,6 +348,7 @@ class Grille:
     uprights: int = 15
     bars: Sequence[tuple[float, float]] = ((-0.5, 0.008), (0.0, 0.015), (0.5, 0.008))   # (height share, radius) of each bar
     recess: float = 0.0                 # how deep a mouth is cut into the nose for it; 0 hangs it on the nose
+    finish: str = 'chrome'              # the material of the uprights and bars
 
 
 @dataclass
@@ -329,6 +378,19 @@ class LevelOfDetail:
 
 
 @dataclass
+class LoadBay:
+    """A van's blind load bay: a bulkhead at ``bulkhead_s`` behind the seats, and from it to ``end_s`` a flat load floor at
+    ``floor_z``, painted sides with ``ribs`` stiffeners a side, and ``bows`` across the roof. The floor rises over the wheels
+    where :attr:`Interior.wheel_boxes` asks."""
+
+    bulkhead_s: float
+    floor_z: float
+    end_s: float
+    ribs: int = 4
+    bows: int = 4
+
+
+@dataclass
 class Spec:
     """One car."""
 
@@ -347,6 +409,9 @@ class Spec:
     #: Chrome strips along each side, each a line on the side view, parted at the doors' shut lines.
     mouldings: Sequence[Sequence[Point]] = ()
     rack: Rack | None = None
+    bay: LoadBay | None = None
+    #: Ribs pressed into each side and painted with it, each a line on the side view, parted at the doors' shut lines.
+    swages: Sequence[Sequence[Point]] = ()
     colours: dict[str, RGBA] = field(default_factory=dict)
     #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.
     finishes: dict[str, dict[str, float]] = field(default_factory=dict)

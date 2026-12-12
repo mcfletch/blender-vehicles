@@ -267,7 +267,7 @@ def bumper(car: Build, name: str, front: bool) -> None:
     right = bow + corner + [(x_side, y_end)]
     plan = [(-x, y) for x, y in reversed(right[1:])] + right
     section = section_curve(car, name + '.section', bp.section)
-    ob = tube(car, name, [(x, y, z0) for x, y in plan], 0.0, car.mat['chrome'], profile=True)
+    ob = tube(car, name, [(x, y, z0) for x, y in plan], 0.0, car.mat[bp.material], profile=True)
     ob.data.bevel_mode = 'OBJECT'
     ob.data.bevel_object = section
     ob.data.use_fill_caps = True
@@ -279,7 +279,7 @@ def bumper(car: Build, name: str, front: bool) -> None:
     for x in bp.overriders:
         tube(car, name + '.over%+.0f' % (x * 10), [(x, yb(x) + sign * 0.03, z0 - 0.10), (x, yb(x) + sign * 0.085, z0 + 0.0),
                                                    (x, yb(x) + sign * 0.07, z0 + 0.08), (x, yb(x) + sign * 0.02, z0 + 0.15)],
-             bp.overrider_radius, car.mat['chrome'])
+             bp.overrider_radius, car.mat[bp.material])
     for x in bp.brackets:
         foot = car.y(raked(spec.body, end_s, z0)) - sign * 0.06        # inside the body at the bar's height
         tube(car, name + '.bracket%+.0f' % (x * 10), [(x, foot, z0), (x, yb(x) - sign * 0.01, z0)], 0.018, car.mat['dark'])
@@ -336,12 +336,12 @@ def grille(car: Build) -> list[bpy.types.Object]:
     for k, u in enumerate(np.linspace(-0.92, 0.92, gr.uprights)):
         vmax = 0.97 * reach(u)
         tube(car, car.name('grille', 'upright%d' % k), [(x, inset, z) for x, z in (point(u, v) for v in np.linspace(-vmax, vmax, 5))],
-             0.0065, car.mat['chrome'])
+             0.0065, car.mat[gr.finish])
     for k, (v, r) in enumerate(gr.bars):
         umax = 0.97 * reach(v)
         bow = (lambda u: 0.025 * (1 - u * u)) if r > 0.01 else (lambda u: 0.0)
         pts = [(x, inset + 0.008 + bow(u), z) for x, z in (point(u, v) for u in np.linspace(-umax, umax, 9))]
-        tube(car, car.name('grille', 'bar%d' % k), pts, r, car.mat['chrome'])
+        tube(car, car.name('grille', 'bar%d' % k), pts, r, car.mat[gr.finish])
     if not gr.recess:
         return []
     return [front_prism(car, 'cut.grille', outline(48, 1.08), -0.2, gr.recess, car.mat['dark'])]

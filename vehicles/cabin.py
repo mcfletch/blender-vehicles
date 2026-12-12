@@ -7,9 +7,12 @@ from collections.abc import Callable
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 
-from vehicles.doors import leaves
+from vehicles.doors import Door, leaves
 from vehicles.greenhouse import FRONT, MIDDLE, PILLAR_DEPTH, Greenhouse
+from vehicles.openings import barn_outline
+from vehicles.panels import split, thicken
 from vehicles.parts import tube
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, apply_modifiers, loft, mesh_object
@@ -91,24 +94,30 @@ def _patch(car: Build, whole: bpy.types.Object, name: str, keep: Callable[[bmesh
 
 def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Object]]:
     """The greenhouse on ``tub_ob``, which is opened under it: the shell of roof and pillars, the panes with their chrome and
-    seals, the A pillars and the drip rails. Returns the parts that belong to each door, by side label, so the doors can carry
-    their own glass."""
+    seals, the A pillars and the drip rails. Returns the parts that belong to each door, by the door's name, so the doors can
+    carry their own glass, and the wall round it where a door reaches above the belt."""
     g = Greenhouse(car.spec.cabin)
     c = g.c
-    whole = solid(car, g, 'cut.greenhouse', c.foot_z - c.skirt, car.mat['interior'])
+    d = car.spec.doors
+    # where the walls go with the doors, the channel left under them is seen from outside and is painted as the body is
+    painted = d.framed or d.slide is not None or d.barn is not None
+    whole = solid(car, g, 'cut.greenhouse', c.foot_z - c.skirt, car.mat['paint' if painted else 'interior'])
     apply_modifiers(tub_ob)             # the smoothing first: a cut made under it is smoothed into spikes
     apply_boolean(car, tub_ob, whole, 'DIFFERENCE')
     roof, paint, glass = car.mat[c.roof], car.mat['paint'], car.mat['glass']
     across = _part_skirt(car, whole, c.foot_z - 0.02)
-    _patch(car, whole, car.name('cabin'), lambda f: f.material_index in (ROOF, PILLAR) or
-           (f.material_index == SKIRT and not across(f)), {ROOF: roof, PILLAR: roof, SKIRT: paint})
+    panels = [ROOF, PILLAR, *([BACKLIGHT] if c.blind_back else [])]     # a blind back is a painted panel of the shell
+    shell = _patch(car, whole, car.name('cabin'), lambda f: f.material_index in panels or
+                   (f.material_index == SKIRT and not across(f)), {ROOF: roof, PILLAR: roof, SKIRT: paint, BACKLIGHT: roof})
     windshield = g.windshield()
     backlight = g.backlight()
-    for which, patch, grid in (('windshield', WINDSHIELD, windshield), ('backlight', BACKLIGHT, backlight)):
+    for which, patch, grid in (('windshield', WINDSHIELD, windshield), *([] if c.blind_back else
+                                                                        [('backlight', BACKLIGHT, backlight)])):
         _patch(car, whole, car.name('glass', which), lambda f, patch=patch: f.material_index == patch, {patch: glass})
         outline = [*grid[0], *grid[1:, -1], *grid[-1, -2::-1], *grid[-2:0:-1, 0]]
-        _framed(car, car.name('frame', which), outline, 0.009, c.gasket.get(which))
+        _framed(car, car.name('frame', which), outline, 0.009, c.gasket.get(which), car.mat[c.surround])
     door_parts: dict[str, list[bpy.types.Object]] = {'left': [], 'right': []}
+    surround = car.mat[c.surround]
     side_glass, _paint = g.wall()
     stations = g.stations()
     rear = car.spec.doors.rear
@@ -128,7 +137,7 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
                                                                           first - 1e-3 < car.spec.nose_y - f.calc_center_median().y < last),
                           {patch: glass})
             outline = [(side * p[0], p[1], p[2]) for p in [*side_glass[0, columns], *side_glass[-1, columns][::-1]]]
-            frame = _framed(car, car.name('frame', part + label), outline, 0.007, None)
+            frame = _framed(car, car.name('frame', part + label), outline, 0.007, None, surround)
             if ahead:
                 door_parts[label] += [pane, *frame]
         _trim(car, g, side)
@@ -138,21 +147,61 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
                       for z in np.linspace(c.foot_z, g.window_top(c.vent_s), 8)]
             door_parts[label].append(tube(car, car.name('vent', label), points, 0.006, car.mat['chrome'], profile=True))
     bpy.data.objects.remove(whole)
+    _door_panels(car, shell, door_parts)
     return door_parts
+
+
+def _door_panels(car: Build, shell: bpy.types.Object, door_parts: dict[str, list[bpy.types.Object]]) -> None:
+    """Take out of the greenhouse's ``shell`` the wall inside each framed, sliding and barn door's outline, and give it
+    thickness: it swings or slides with the door, named ``door.<key>.panel``."""
+    spec = car.spec
+    nose = spec.nose_y
+
+    def take(key: str, piece: bpy.types.Object | None, depth: float, inner: str) -> None:
+        if piece is not None:
+            thicken(piece, depth, car.mat[inner])
+            door_parts.setdefault(key, []).append(piece)
+
+    def side_of(sign: int):
+        return lambda p: (nose - p.y, p.z) if sign * p.x > 0.4 else None
+
+    for side, label in ((-1, 'left'), (1, 'right')):
+        for leaf in leaves(car, label):
+            if not leaf.frame:
+                continue
+            panel = split(car, shell, car.name('door', leaf.key, 'panel'), leaf.panel, side_of(side),
+                          lambda q, side=side: Vector((side * 0.9, nose - q[0], q[1])), Vector((1.0, 0.0, 0.0)))
+            take(leaf.key, panel, *_lining_of(leaf))
+    barn = spec.doors.barn
+    if barn is None:
+        return
+    for side, label in ((-1, 'left'), (1, 'right')):
+        key = 'barn_' + label
+        outline = barn_outline(barn, side, spec.doors.gap * 2)
+        panel = split(car, shell, car.name('door', key, 'panel'), outline,
+                      lambda p: (p.x, p.z) if nose - p.y > spec.body.length - 0.6 else None,
+                      lambda q: Vector((q[0], nose - spec.body.length, q[1])), Vector((0.0, 1.0, 0.0)))
+        take(key, panel, 0.03, 'paint')
+
+
+def _lining_of(leaf: Door) -> tuple[float, str]:
+    """How thick the wall of ``leaf`` is above the belt and what its inner face is made of."""
+    return (0.03, 'paint') if leaf.kind == 'slide' else (0.035, 'interior')
 
 
 def _part_skirt(car: Build, whole: bpy.types.Object, z: float) -> Callable[[bmesh.types.BMFace], bool]:
     """Divide the skirt of ``whole`` at each door's edges, read at height ``z``, and return whether a face of it crosses a door
     opening. A door takes the body's side with it, and a skirt left there would bar the way in."""
     spans = []
-    for leaf in leaves(car):
-        crossings = [s0 + (s1 - s0) * (z - z0) / (z1 - z0)
-                     for (s0, z0), (s1, z1) in zip(leaf.outline, leaf.outline[1:] + leaf.outline[:1]) if (z0 <= z) != (z1 <= z)]
-        if crossings:
-            spans.append((min(crossings), max(crossings)))
+    for side, label in ((-1, 'left'), (1, 'right')):
+        for leaf in leaves(car, label):
+            crossings = [s0 + (s1 - s0) * (z - z0) / (z1 - z0)
+                         for (s0, z0), (s1, z1) in zip(leaf.outline, leaf.outline[1:] + leaf.outline[:1]) if (z0 <= z) != (z1 <= z)]
+            if crossings:
+                spans.append((side, min(crossings), max(crossings)))
     bm = bmesh.new()
     bm.from_mesh(whole.data)
-    for s in sorted({s for span in spans for s in span}):
+    for s in sorted({s for _side, *span in spans for s in span}):
         skirt = [f for f in bm.faces if f.material_index == SKIRT]
         geom = list({v for f in skirt for v in f.verts}) + list({e for f in skirt for e in f.edges}) + skirt
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0.0, car.y(s), 0.0), plane_no=(0.0, 1.0, 0.0), dist=1e-5)
@@ -162,7 +211,7 @@ def _part_skirt(car: Build, whole: bpy.types.Object, z: float) -> Callable[[bmes
     def across(f: bmesh.types.BMFace) -> bool:
         centre = f.calc_center_median()
         s = car.spec.nose_y - centre.y
-        return abs(centre.x) > 0.4 and any(start < s < end for start, end in spans)
+        return abs(centre.x) > 0.4 and any(side * centre.x > 0 and start < s < end for side, start, end in spans)
 
     return across
 
@@ -184,7 +233,7 @@ def _glazed(car: Build, g: Greenhouse, whole: bpy.types.Object, side: int, label
                                                          first < car.spec.nose_y - f.calc_center_median().y <= last),
                       {patch: car.mat['glass']})
         outline = [(side * (g.x(s, z) + 0.002), s, z) for s, z in bay]
-        frame = _framed(car, car.name('frame', 'bay%d' % k, label), outline, 0.008, None)
+        frame = _framed(car, car.name('frame', 'bay%d' % k, label), outline, 0.008, None, car.mat[c.surround])
         if k < len(owners):
             door_parts.setdefault(owners[k], []).extend([pane, *frame])
     for k, pillar in enumerate(c.pillars):
@@ -195,10 +244,12 @@ def _glazed(car: Build, g: Greenhouse, whole: bpy.types.Object, side: int, label
             poly.use_smooth = False
 
 
-def _framed(car: Build, name: str, outline: list, chrome: float, seal: float | None) -> list[bpy.types.Object]:
-    """A chrome bead round a pane's ``outline``, ``(x, s, z)`` points, and inside it a rubber seal ``seal`` across."""
+def _framed(car: Build, name: str, outline: list, chrome: float, seal: float | None,
+            bead: bpy.types.Material | None = None) -> list[bpy.types.Object]:
+    """A bead round a pane's ``outline``, ``(x, s, z)`` points, of ``bead`` (chrome when None), and inside it a rubber seal
+    ``seal`` across."""
     points = [np.array((x, car.y(s), z)) for x, s, z in outline]
-    made = [tube(car, name, [tuple(p) for p in points], chrome, car.mat['chrome'], profile=True, closed=True)]
+    made = [tube(car, name, [tuple(p) for p in points], chrome, bead or car.mat['chrome'], profile=True, closed=True)]
     if seal is not None:
         middle = sum(points) / len(points)
         inner = [p + (middle - p) / np.linalg.norm(middle - p) * (chrome + 0.4 * seal) for p in points]
@@ -213,4 +264,4 @@ def _trim(car: Build, g: Greenhouse, side: int) -> None:
     label = 'left' if side < 0 else 'right'
     if g.c.a_pillar_radius is not None:
         tube(car, car.name('apillar', label), tops[:FRONT], g.c.a_pillar_radius, car.mat['chrome'], profile=True)
-    tube(car, car.name('drip', label), tops[FRONT - 1:FRONT + MIDDLE - 1], 0.007, car.mat['chrome'], profile=True)
+    tube(car, car.name('drip', label), tops[FRONT - 1:FRONT + MIDDLE - 1], 0.007, car.mat[g.c.drip], profile=True)

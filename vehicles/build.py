@@ -18,6 +18,7 @@ from vehicles.chassis import chassis
 from vehicles.doors import doors
 from vehicles.dressing import dressing
 from vehicles.interior import furnish, hollow
+from vehicles.loadbay import load_bay, paint_bay
 from vehicles.parts import bumper, grille, rear_view_mirror, wheel
 from vehicles.scene import Build, studio
 from vehicles.solids import cut
@@ -42,6 +43,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     arches(car, body)
     carried = cabin(car, body)
     hollow(car, body)
+    paint_bay(car, body)
     furnish(car)
     w = spec.wheels
     for axle, s in (('front', w.front_s), ('rear', w.rear_s)):
@@ -58,6 +60,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     chassis(car, body)
     for door in doors(car, body, carried):
         door['group'] = 'door.' + door.name.rsplit('.', 1)[-1]
+    load_bay(car, body)
     for part in rear_view_mirror(car):
         part['group'] = 'interior'
     return car, body

@@ -147,7 +147,17 @@ class Greenhouse:
         # the columns under the eave crowd towards its ends, where the brows turn the roof down
         ease = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, MIDDLE))
         ease = 0.5 * (ease + np.linspace(0, 1, MIDDLE))
-        return np.concatenate([np.linspace(self.a_foot, self.a_top, FRONT), (self.a_top + (self.eave_end - self.a_top) * ease)[1:],
+        middle = self.a_top + (self.eave_end - self.a_top) * ease
+        if self.c.snap_window:
+            taken: set[int] = set()
+            for s, _z in self.c.side_window:
+                if not self.a_top < s < self.eave_end:
+                    continue
+                k = min((k for k in range(1, MIDDLE - 1) if k not in taken), key=lambda k: abs(middle[k] - s))
+                middle[k] = s
+                taken.add(k)
+            middle.sort()
+        return np.concatenate([np.linspace(self.a_foot, self.a_top, FRONT), middle[1:],
                                np.linspace(self.eave_end, self.back_corner, REAR)[1:]])
 
     def wall(self) -> tuple[np.ndarray, np.ndarray]:
@@ -161,12 +171,19 @@ class Greenhouse:
             paint.append([(self.x(s, z), s, z) for z in np.linspace(sill, top, _PAINT)])
         return np.array(glass).transpose(1, 0, 2), np.array(paint).transpose(1, 0, 2)
 
+    def _back(self, u: float, which: int, plan: float) -> float:
+        """How far round from the middle of the back to its corner, 0 to 1, the back window's header (``which`` 0) or foot (1)
+        has come at ``u`` across."""
+        if self.c.back_plan is None:
+            return abs(u) ** plan
+        n = self.c.back_plan[which]
+        return float(1.0 - max(1.0 - abs(u) ** n, 0.0) ** (1.0 / n))
+
     def roof_point(self, u: float, v: float) -> tuple[float, float, float]:
         """The roof at ``u`` across (-1 left to 1 right) and ``v`` from the windshield's header to the back window's."""
         c = self.c
-        round_u = abs(u) ** c.header_plan
-        front = c.windshield[1][0] + (self.a_top - c.windshield[1][0]) * round_u
-        rear = c.backlight[1][0] + (self.eave_end - c.backlight[1][0]) * round_u
+        front = c.windshield[1][0] + (self.a_top - c.windshield[1][0]) * abs(u) ** c.header_plan
+        rear = c.backlight[1][0] + (self.eave_end - c.backlight[1][0]) * self._back(u, 0, c.header_plan)
         s = front + (rear - front) * v
         held = min(max(s, self.a_top), self.eave_end)
         edge = self.eave_z(held)
@@ -222,7 +239,7 @@ class Greenhouse:
             t = (z_edge - c.foot_z) / (heights[-1] - c.foot_z)
             row = []
             for u in self.across():
-                plan = abs(u) ** c.foot_plan
+                plan = abs(u) ** c.foot_plan if v == 0.0 else self._back(u, 1, c.foot_plan)
                 low_s, low_z = s0 + (corner - s0) * plan, z0 + (c.foot_z - z0) * u * u
                 _x, high_s, high_z = self.roof_point(u, v)
                 s = low_s + (high_s - low_s) * t

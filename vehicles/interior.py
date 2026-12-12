@@ -16,12 +16,15 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+from vehicles.bay import roof_at
 from vehicles.cabin import solid
 from vehicles.dials import KINDS, atlas
 from vehicles.doors import Door, leaves
 from vehicles.greenhouse import Greenhouse
+from vehicles.openings import floor_height, wheel_box
+from vehicles.panels import lined
 from vehicles.parts import lathe, rotation_to, tube
-from vehicles.profile import inset_polygon, smooth
+from vehicles.profile import along, inset_polygon, smooth
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, box, cut, mesh_object, side_prism
 
@@ -77,17 +80,26 @@ def furnish(car: Build) -> None:
 
 def _floor(car: Build) -> None:
     """The floor pan, carpeted: flat each side of a transmission tunnel that is tallest at the firewall, and rising at the front
-    as the toe board to meet the firewall under the dash."""
-    inside = car.spec.interior
+    as the toe board to meet the firewall under the dash, and over the wheels where the interior asks for wheel boxes. A car
+    with a load bay has this floor as far back as its bulkhead."""
+    spec, inside = car.spec, car.spec.interior
     s0, s1 = inside.span
+    if spec.bay is not None:
+        s1 = spec.bay.bulkhead_s
     w, f = inside.half_width - 0.005, inside.floor_z + 0.012
+    along_car = np.linspace(s0, s1, 48 if inside.wheel_boxes else 24)
+    boxes = sorted({box[1] for box in (wheel_box(spec, float(s)) for s in along_car) if box is not None}) if inside.wheel_boxes else []
     rows = []
-    for s in np.linspace(s0, s1, 24):
+    for s in along_car:
         toe = 0.26 * smooth((s0 + 0.30 - s) / 0.30)
         h = 0.06 + 0.10 * smooth((s0 + 1.2 - s) / 1.2)
         tw = 0.13 + 0.05 * smooth((s0 + 1.2 - s) / 1.2)
         section = [(-w, f + toe), (-tw - 0.06, f + toe), (-tw, f + max(toe, h * 0.9)), (-tw * 0.6, f + max(toe, h)),
                    (tw * 0.6, f + max(toe, h)), (tw, f + max(toe, h * 0.9)), (tw + 0.06, f + toe), (w, f + toe)]
+        for edge in boxes:          # a wall a hand's width in from the box's top
+            for x, z in ((edge - 0.04, f + toe), (edge + 0.005, f + toe)):
+                section = sorted([*section, (x, z), (-x, z)])
+        section = [(x, max(z, floor_height(spec, x, float(s), f))) for x, z in section]
         rows.append([(x, car.y(s), z) for x, z in section])
     n = len(rows[0])
     verts = [v for row in rows for v in row]
@@ -395,21 +407,25 @@ def _console(car: Build) -> None:
 
 
 def _door_cards(car: Build) -> None:
-    """The inside of each door, which swings with it: a trimmed panel inside the door's outline with a chrome strip along its top,
-    an armrest, the window crank and the inside handle."""
+    """The inside of each hinged door, which swings with it: a trimmed panel inside the door's outline with a chrome strip along
+    its top, an armrest, the window crank and the inside handle."""
     spec = car.spec
     inner = spec.interior.half_width
     # the card runs from the floor to under the door's top rail, inside the door's skin where that rolls over to the window
     top = spec.belt_z - 0.075
-    for leaf in leaves(car):
-        for side, label in ((-1, 'left'), (1, 'right')):
-            _door_card(car, leaf, side, leaf.suffix + label, inner, top)
+    for side, label in ((-1, 'left'), (1, 'right')):
+        for leaf in leaves(car, label):
+            if leaf.kind == 'hinge':
+                _door_card(car, leaf, side, leaf.key, inner, top)
 
 
 def _door_card(car: Build, leaf: Door, side: int, label: str, inner: float, top: float) -> None:
     spec = car.spec
     floor = spec.interior.floor_z + 0.02
-    outline = [(s, min(max(z, floor), top)) for s, z in inset_polygon(leaf.outline, 0.03)]
+    edge = inset_polygon(leaf.outline, 0.03)
+    if spec.interior.wheel_boxes:         # the card stops at the top of the box over a wheel
+        edge = along([*edge, edge[0]], 160)[:-1]
+    outline = [(s, min(max(z, floor_height(spec, side * inner, s, floor - 0.02) + 0.02), top)) for s, z in edge]
     ahead, behind = min(s for s, _z in outline), max(s for s, _z in outline)
     s_mid = 0.5 * (ahead + behind)
     group = 'door.' + label
@@ -444,16 +460,31 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
     """
     bm = bmesh.new()
     bm.from_mesh(shell.data)
-    bm.normal_update()
-    for v in bm.verts:
-        v.co -= v.normal * depth
-    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    d = car.spec.doors
+    closed = d.framed or d.slide is not None or d.barn is not None
+    if closed:           # where a door takes the wall with it, the lining meets the skin round the opening
+        for f in bm.faces:
+            f.material_index = 0
+        lined(bm, depth, 1)
+    else:
+        bm.normal_update()
+        for v in bm.verts:
+            v.co -= v.normal * depth
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
     me = bpy.data.meshes.new(car.name('headliner'))
     bm.to_mesh(me)
     bm.free()
-    for p in me.polygons:
-        p.material_index = 0
+    me.materials.clear()
     me.materials.append(car.mat['headliner'])
+    me.materials.append(car.mat['paint'])
+    bay = car.spec.bay
+    for p in me.polygons:        # a load bay's walls and roof are bare paint
+        if not closed:
+            p.material_index = 0
+        elif bay is not None and car.spec.nose_y - p.center.y > bay.bulkhead_s:
+            p.material_index = 1
+    if not closed:
+        me.materials.pop(index=1)
     ob = car.link(bpy.data.objects.new(car.name('headliner'), me))
     ob.matrix_world = shell.matrix_world
     return ob
@@ -476,8 +507,14 @@ def _roof_lining(car: Build) -> None:
                     car.mat['headliner'], bevel=0.006)
         visor.rotation_euler = (math.radians(-70), 0, 0)
         _tag(visor)
+    where_s, where_z = g.crown_s, g.crown_z
+    if spec.bay is not None:            # the cab's lamp, ahead of the bulkhead
+        where_s = min(where_s, spec.bay.bulkhead_s - 0.25)
+        where_z = roof_at(g, 0.0, where_s)
     _tag(lathe(car, car.name('dome'), [(0.0, -0.022), (0.04, -0.018), (0.06, -0.006), (0.065, 0.0)], car.mat['lens_clear'], 24,
-               location=(0.0, car.y(g.crown_s), g.crown_z - 0.022)))
+               location=(0.0, car.y(where_s), where_z - 0.022)))
+    if spec.bay is not None:
+        return
     back = inside.span[1]
     _tag(box(car, car.name('shelf', 'speaker'), (0.0, car.y(back - 0.05), spec.belt_z - 0.01), (0.3, 0.12, 0.01), car.mat['chrome'],
              bevel=0.004))

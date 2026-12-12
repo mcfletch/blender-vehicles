@@ -43,9 +43,12 @@ def tub(car: Build) -> bpy.types.Object:
             edge = bm.edges.get((ring[k], ring[(k + 1) % n]))
             if edge is not None:
                 edge[crease] = body.cap_crease
-    front, rear = body.hood_shut
     blend = body.shut_blend
-    on_hood = lambda s: smooth((rear - s) / blend) * smooth((s - front) / blend)
+    if body.hood_shut is not None:
+        front, rear = body.hood_shut
+        on_hood = lambda s: smooth((rear - s) / blend) * smooth((s - front) / blend)
+    else:
+        on_hood = lambda s: 0.0
     on_trunk = (lambda s: smooth((s - body.trunk_shut) / blend)) if body.trunk_shut is not None else (lambda s: 0.0)
     shut = lambda s: max(on_hood(s), on_trunk(s))
     crest_from, crest_length, crest_weight = body.fin_crest
