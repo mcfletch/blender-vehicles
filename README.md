@@ -6,9 +6,13 @@ steering wheel that turn on their own nodes, a full interior with a glowing
 instrument cluster at the finest level, and a `vehicle` manifest in the root
 node's extras naming what a game drives.
 
-The scripts use Blender's Python API and are GPL-3.0-or-later, like Blender.
-The models they write are not bound by that licence, and only the `.glb` files
-and their textures go into the games.
+## Licences
+
+The scripts use Blender's Python API and are GPL-3.0-or-later (`LICENSE`), like
+Blender. The car models they export, the `.glb` files and the textures in them,
+are dedicated to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (`CC0-1.0`), and
+each file says so in `asset.copyright`. Only the models go into the games.
 
 ## Layout
 

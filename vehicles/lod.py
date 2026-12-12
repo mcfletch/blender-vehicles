@@ -36,6 +36,9 @@ from vehicles.spec import LevelOfDetail
 
 __all__ = ['REMAP', 'Group', 'export', 'groups', 'manifest', 'show_level', 'triangles']
 
+#: The licence every exported model states in its ``asset.copyright``.
+LICENCE = 'CC0-1.0'
+
 #: Materials replaced below level 0: the gauges' glowing faces become plain dark faces.
 REMAP = {'gauge': 'dial', 'needle': 'dial', 'instruments': 'dial'}
 
@@ -205,6 +208,7 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
 
     def change(document: dict) -> None:
         glb.link_levels(document, coverage)
+        document.setdefault('asset', {})['copyright'] = LICENCE
         for node in document.get('nodes', []):
             if node.get('name') == spec.prefix:
                 node.setdefault('extras', {})['vehicle'] = manifest(car, found)

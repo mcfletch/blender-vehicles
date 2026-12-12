@@ -220,3 +220,8 @@ def test_the_quick_gate_judges_a_car_without_rendering_its_pictures(tmp_path: pa
     assert ran.returncode == 0, ran.stdout          # the traced lines are measured as they are with the pictures
     assert (tmp_path / 'check.md').exists() and (tmp_path / 'edges.png').exists()
     assert not (tmp_path / 'front34.png').exists() and not (tmp_path / 'closeups.jpg').exists()
+
+
+def test_an_exported_car_says_it_is_in_the_public_domain(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    assert document['asset']['copyright'] == 'CC0-1.0'
