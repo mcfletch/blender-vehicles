@@ -138,6 +138,11 @@ square:
 | a roof like a lid | the `eave` 6 to 9 cm below the `roof_line` |
 | a sharp ridge round an end face | `cap_crease` 0, `end_round` 0.08 to 0.12 |
 
+A lamp, strip or badge on a nose or tail cannot be placed at the car's length:
+the surface there is set back by the rounding and the bow, more towards the
+corners. `vehicles.surface.face(body, x, z, tail)` answers where the end stands
+at that point. A straight bar across an end follows it point by point.
+
 A rounder body moves surfaces that other parts rest on. Three rules keep them
 apart, each with a test:
 

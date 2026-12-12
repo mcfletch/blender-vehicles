@@ -7,7 +7,7 @@ import numpy as np
 from vehicles.profile import at, smooth
 from vehicles.spec import Body
 
-__all__ = ['body_half_width', 'end_inset', 'fender_offset', 'raked', 'section', 'stations', 'tumble']
+__all__ = ['body_half_width', 'end_inset', 'face', 'fender_offset', 'raked', 'section', 'stations', 'tumble']
 
 #: The least the shoulder lies below the fender crest, in metres: the crest's lip is 22 mm deep.
 CREST_CLEAR = 0.035
@@ -35,6 +35,20 @@ def raked(body: Body, s: float, z: float, x: float = 0.0) -> float:
                 back += bow * min(across * across, 1.5)
             s = s + sign * back * (1 - max(d, 0.0) / body.rake_length)
     return float(s)
+
+
+def face(body: Body, x: float, z: float, tail: bool = False) -> float | None:
+    """Where along the car the nose, or the tail, stands at ``x`` from the middle and height ``z``, shaped by the rake, the bow
+    and the rounding: where a lamp or a strip on that end sits. None where the car is narrower than ``x`` all the way along."""
+    end, inward = (body.length, -1.0) if tail else (0.0, 1.0)
+    for d in np.arange(0.0, 0.6, 0.004):
+        s = end + inward * float(d)
+        half, _marks = section(body, s)
+        widths = [x0 + (x1 - x0) * (z - z0) / (z1 - z0) for (x0, z0), (x1, z1) in zip(half, half[1:])
+                  if z0 != z1 and min(z0, z1) <= z <= max(z0, z1)]
+        if widths and max(widths) >= abs(x):
+            return raked(body, s, z, x)
+    return None
 
 
 def stations(body: Body) -> np.ndarray:

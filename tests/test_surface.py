@@ -9,7 +9,7 @@ import pytest
 
 from cars.coupe50 import SPEC
 from vehicles.profile import at
-from vehicles.surface import raked, section, stations
+from vehicles.surface import face, raked, section, stations
 
 BODY = SPEC.body
 
@@ -108,3 +108,16 @@ def test_no_section_of_the_body_crosses_itself(car: str) -> None:
                for i in range(n) for j in range(i + 2, n) if i or j != n - 1):
             crossed.append(round(float(s), 3))
     assert not crossed
+
+
+def test_the_face_of_an_end_is_further_in_towards_a_rounded_corner() -> None:
+    body = replace(BODY, plan_round=(0.2, 0.2), end_bow=(0.05, 0.05), end_round=(0.0, 0.0))
+    for tail, inward in ((False, 1.0), (True, -1.0)):
+        end = BODY.length if tail else 0.0
+        middle, corner = face(body, 0.0, 0.8, tail), face(body, 0.95 * at(body.half_width, end), 0.8, tail)
+        assert middle == pytest.approx(end, abs=0.005)
+        assert inward * (corner - middle) > 0.05
+
+
+def test_the_face_is_none_beside_the_car() -> None:
+    assert face(BODY, 2.0, 0.6) is None

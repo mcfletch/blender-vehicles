@@ -308,7 +308,7 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     dark = [k for k in LIGHTS if k not in found['lights']]
     check('every lamp switches by itself', not dark, 'no lamp for %s' % ', '.join(dark) if dark else len(found['lights']),
           'give the lamp\'s lens car.light(name, lens) in the car\'s fittings')
-    hidden = {k: round(seen, 2) for k, (seen, _backed) in found['lamps'].items() if seen < 0.3}
+    hidden = {k: round(seen, 2) for k, (seen, _backed) in found['lamps'].items() if seen < 0.6}
     check('every lamp can be seen', not hidden, 'share seen %s' % hidden if hidden else len(found['lamps']),
           'the lamp is inside the body: move it out to the surface, or cut its recess')
     hanging = {k: round(backed, 2) for k, (_seen, backed) in found['lamps'].items() if backed < 0.9}
