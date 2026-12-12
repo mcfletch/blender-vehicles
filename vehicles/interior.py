@@ -346,7 +346,7 @@ def _blade(car: Build, name: str, m: Matrix, angle: float, R: float, widths: tup
 
 
 def _wheel_classic(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
-    """A thin ivory rim, three wire spokes, a chrome horn ring and a domed chrome hub: the 1950s and before."""
+    """A thin ivory rim, three wire spokes, a chrome horn ring and a domed chrome hub: to 1966."""
     _rim(car, hub, rot, R, 0.012, car.mat['ivory'])
     ring = [(0.62 * R + 0.005 * math.cos(a), 0.03 + 0.005 * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 9)]
     _tag(lathe(car, car.name('steering', 'horn'), ring, car.mat['chrome'], 48, location=tuple(hub), rotation=rot), 'steering')
@@ -369,7 +369,7 @@ def _wheel_sport(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> No
 
 
 def _wheel_padded(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
-    """A black rim on two broad spokes and a wide padded centre: ordinary cars and vans from the 1970s."""
+    """A black rim on two broad spokes and a wide padded centre: ordinary cars and vans from 1967."""
     _rim(car, hub, rot, R, 0.016, car.mat['plastic'])
     for k, a in enumerate((math.radians(192), math.radians(-12))):
         _blade(car, car.name('steering', 'spoke%d' % k), m, a, R, (0.085, 0.05), 0.012, car.mat['plastic'])
@@ -516,7 +516,7 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
     bm = bmesh.new()
     bm.from_mesh(shell.data)
     d = car.spec.doors
-    closed = d.framed or d.slide is not None or d.barn is not None
+    closed = d.framed or d.slide is not None or d.barn is not None or d.tailgate is not None
     if closed:           # where a door takes the wall with it, the lining meets the skin round the opening
         for f in bm.faces:
             f.material_index = 0
@@ -532,13 +532,20 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
     me.materials.clear()
     me.materials.append(car.mat['headliner'])
     me.materials.append(car.mat['paint'])
+    me.materials.append(car.mat['interior'])
     bay = car.spec.bay
+    # behind the seats of a car with a tailgate, the wall below the belt is in view from the tail and is trimmed
+    trimmed = car.spec.interior.seats[-1] if d.tailgate is not None and bay is None else math.inf
     for p in me.polygons:        # a load bay's walls and roof are bare paint
+        s = car.spec.nose_y - p.center.y
         if not closed:
             p.material_index = 0
-        elif bay is not None and car.spec.nose_y - p.center.y > bay.bulkhead_s:
+        elif bay is not None and s > bay.bulkhead_s:
             p.material_index = 1
+        elif s > trimmed and p.center.z < car.spec.cabin.foot_z and p.material_index == 0:
+            p.material_index = 2
     if not closed:
+        me.materials.pop(index=2)
         me.materials.pop(index=1)
     ob = car.link(bpy.data.objects.new(car.name('headliner'), me))
     ob.matrix_world = shell.matrix_world
@@ -571,7 +578,7 @@ def _roof_lining(car: Build) -> None:
         where_z = roof_at(g, 0.0, where_s)
     _tag(lathe(car, car.name('dome'), [(0.0, -0.022), (0.04, -0.018), (0.06, -0.006), (0.065, 0.0)], car.mat['lens_clear'], 24,
                location=(0.0, car.y(where_s), where_z - 0.022)))
-    if spec.bay is not None:
+    if spec.bay is not None or spec.doors.tailgate is not None:     # no parcel shelf to carry a speaker
         return
     back = inside.span[1]
     _tag(box(car, car.name('shelf', 'speaker'), (0.0, car.y(back - 0.05), spec.belt_z - 0.01), (0.3, 0.12, 0.01), car.mat['chrome'],

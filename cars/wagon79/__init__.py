@@ -2,7 +2,7 @@
 
 Every position here was read off ``references/wagon79/wagon79.view1.png`` in
 its pixels, converted to metres by :data:`PICTURE`. The car is 4.86 m long on a
-2.95 m wheelbase. The lamps, the tailgate's shut lines and the trim the library
+2.95 m wheelbase. The lamps and the trim the library
 has no part for are built by :mod:`cars.wagon79.fittings`.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ from vehicles.spec import (
     RearDoor,
     RearFender,
     Spec,
+    Tailgate,
     Trim,
     Wheels,
     Woodgrain,
@@ -99,13 +100,14 @@ SPEC = Spec(
     doors=Doors(
         front=P.s(359), front_foot=P.s(350), rear=P.s(545), bottom_z=P.z(609), top_z=P.z(400), hinge_s=P.s(350), hinge_z=0.7,
         handle=P.line([(500, 500), (520, 500), (536, 500)]), mirror_s=P.s(394), corner=0.04,
+        tailgate=Tailgate(sill_z=P.z(575), half_width=0.69, handle_z=P.z(536)),
         second=RearDoor(
             outline=[P.point(s, z) for s, z in ((546, 400), (718, 400), (745, 481), (753, 505), (752, 530), (738, 549), (718, 568),
                                                 (707, 588), (702, 609), (546, 609))],
             hinge_s=P.s(551), handle=P.line([(700, 498), (718, 498), (735, 498)]),
         ),
     ),
-    interior=Interior(upholstery='vinyl', headrests=True, wheel_style='classic',
+    interior=Interior(upholstery='vinyl', headrests=True, wheel_style='padded',
                       span=(P.s(388) - 0.38, P.s(955)), cut_top=1.02, half_width=0.84, seats=(P.s(505), P.s(665)), dash_s=P.s(388),
                       dash_z=P.z(490), wheel_s=P.s(505) - 0.21, wheel_z=P.z(499), floor_z=0.34, seat_height=0.16,
                       eye_height=0.74, seat_style='bench', shifter='column', pedals=2, wheel_radius=0.20,

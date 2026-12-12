@@ -61,6 +61,8 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
         """A box under ``belly``, ``size[2]`` deep but no deeper than that under the body's bottom line anywhere along it."""
         along = [s + d * 0.5 * size[1] for d in (-1, 0, 1)]
         top = max(belly(a) for a in along)
+        if along[0] < spec.interior.span[1] and along[-1] > spec.interior.span[0]:       # under the cabin's floor, not through it
+            top = min(top, spec.interior.floor_z - 0.008)
         bottom = max(top - size[2], max(at(spec.body.bottom, a) for a in along) - size[2])
         high = max(top - bottom, 0.012)
         parts.append(box(car, car.name('chassis', name), (x, car.y(s), top - 0.5 * high), (size[0], size[1], high), dark, bevel=0.0))

@@ -2,6 +2,8 @@
 their stiffeners and roof bows. All of it is fixed to the body, in the ``interior`` group."""
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import bpy
 import numpy as np
 
@@ -11,8 +13,9 @@ from vehicles.openings import floor_height, side_openings, wheel_box
 from vehicles.parts import tube
 from vehicles.scene import Build
 from vehicles.solids import box, front_prism, mesh_object
+from vehicles.spec import Spec
 
-__all__ = ['load_bay', 'paint_bay']
+__all__ = ['load_bay', 'load_floor', 'paint_bay']
 
 #: The distance between the pressed ribs of the load floor, and their height.
 FLOOR_RIB, RIB_HEIGHT = 0.19, 0.01
@@ -31,15 +34,16 @@ def paint_bay(car: Build, body: bpy.types.Object) -> None:
             face.material_index = paint
 
 
-def _floor(car: Build) -> bpy.types.Object:
-    """The load floor, from the bulkhead to the tail: flat, with pressed ribs along it, and boxed over the wheels."""
-    spec, bay, inside = car.spec, car.spec.bay, car.spec.interior
+def load_floor(car: Build, name: str, spec: Spec, floor_z: float, start: float, end: float, ribs: Sequence[float],
+               material: bpy.types.Material) -> bpy.types.Object:
+    """A load floor at ``floor_z`` from ``start`` to ``end`` (s), the width of ``spec``'s cabin, with a pressed rib along it at
+    each x of ``ribs``, and boxed over the wheels where ``spec``'s interior asks for wheel boxes."""
+    inside = spec.interior
     half = inside.half_width - 0.004
-    ribs = [k * FLOOR_RIB for k in range(-3, 4)]
     xs = {-half, half}
     for x in ribs:
         xs |= {x - 0.03, x - 0.018, x + 0.018, x + 0.03}
-    stations = set(np.linspace(bay.bulkhead_s + 0.01, bay.end_s, 40))
+    stations = set(np.linspace(start, end, 40))
     for s in list(stations):
         over = wheel_box(spec, float(s)) if inside.wheel_boxes else None
         if over is not None:
@@ -47,14 +51,14 @@ def _floor(car: Build) -> bpy.types.Object:
     across = sorted(x for x in xs if abs(x) <= half + 1e-6)
 
     def height(x: float, s: float) -> float:
-        boxed = floor_height(spec, x, s, bay.floor_z)
-        ribbed = boxed == bay.floor_z and any(abs(x - r) <= 0.02 for r in ribs)
+        boxed = floor_height(spec, x, s, floor_z)
+        ribbed = boxed == floor_z and any(abs(x - r) <= 0.02 for r in ribs)
         return boxed + (RIB_HEIGHT if ribbed else 0.0)
 
     rows = [[(x, car.y(float(s)), height(x, float(s))) for x in across] for s in sorted(stations)]
     n = len(across)
     faces = [[r * n + c, r * n + c + 1, (r + 1) * n + c + 1, (r + 1) * n + c] for r in range(len(rows) - 1) for c in range(n - 1)]
-    floor = mesh_object(car, car.name('bay', 'floor'), [v for row in rows for v in row], faces, car.mat['deck'])
+    floor = mesh_object(car, name, [v for row in rows for v in row], faces, material)
     thick = floor.modifiers.new('thick', 'SOLIDIFY')
     thick.thickness, thick.offset = 0.015, 0.0
     return floor
@@ -128,7 +132,10 @@ def load_bay(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     """Fit ``car``'s load bay, where its spec has one."""
     if car.spec.bay is None:
         return []
-    parts = [_floor(car), *_sides(car), *_bulkhead(car)]
+    bay = car.spec.bay
+    ribs = [k * FLOOR_RIB for k in range(-3, 4)]
+    floor = load_floor(car, car.name('bay', 'floor'), car.spec, bay.floor_z, bay.bulkhead_s + 0.01, bay.end_s, ribs, car.mat['deck'])
+    parts = [floor, *_sides(car), *_bulkhead(car)]
     for part in parts:
         part['group'] = 'interior'
     return parts

@@ -19,7 +19,7 @@ from vehicles.profile import Point, Table
 
 __all__ = [
     'BarnDoors', 'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'LoadBay', 'OpenTop',
-    'Rack', 'RearDoor', 'RearFender', 'Scoop', 'SlidingDoor', 'SoftTop', 'Spec', 'Trim', 'Wheels', 'Woodgrain',
+    'Rack', 'RearDoor', 'RearFender', 'Scoop', 'SlidingDoor', 'SoftTop', 'Spec', 'Tailgate', 'Trim', 'Wheels', 'Woodgrain',
 ]
 
 RGBA = tuple[float, float, float, float]
@@ -266,6 +266,28 @@ class BarnDoors:
 
 
 @dataclass
+class Tailgate:
+    """A hatch or tailgate in the tail, hinged at the roof's rear edge: its opening starts at ``sill_z`` and reaches ``half_width``
+    either side below the belt. Above the belt it follows the sides of the back window, ``jamb`` of paint left on the body beside
+    it and ``head`` of roof above, and carries that window with ``frame`` of paint round it (none on a blind back). ``corner``
+    rounds it, ``depth`` is how thick it is, and ``open_degrees`` how far it swings up.
+
+    Behind the opening is the load area: a floor at ``floor_z`` (just under the sill when None) from the rear seats to the tail,
+    boxed over the wheels."""
+
+    sill_z: float
+    half_width: float
+    jamb: float = 0.05
+    head: float = 0.02
+    frame: float = 0.05
+    corner: float = 0.07
+    depth: float = 0.045
+    open_degrees: float = 85.0
+    handle_z: float | None = None       # None: 12 cm under the belt
+    floor_z: float | None = None
+
+
+@dataclass
 class Doors:
     """The doors on the side view: the opening's front edge at the belt (``front``) and at the sill (``front_foot``), its rear edge,
     foot and top, and the corner radius.
@@ -291,6 +313,7 @@ class Doors:
     framed: bool = False
     slide: SlidingDoor | None = None
     barn: BarnDoors | None = None
+    tailgate: Tailgate | None = None
 
 
 @dataclass
@@ -315,7 +338,7 @@ class Interior:
     shifter: str = field(kw_only=True)             # 'column' or 'floor'
     pedals: int = field(kw_only=True)                     # 2 for an automatic, 3 with a clutch
     wheel_radius: float = 0.20
-    wheel_style: str = field(kw_only=True)        # 'classic' (to the 1950s), 'sport' or 'padded' (1970s on)
+    wheel_style: str = field(kw_only=True)        # 'classic' (to 1966), 'sport' or 'padded' (1967 on)
     wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
     recline: float = 20.0               # degrees the seat backs lean rearward from upright
     #: The floor rises in a box over each wheel that stands into the cabin, as a van's does.

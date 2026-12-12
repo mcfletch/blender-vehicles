@@ -5,7 +5,7 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from vehicles.openings import barn_outline, inside
+from vehicles.openings import barn_outline, inside, tailgate_outline
 from vehicles.parts import lathe, rotation_to, tube
 from vehicles.profile import at
 from vehicles.scene import Build
@@ -47,12 +47,15 @@ def trim(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
 
 
 def _on_door(car: Build, parts: list[bpy.types.Object], x: float, z: float) -> list[bpy.types.Object]:
-    """``parts`` at ``(x, z)`` on the tail, given to the barn door that stands there so they swing with it."""
+    """``parts`` at ``(x, z)`` on the tail, given to the barn door or tailgate that stands there so they swing with it."""
     barn = car.spec.doors.barn
-    for side, label in ((-1, 'left'), (1, 'right')):
-        if barn is not None and inside(barn_outline(barn, side, 0.0), x, z):
+    leaves = [('barn_' + label, barn_outline(barn, side, 0.0)) for side, label in ((-1, 'left'), (1, 'right'))] if barn else []
+    if car.spec.doors.tailgate is not None:
+        leaves.append(('tailgate', tailgate_outline(car.spec)))
+    for key, outline in leaves:
+        if inside(outline, x, z):
             for part in parts:
-                part['group'] = 'door.barn_' + label
+                part['group'] = 'door.' + key
     return parts
 
 

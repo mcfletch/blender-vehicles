@@ -1,5 +1,5 @@
 """The wagon's own fittings, built in Blender: rectangular headlamps with their turn signals, upright tail lamps at the corners,
-side markers, chrome round the wheel openings, the tailgate's shut lines, the fuel flap and the rear door's vent post."""
+side markers, chrome round the wheel openings, the tailgate's upper lock, the fuel flap and the rear door's vent post."""
 from __future__ import annotations
 
 import bpy
@@ -8,7 +8,7 @@ import numpy as np
 from cars.wagon79 import PICTURE as P
 from cars.wagon79 import SPEC
 from vehicles.greenhouse import Greenhouse
-from vehicles.parts import dome, lathe, rotation_to, spear, tube
+from vehicles.parts import dome, fuel_flap, lathe, rotation_to, spear, tube
 from vehicles.scene import Build
 from vehicles.solids import box
 from vehicles.surface import face
@@ -62,11 +62,9 @@ def fittings(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
             marker.data.materials[0] = car.mat[lens]
         for axle, arch in (('front', SPEC.wheels.front_arch), ('rear', SPEC.wheels.rear_arch)):
             spear(car, body, car.name('arch', axle, label), side, [(s, z_arch + 0.022) for s, z_arch in arch], radius=0.01)
-        flap = [P.point(px, py) for px, py in ((797, 483), (830, 483), (830, 505), (797, 505), (797, 483))]
-        flap_line = spear(car, body, car.name('flap', label), side, flap, radius=0.003)
-        flap_line.data.materials[0] = car.mat['dark']
+    fuel_flap(car, body, [P.point(px, py) for px, py in ((797, 483), (830, 483), (830, 505), (797, 505), (797, 483))])
     _vent_posts(car)
-    _tailgate(car)
+    _keyhole(car)
     return []
 
 
@@ -79,14 +77,9 @@ def _vent_posts(car: Build) -> None:
         post['group'] = 'door.rear_' + label
 
 
-def _tailgate(car: Build) -> None:
-    """The tailgate's shut line down each side and across its foot, its two locks and the lettering's strip."""
-    half, low, high = 0.69, P.z(575), SPEC.cabin.foot_z - 0.01
-    for side, label in ((-1, 'left'), (1, 'right')):
-        line = [(side * half, _tail(car, half, z) - 0.001, z) for z in np.linspace(low, high, 16)]
-        tube(car, car.name('tailgate', 'shut', label), line, 0.005, car.mat['dark'], profile=True)
-    foot = [(x, _tail(car, x, low) - 0.001, low) for x in np.linspace(-half, half, 24)]
-    tube(car, car.name('tailgate', 'shut', 'foot'), foot, 0.005, car.mat['dark'], profile=True)
-    for k, z in enumerate((P.z(498), P.z(533))):
-        box(car, car.name('tailgate', 'lock%d' % k), (0.0, _tail(car, 0.0, z) - 0.012, z), (0.035, 0.012, 0.035), car.mat['chrome'],
-            bevel=0.012)
+def _keyhole(car: Build) -> None:
+    """The tailgate's upper lock."""
+    z = P.z(498)
+    lock = box(car, car.name('tailgate', 'lock'), (0.0, _tail(car, 0.0, z) - 0.012, z), (0.035, 0.012, 0.035), car.mat['chrome'],
+               bevel=0.012)
+    lock['group'] = 'door.tailgate'

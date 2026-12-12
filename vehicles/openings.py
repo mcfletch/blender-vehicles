@@ -2,9 +2,10 @@
 
 A door is known by the end of its node's name: ``left`` and ``right`` for the
 front doors, ``rear_left`` and ``rear_right`` for a second hinged pair,
-``slide_left`` and ``slide_right`` for a sliding door, and ``barn_left`` and
-``barn_right`` for the pair in the tail. Outlines of side doors are ``(s, z)``
-on the side view; those of barn doors are ``(x, z)`` seen from behind.
+``slide_left`` and ``slide_right`` for a sliding door, ``barn_left`` and
+``barn_right`` for the pair in the tail, and ``tailgate`` for a hatch hinged at
+the roof. Outlines of side doors are ``(s, z)`` on the side view; those of barn
+doors and of a tailgate are ``(x, z)`` seen from behind.
 """
 from __future__ import annotations
 
@@ -13,11 +14,12 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from vehicles.greenhouse import Greenhouse
 from vehicles.profile import Point, inset_polygon
-from vehicles.spec import BarnDoors, Doors, Spec
+from vehicles.spec import BarnDoors, Doors, Spec, Tailgate
 
-__all__ = ['SIDES', 'barn_outline', 'door_keys', 'door_outline', 'floor_height', 'inside', 'level_handle', 'motion', 'pose',
-           'side_openings',
+__all__ = ['BOX_OVER', 'SIDES', 'WHEELHOUSE_IN', 'barn_outline', 'door_keys', 'door_outline', 'floor_height', 'inside',
+           'level_handle', 'motion', 'pose', 'side_openings', 'tailgate_half', 'tailgate_hinge', 'tailgate_outline', 'tailgate_window',
            'wheel_box']
 
 SIDES = ('left', 'right')
@@ -25,8 +27,10 @@ SIDES = ('left', 'right')
 #: The share of a sliding door's travel spent stepping out from the body before it runs back.
 STEP_OUT = 0.2
 
-#: How far a wheel box stands above the top of its wheel opening, and in from the tyre's inner face.
+#: How far a wheel box stands above its wheel opening or its tyre, whichever is higher, and in from the tyre's inner face.
 BOX_OVER, BOX_IN = 0.03, 0.1
+#: How far the inner face of a wheelhouse's wall stands in from the middle of its tyre.
+WHEELHOUSE_IN = 0.22
 
 
 def door_outline(doors: Doors, belt: float, inset: float) -> list[Point]:
@@ -47,6 +51,77 @@ def barn_outline(barn: BarnDoors, side: int, gap: float) -> list[Point]:
     arc = lambda cx, cz, a0: [(cx + c * math.cos(a), cz + c * math.sin(a)) for a in np.linspace(a0, a0 + math.pi / 2, 5)]
     right = [(near, low), *arc(far - c, low + c, math.pi * 1.5), *arc(far - c, high - c, 0.0), (near, high)]
     return [(side * x, z) for x, z in right]
+
+
+def _gate(spec: Spec) -> Tailgate:
+    assert spec.doors.tailgate is not None
+    return spec.doors.tailgate
+
+
+class _Gate:
+    """A tailgate's lines against its back window, which is drawn once."""
+
+    def __init__(self, spec: Spec) -> None:
+        self.gate, self.belt, self.window_foot = _gate(spec), spec.cabin.foot_z, spec.cabin.backlight[0][1]
+        grid = Greenhouse(spec.cabin).backlight()            # [from the foot up, from left to right, (x, s, z)]
+        self.edge, self.middle = grid[:, -1], grid[:, grid.shape[1] // 2]
+        self.header = grid[-1, grid.shape[1] // 2:]
+
+    def half(self, z: float) -> float:
+        """The opening's half-width at the height ``z``."""
+        if z <= self.belt:
+            return self.gate.half_width
+        return float(min(self.gate.half_width, np.interp(z, self.edge[:, 2], self.edge[:, 0]) - self.gate.jamb))
+
+    def roof_edge(self, x: float) -> float:
+        """The height of the top of the back window at ``x`` across."""
+        return float(np.interp(abs(x), self.header[:, 0], self.header[:, 2]))
+
+    def arched(self, bottom: float, inset: float, drop: float) -> list[Point]:
+        """A closed outline ``(x, z)``, the same either side of the middle: from ``bottom`` up to ``drop`` under the back window's
+        top, ``inset`` in from the opening's sides, its corners rounded."""
+        side = lambda z: self.half(z) - inset
+        top = lambda x: self.roof_edge(x) - drop
+        meet = top(0.0)
+        for _ in range(20):                 # the height at which the side comes up to the top
+            meet = top(side(meet))
+        c = self.gate.corner
+        low = [(side(bottom + c) - c + c * math.cos(a), bottom + c + c * math.sin(a)) for a in np.linspace(-math.pi / 2, 0.0, 6)]
+        belt = [self.belt] if bottom + c < self.belt < meet - c else []
+        up = [(side(float(z)), float(z)) for z in sorted({*np.linspace(bottom + c, meet - c, 20), *belt})[1:]]
+        a, b = up[-1], (side(meet), meet)
+        end = (b[0] - c, top(b[0] - c))
+        turn = [((1 - t) ** 2 * a[0] + 2 * t * (1 - t) * b[0] + t * t * end[0],
+                 (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * b[1] + t * t * end[1]) for t in np.linspace(0.0, 1.0, 7)[1:]]
+        over = [(float(x), top(float(x))) for x in np.linspace(end[0], 0.0, 10)[1:]]
+        right = [(0.0, bottom), *low, *up, *turn, *over]
+        return [(float(x), float(z)) for x, z in [*right, *[(-x, z) for x, z in reversed(right[1:-1])]]]
+
+
+def tailgate_half(spec: Spec, z: float) -> float:
+    """The half-width of the tailgate's opening at the height ``z``: ``half_width``, and above the belt no more than leaves
+    ``jamb`` of the body beside the back window's side edge."""
+    return _Gate(spec).half(z)
+
+
+def tailgate_outline(spec: Spec) -> list[Point]:
+    """The tailgate's opening seen from behind, ``(x, z)``."""
+    lines = _Gate(spec)
+    return lines.arched(lines.gate.sill_z, 0.0, lines.gate.head)
+
+
+def tailgate_window(spec: Spec) -> list[Point]:
+    """The window in the tailgate seen from behind, ``(x, z)``: ``frame`` in from its sides and top, and as much above the belt."""
+    lines = _Gate(spec)
+    frame = lines.gate.frame
+    return lines.arched(max(lines.window_foot, lines.belt) + frame, frame, lines.gate.head + frame)
+
+
+def tailgate_hinge(spec: Spec) -> Point:
+    """``(s, z)`` of the line the tailgate swings about: the middle of its top edge, on the outside of the body."""
+    lines = _Gate(spec)
+    z = lines.roof_edge(0.0) - lines.gate.head
+    return float(np.interp(z, lines.middle[:, 2], lines.middle[:, 1])), z
 
 
 def level_handle(doors: Doors, s: float) -> list[Point]:
@@ -84,6 +159,8 @@ def door_keys(spec: Spec) -> list[str]:
         keys += ['slide_' + label for label in SIDES if label in d.slide.sides]
     if d.barn is not None:
         keys += ['barn_' + label for label in SIDES]
+    if d.tailgate is not None:
+        keys.append('tailgate')
     return keys
 
 
@@ -95,6 +172,8 @@ def motion(spec: Spec, key: str) -> dict:
     straight lines; the last is fully open.
     """
     outward = -1.0 if key.endswith('left') else 1.0
+    if key == 'tailgate':
+        return {'motion': 'hinge', 'hinge_axis': [1.0, 0.0, 0.0], 'open_degrees': -_gate(spec).open_degrees}
     if key.startswith('slide_'):
         slide = spec.doors.slide
         assert slide is not None
@@ -125,7 +204,7 @@ def wheel_box(spec: Spec, s: float) -> tuple[float, float, float] | None:
     w = spec.wheels
     for arch in (w.front_arch, w.rear_arch):
         if min(p for p, _z in arch) - BOX_OVER <= s <= max(p for p, _z in arch) + BOX_OVER:
-            return max(z for _s, z in arch) + BOX_OVER, w.track - 0.5 * w.width - BOX_IN
+            return max(w.axle_z + w.radius, *(z for _s, z in arch)) + BOX_OVER, w.track - max(0.5 * w.width + BOX_IN, WHEELHOUSE_IN + 0.005)
     return None
 
 

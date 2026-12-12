@@ -137,14 +137,14 @@ def test_a_game_can_redraw_the_dials_and_turn_their_needles(exported: tuple[dict
         assert dial['sweep_degrees'] and dial['range'][0] < dial['range'][1]
 
 
-def test_a_four_door_estate_ships_four_doors_and_its_woodgrain(tmp_path: pathlib.Path) -> None:
+def test_a_four_door_estate_ships_its_doors_tailgate_and_woodgrain(tmp_path: pathlib.Path) -> None:
     subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
                     'wagon79', '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
     document, _binary = glb.read(str(tmp_path / 'wagon79.glb'))
     nodes = document['nodes']
     vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
     doors = sorted(door['node'] for door in vehicle['doors'])
-    assert doors == ['estate.door.left', 'estate.door.rear_left', 'estate.door.rear_right', 'estate.door.right']
+    assert doors == ['estate.door.left', 'estate.door.rear_left', 'estate.door.rear_right', 'estate.door.right', 'estate.door.tailgate']
     by_name = {node.get('name'): node for node in nodes}
     materials = [m.get('name') for m in document['materials']]
     wood = materials.index('estate.wood')
@@ -220,3 +220,27 @@ def test_the_quick_gate_judges_a_car_without_rendering_its_pictures(tmp_path: pa
     assert ran.returncode == 0, ran.stdout          # the traced lines are measured as they are with the pictures
     assert (tmp_path / 'check.md').exists() and (tmp_path / 'edges.png').exists()
     assert not (tmp_path / 'front34.png').exists() and not (tmp_path / 'closeups.jpg').exists()
+
+
+def test_an_exported_car_says_it_is_in_the_public_domain(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    assert document['asset']['copyright'] == 'CC0-1.0'
+
+
+def test_a_wagon_ships_its_tailgate_with_how_it_opens(tmp_path: pathlib.Path) -> None:
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
+                    'wagon79', '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
+    document, _binary = glb.read(str(tmp_path / 'wagon79.glb'))
+    nodes = document['nodes']
+    vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
+    gate = next(door for door in vehicle['doors'] if door['node'] == 'estate.door.tailgate')
+    assert gate['motion'] == 'hinge' and gate['hinge_axis'] == [1.0, 0.0, 0.0] and gate['open_degrees'] < -60
+    carrier = next(node for node in nodes if node.get('name') == gate['node'])
+    x, y, z = carrier['translation']
+    assert x == 0.0 and y > 1.2 and z > 1.0                  # on the middle line, up at the roof's edge, toward the tail (+Z)
+    assert len(carrier['extensions']['MSFT_lod']['ids']) == 3
+    materials = [m['name'] for m in document['materials']]
+    used = {materials[p['material']] for p in document['meshes'][carrier['mesh']]['primitives']}
+    assert {'estate.glass', 'estate.paint', 'estate.wood'} <= used       # its window and its share of the woodgrain go with it
+    # the back window is part of the gate, with no node of its own
+    assert not any(node.get('name', '').startswith('estate.glass.backlight') for node in nodes)
