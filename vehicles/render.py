@@ -228,11 +228,12 @@ def _tops(car: Build, directory: str) -> list[str]:
 
 def door_views(spec) -> list[str]:
     """The pictures of the doors swung or slid open that a car of ``spec`` has: ``doors_open``, its left side from the front
-    quarter; ``doors_open_right`` where the right side has a door of its own kind; and ``doors_open_rear`` for barn doors."""
+    quarter; ``doors_open_right`` where the right side has a door of its own kind; and ``doors_open_rear`` for barn doors or a
+    tailgate."""
     d = spec.doors
     right = d.slide is not None and 'right' in d.slide.sides
     return ['doors_open', *(['doors_open_right', 'doors_open_slide'] if right else []),
-            *(['doors_open_rear'] if d.barn is not None else [])]
+            *(['doors_open_rear'] if d.barn is not None or d.tailgate is not None else [])]
 
 
 def _doors_open(car: Build, directory: str) -> list[str]:
@@ -250,9 +251,12 @@ def _doors_open(car: Build, directory: str) -> list[str]:
                        Vector((-5.0 * tall, middle + 2.6 * tall, 2.1 * tall)), Vector((-0.6, middle + ahead, 0.7 * tall))),
         'doors_open_right': (lambda key: key.endswith('right') and not key.startswith('barn'),
                              Vector((5.0 * tall, middle + 1.6 * tall, 2.1 * tall)), Vector((0.6, middle, 0.7 * tall))),
-        'doors_open_rear': (lambda key: key.startswith('barn'), Vector((-2.4 * tall, tail - 4.6 * tall, 2.0 * tall)),
-                            Vector((0.0, tail, 0.7 * tall))),
+        'doors_open_rear': (lambda key: key.startswith('barn') or key == 'tailgate',
+                            Vector((-2.4 * tall, tail - 4.6 * tall, 2.0 * tall)), Vector((0.0, tail, 0.7 * tall))),
     }
+    if spec.doors.tailgate is not None:             # from nearer and lower, to see into the load area under the raised gate
+        shots['doors_open_rear'] = (shots['doors_open_rear'][0], Vector((-1.7 * tall, tail - 3.3 * tall, 1.75 * tall)),
+                                    Vector((0.0, tail + 0.2, 0.95 * tall)))
     lenses = {}
     if spec.doors.slide is not None:
         # from ahead of the open sliding door's leading edge, back into the gap behind it: what carries the door
@@ -272,10 +276,12 @@ def _doors_open(car: Build, directory: str) -> list[str]:
         for key, group in found.items():
             if not opens(key):
                 continue
-            degrees, (x, y, z) = pose(motion(spec, key), 0.85 if key.startswith(('left', 'right', 'rear')) else 1.0)
+            how = motion(spec, key)
+            degrees, (x, y, z) = pose(how, 0.85 if key.startswith(('left', 'right', 'rear')) else 1.0)
+            ax, ay, az = how.get('hinge_axis', (0.0, 1.0, 0.0))
             hinge = group.pivot.translation
             swing = (Matrix.Translation(Vector((x, -z, y))) @ Matrix.Translation(hinge)            # glTF's axes to Blender's
-                     @ Matrix.Rotation(math.radians(degrees), 4, 'Z') @ Matrix.Translation(-hinge))
+                     @ Matrix.Rotation(math.radians(degrees), 4, Vector((ax, -az, ay))) @ Matrix.Translation(-hinge))
             # a part parented to another of the group follows it
             roots = [ob for ob in group.parts if ob.parent not in group.parts]
             bpy.context.view_layer.update()

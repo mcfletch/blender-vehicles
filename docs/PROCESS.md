@@ -314,6 +314,45 @@ The other lines are traced on the side view with the top down. `contours.jpg`
 shows both pictures, and the gate writes `top.jpg`: the side, rear three-quarter
 and front three-quarter views with the top down, half way and up.
 
+## 2f. Tailgates and hatches
+
+`cars/wagon79` is the worked example. `Doors.tailgate` is a `Tailgate`, a panel
+of the tail hinged along the roof's rear edge that carries the back window.
+Lengths are metres.
+
+| Field | Default | What it sets |
+| --- | --- | --- |
+| `sill_z` | required | the height of the opening's foot |
+| `half_width` | required | the opening's half-width below the belt |
+| `jamb` | 0.05 | the least paint left on the body beside the gate above the belt, where the gate follows the back window's side edge |
+| `head` | 0.02 | the roof left above the gate |
+| `frame` | 0.05 | the paint round the gate's window |
+| `corner` | 0.07 | the radius of the gate's and the window's corners |
+| `depth` | 0.045 | how thick the gate is |
+| `open_degrees` | 85 | how far it swings up |
+| `handle_z` | 12 cm under the belt | the height of its handle |
+| `floor_z` | 12 mm under the sill | the height of the load floor |
+
+Set `sill_z` above the top of the rear bumper and `half_width` inside the tail
+lamps: a lamp is part of the body, and the gate check fails one standing in the
+opening. `Cabin.backlight` and `back_corner` draw the window as for any car, and
+with `Cabin.blind_back` the gate is a painted panel with no window.
+
+The gate is one node, `<car>.door.tailgate`, with its origin on the hinge line
+and the doors' four levels of detail. Its manifest entry is a `hinge` about
+`[1, 0, 0]`, the axis across the car, with a negative `open_degrees`. Plates,
+badges, mouldings and woodgrain that lie on it go with it. A part of the car's
+own fittings that belongs on it, such as a lock, sets `['group'] =
+'door.tailgate'`.
+
+Behind the seats the library builds the load area: a floor from the back of the
+rear seats (`Interior.seats[-1]`) to the tail, boxed over the rear wheels, with
+the boxes carried on beside the seat where the wheel openings reach that far
+forward. The parcel shelf's speaker is left off. A car with a `LoadBay` keeps its
+bay floor.
+
+A tailgate needs a fixed roof. A car has barn doors or a tailgate, not both.
+
 ## 3. Fitting the three-quarter cameras
 
 `tools/camfit.py` fits a pinhole camera to each three-quarter picture from
@@ -405,8 +444,9 @@ eyes. The parts:
 
 Parts carry a `group` property: `interior`, `steering`, `door.left`,
 `door.right` or `wheel.<axle>.<side>`. The groups become the exported nodes.
-A side door hinges about its front edge or slides, and a barn door hinges about
-its outer edge; each carries its glass and its share of the trim. Front wheels sit
+A side door hinges about its front edge or slides, a barn door hinges about
+its outer edge and a tailgate about its top edge; each carries its glass and its
+share of the trim. Front wheels sit
 under a steering node.
 
 Interior parts are sized from the cabin, so a change to the body can expose
@@ -479,7 +519,8 @@ and track. It also names the lamps and instruments:
 
 Doors - each entry of `doors` has its `node` and a `motion`, and the file holds
 no animations. `hinge` turns the node about `hinge_axis` through its origin, from
-0 shut to `open_degrees` open, signed. `slide` moves the node from where it
+0 shut to `open_degrees` open, signed; the axis is upright (`[0, 1, 0]`) for a
+side or barn door and across the car (`[1, 0, 0]`) for a tailgate. `slide` moves the node from where it
 stands along `path`, offsets in metres taken in turn: out from the side, then
 rearward. Offsets and axes are in glTF's axes (right +X, up +Y, rearward +Z).
 

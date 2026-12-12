@@ -18,6 +18,7 @@ from vehicles.chassis import chassis
 from vehicles.convertible import convertible
 from vehicles.doors import doors
 from vehicles.dressing import dressing
+from vehicles.hatch import load_area
 from vehicles.interior import furnish, hollow
 from vehicles.loadbay import load_bay, paint_bay
 from vehicles.parts import bumper, grille, rear_view_mirror, wheel
@@ -63,6 +64,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     for door in doors(car, body, carried):
         door['group'] = 'door.' + door.name.rsplit('.', 1)[-1]
     load_bay(car, body)
+    load_area(car)
     for part in rear_view_mirror(car):
         part['group'] = 'interior'
     car.lay_grain()

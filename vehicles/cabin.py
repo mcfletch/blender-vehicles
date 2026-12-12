@@ -8,14 +8,15 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 from vehicles.convertible import windshield_frame
 from vehicles.doors import Door, leaves
 from vehicles.greenhouse import FRONT, MIDDLE, PILLAR_DEPTH, Greenhouse
-from vehicles.openings import barn_outline
-from vehicles.panels import split, thicken
+from vehicles.openings import barn_outline, tailgate_outline, tailgate_window
+from vehicles.panels import Project, split, thicken
 from vehicles.parts import tube
-from vehicles.profile import inset_polygon
+from vehicles.profile import Point, inset_polygon
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, apply_modifiers, loft, mesh_object
 
@@ -103,19 +104,20 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
     c = g.c
     d = car.spec.doors
     # where the walls go with the doors, the channel left under them is seen from outside and is painted as the body is
-    painted = d.framed or d.slide is not None or d.barn is not None
+    painted = d.framed or d.slide is not None or d.barn is not None or d.tailgate is not None
     whole = solid(car, g, 'cut.greenhouse', c.foot_z - c.skirt, car.mat['paint' if painted else 'interior'])
     apply_modifiers(tub_ob)             # the smoothing first: a cut made under it is smoothed into spikes
     apply_boolean(car, tub_ob, whole, 'DIFFERENCE')
     roof, paint, glass = car.mat[c.roof], car.mat['paint'], car.mat['glass']
     across = _part_skirt(car, whole, c.foot_z - 0.02)
     opened = c.open_top is not None             # no roof, pillars or back window: the body keeps only the cut's lining
-    # a blind back is a painted panel of the shell
-    kept = () if opened else (ROOF, PILLAR, *([BACKLIGHT] if c.blind_back else []))
+    # a blind back is a painted panel of the shell; a tailgate's is cut from the shell with its window in it
+    whole_back = c.blind_back or d.tailgate is not None
+    kept = () if opened else (ROOF, PILLAR, *([BACKLIGHT] if whole_back else []))
     shell = _patch(car, whole, car.name('cabin'), lambda f: f.material_index in kept or
                    (f.material_index == SKIRT and not across(f)), {ROOF: roof, PILLAR: roof, SKIRT: paint, BACKLIGHT: roof})
     panes = [('windshield', WINDSHIELD, g.windshield())]
-    if not opened and not c.blind_back:
+    if not opened and not whole_back:
         panes.append(('backlight', BACKLIGHT, g.backlight()))
     for which, patch, grid in panes:
         _patch(car, whole, car.name('glass', which), lambda f, patch=patch: f.material_index == patch, {patch: glass})
@@ -164,14 +166,14 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
 
 
 def _door_panels(car: Build, shell: bpy.types.Object, door_parts: dict[str, list[bpy.types.Object]]) -> None:
-    """Take out of the greenhouse's ``shell`` the wall inside each framed, sliding and barn door's outline, and give it
-    thickness: it swings or slides with the door, named ``door.<key>.panel``."""
+    """Take out of the greenhouse's ``shell`` the wall inside each framed, sliding and barn door's outline and a tailgate's,
+    and give it thickness: it swings or slides with the door, named ``door.<key>.panel``."""
     spec = car.spec
     nose = spec.nose_y
 
-    def take(key: str, piece: bpy.types.Object | None, depth: float, inner: str) -> None:
+    def take(key: str, piece: bpy.types.Object | None, depth: float, inner: str, level: bool = False) -> None:
         if piece is not None:
-            thicken(piece, depth, car.mat[inner])
+            thicken(piece, depth, car.mat[inner], level)
             door_parts.setdefault(key, []).append(piece)
 
     def opened(key: str, outline, panel, project, lift, across) -> bpy.types.Object | None:
@@ -194,6 +196,15 @@ def _door_panels(car: Build, shell: bpy.types.Object, door_parts: dict[str, list
             panel = opened(leaf.key, leaf.outline, leaf.panel, side_of(side),
                            lambda q, side=side: Vector((side * 0.9, nose - q[0], q[1])), Vector((1.0, 0.0, 0.0)))
             take(leaf.key, panel, *_lining_of(leaf))
+    behind = lambda q: Vector((q[0], nose - spec.body.length, q[1]))
+    if spec.doors.tailgate is not None and spec.cabin.open_top is None:
+        header = float(Greenhouse(spec.cabin).backlight()[-1, :, 1].min())
+        outline = tailgate_outline(spec)
+        project = lambda p: (p.x, p.z) if nose - p.y > header - 0.02 else None
+        panel = opened('tailgate', outline, inset_polygon(outline, spec.doors.gap), project, behind, Vector((0.0, 1.0, 0.0)))
+        if panel is not None and not spec.cabin.blind_back:
+            door_parts.setdefault('tailgate', []).extend(_tail_window(car, panel, project, behind))
+        take('tailgate', panel, spec.doors.tailgate.depth, 'paint', level=True)
     barn = spec.doors.barn
     if barn is None:
         return
@@ -202,8 +213,30 @@ def _door_panels(car: Build, shell: bpy.types.Object, door_parts: dict[str, list
         outline = barn_outline(barn, side, 0.0)
         panel = opened(key, outline, inset_polygon(outline, spec.doors.gap),
                        lambda p: (p.x, p.z) if nose - p.y > spec.body.length - 0.6 else None,
-                       lambda q: Vector((q[0], nose - spec.body.length, q[1])), Vector((0.0, 1.0, 0.0)))
+                       behind, Vector((0.0, 1.0, 0.0)))
         take(key, panel, 0.03, 'paint')
+
+
+def _tail_window(car: Build, panel: bpy.types.Object, project: Project,
+                 lift: Callable[[Point], Vector]) -> list[bpy.types.Object]:
+    """Cut the tailgate's window out of ``panel``, its share of the greenhouse, and return the pane of glass in it with the bead
+    and seal round it."""
+    c = car.spec.cabin
+    window = tailgate_window(car.spec)
+    pane = split(car, panel, car.name('glass', 'backlight'), window, project, lift, Vector((0.0, 1.0, 0.0)))
+    if pane is None:
+        return []
+    pane.data.materials.clear()
+    pane.data.materials.append(car.mat['glass'])
+    for poly in pane.data.polygons:
+        poly.material_index = 0
+    tree = BVHTree.FromPolygons([v.co for v in pane.data.vertices], [tuple(p.vertices) for p in pane.data.polygons])
+    outline = []
+    for x, z in inset_polygon(window, 0.002):
+        hit = tree.ray_cast(Vector((x, car.y(car.spec.body.length + 1.0), z)), Vector((0.0, 1.0, 0.0)))[0]
+        if hit is not None:
+            outline.append((x, car.spec.nose_y - hit.y, z))
+    return [pane, *_framed(car, car.name('frame', 'backlight'), outline, 0.009, c.gasket.get('backlight'), car.mat[c.surround])]
 
 
 def _lining_of(leaf: Door) -> tuple[float, str]:

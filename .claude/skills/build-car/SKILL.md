@@ -119,8 +119,8 @@ anything you started is still running.
 `cars/wagon79` is the worked example of a four-door estate. `docs/PROCESS.md`,
 section 2d, has the parts: rear doors (`Doors.second`), painted posts between
 the side windows (`Cabin.pillars`), woodgrain, chrome mouldings, a roof rack
-and wire wheels. A tailgate has no shut line of its own in the library; draw it
-in the car's fittings, as the wagon does. `cars/cargovan75` and `cars/fullvan75`
+and wire wheels. A tailgate or hatch that opens, with the load area behind it,
+is `Doors.tailgate` (section 2f), as the wagon has it. `cars/cargovan75` and `cars/fullvan75`
 are the worked examples of a van: section 2e has the cab-forward body, framed, sliding and barn doors,
 the rounded blind back and the load bay. `docs/FACTORY.md` lists the roster of
 cars wanted and what each needs from the library first.
