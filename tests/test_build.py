@@ -1,4 +1,4 @@
-"""The coupe built and exported in Blender, run headless: what a game loading the glB relies on.
+"""Cars built in Blender, run headless: what a game loading the glB relies on, and shapes only a built mesh shows.
 
 Blender is found at ``$BLENDER``, or as ``blender`` on the PATH.
 """
@@ -19,13 +19,17 @@ pytestmark = pytest.mark.blender
 HERE = pathlib.Path(__file__).resolve().parent.parent
 
 
-@pytest.fixture(scope='module')
-def exported(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, dict]:
+def _blender() -> str:
     blender = os.environ.get('BLENDER') or shutil.which('blender')
     if not blender:
         pytest.fail('these tests build the car in Blender: set $BLENDER to its executable, or put blender on the PATH')
+    return blender
+
+
+@pytest.fixture(scope='module')
+def exported(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, dict]:
     out = tmp_path_factory.mktemp('coupe50')
-    subprocess.run([blender, '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
                     'coupe50', '--export', '--out', str(out)], check=True, capture_output=True, timeout=600)
     report = json.loads((out / 'report.json').read_text())
     document, _binary = glb.read(str(out / 'coupe50.glb'))
@@ -81,3 +85,67 @@ def test_only_the_finest_dash_glows_and_nothing_built_to_cut_is_shipped(exported
         if 'mesh' in node and any(p.get('material') in glowing for p in document['meshes'][node['mesh']]['primitives']):
             lit.add(node['name'])
     assert lit and all('.L' not in name for name in lit), lit
+
+
+@pytest.fixture(scope='module', params=['coupe50', 'muscle68'])
+def shapes(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> tuple[str, dict]:
+    out = tmp_path_factory.mktemp('shapes') / 'outlines.json'
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tests' / 'outlines.py'), '--',
+                    request.param, str(out)], check=True, capture_output=True, timeout=600)
+    return request.param, json.loads(out.read_text())
+
+
+def _widest_by_height(edge: list, bands: int = 12) -> list[float]:
+    bottom, top = min(z for _x, z in edge), max(z for _x, z in edge)
+    height = (top - bottom) / bands
+    widths = []
+    for k in range(bands):
+        xs = [abs(x) for x, z in edge if bottom + k * height <= z < bottom + (k + 1) * height]
+        if xs:
+            widths.append(max(xs))
+    return widths
+
+
+def _highest_by_width(edge: list, bands: int = 8) -> list[float]:
+    wide = 0.9 * max(abs(x) for x, _z in edge)
+    heights = []
+    for k in range(bands):
+        zs = [z for x, z in edge if wide * k / bands <= abs(x) < wide * (k + 1) / bands]
+        if zs:
+            heights.append(max(zs))
+    return heights
+
+
+def test_the_rear_window_only_narrows_from_its_widest_to_its_header(shapes: tuple[str, dict]) -> None:
+    _car, found = shapes
+    widths = _widest_by_height(found['backlight'])
+    above = widths[widths.index(max(widths)):]
+    assert all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths]
+
+
+def test_the_windshield_header_is_one_arc_highest_in_the_middle(shapes: tuple[str, dict]) -> None:
+    _car, found = shapes
+    heights = _highest_by_width(found['windshield'])
+    assert all(b <= a + 0.003 for a, b in zip(heights, heights[1:])), [round(z, 3) for z in heights]
+    assert heights[0] - heights[-1] < 0.05
+
+
+def test_the_fender_line_runs_smoothly_from_headlamp_to_tail(shapes: tuple[str, dict]) -> None:
+    car, found = shapes
+    heights = [z for _s, z in found['crest']]
+    bends = [abs(a - 2 * b + c) for a, b, c in zip(heights, heights[1:], heights[2:])]
+    assert max(bends) < 0.012, [(round(s, 2), round(z, 3)) for s, z in found['crest']]
+    if car == 'coupe50':        # one rise and one fall; the fastback dips at its door and rises over its hips by design
+        peak = heights.index(max(heights))
+        assert all(b >= a - 0.006 for a, b in zip(heights[:peak], heights[1:peak + 1])), [round(z, 3) for z in heights]
+        assert all(b <= a + 0.006 for a, b in zip(heights[peak:], heights[peak + 1:])), [round(z, 3) for z in heights]
+
+
+def test_nothing_shows_through_the_side_under_the_windows(shapes: tuple[str, dict]) -> None:
+    _car, found = shapes
+    assert not found['holes']
+
+
+def test_no_cut_is_applied_under_the_body_s_smoothing(shapes: tuple[str, dict]) -> None:
+    _car, found = shapes
+    assert not found['cut_under_smoothing']

@@ -7,7 +7,34 @@ import numpy as np
 from vehicles.profile import at, smooth
 from vehicles.spec import Body
 
-__all__ = ['body_half_width', 'fender_offset', 'section', 'tumble']
+__all__ = ['body_half_width', 'end_inset', 'fender_offset', 'section', 'stations', 'tumble']
+
+
+def end_inset(body: Body, s: float, radii: tuple[float, float]) -> float:
+    """How far a quarter circle of ``radii`` (front, rear) has drawn the surface in at ``s``: the whole radius at the end itself,
+    nothing from one radius away."""
+    inset = 0.0
+    for radius, d in zip(radii, (s, body.length - s)):
+        if radius > 0 and d < radius:
+            d = max(float(d), 0.0)
+            inset = max(inset, radius - (radius ** 2 - (radius - d) ** 2) ** 0.5)
+    return float(inset)
+
+
+def stations(body: Body) -> np.ndarray:
+    """The ``s`` of each section of the loft: evenly spaced, with more where an end rolls over."""
+    even = np.linspace(0.0, body.length, body.stations)
+    extra = []
+    for end, sign, k in ((0.0, 1, 0), (body.length, -1, 1)):
+        radius = max(body.end_round[k], body.plan_round[k])
+        if radius > 0:
+            extra += [end + sign * radius * (1 - np.cos(a)) for a in np.linspace(0, np.pi / 2, 12)[1:]]
+    out = [0.0]
+    for s in np.sort(np.concatenate([even[1:], extra])):
+        if s - out[-1] > 0.0015:
+            out.append(float(s))
+    out[-1] = float(body.length)
+    return np.array(out)
 
 
 def tumble(body: Body, share: float) -> float:
@@ -66,4 +93,14 @@ def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
         k = marks['crest']
         half[k:] = [(x, (1 - u) * z + u * (zf + (zc - zf) * (1 - (x / cx) ** 2))) for x, z in half[k:]]
     half = [(x + fender_offset(body, s, z) * smooth((x / w - 0.80) / 0.12), z) for x, z in half]
-    return half, marks
+    return _round_ends(body, s, half, w, 0.5 * (zb + zs)), marks
+
+
+def _round_ends(body: Body, s: float, half: list, w: float, waist: float) -> list:
+    """``half`` drawn in where an end rolls over: across towards the middle, and up and down towards the waist."""
+    across = end_inset(body, s, body.plan_round)
+    over = end_inset(body, s, body.end_round)
+    if not across and not over:
+        return half
+    top, floor = max(z for _x, z in half), min(z for _x, z in half)
+    return [(x * (1 - across / w), z - over * (z - waist) / (top - waist if z > waist else waist - floor)) for x, z in half]

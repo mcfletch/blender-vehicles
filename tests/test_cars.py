@@ -25,7 +25,7 @@ def test_the_cars_are_found() -> None:
 
 def test_the_drivers_head_clears_the_roof(spec: Spec) -> None:
     _x, s, z = spec.interior.eye()
-    roof = Greenhouse(spec.cabin).roof
+    roof = Greenhouse(spec.cabin).roof_line
     over = max(rz for rs, rz in roof if abs(rs - s) < 0.1)
     assert over - z >= 0.15, (over, z)
 

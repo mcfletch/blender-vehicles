@@ -16,7 +16,9 @@ from dataclasses import dataclass, field
 
 from vehicles.profile import Point, Table
 
-__all__ = ['Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'RearFender', 'Spec', 'Wheels']
+__all__ = [
+    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'RearFender', 'Scoop', 'Spec', 'Wheels',
+]
 
 RGBA = tuple[float, float, float, float]
 
@@ -61,6 +63,11 @@ class Body:
     line the rear fender stands out below. Across ``cowl``, where the
     windshield's foot crosses the body, the top runs in one arch from the crest
     to the crown, with no shut line or shelf for the glass's foot to follow.
+
+    ``end_round`` is the radius the top and the floor roll over at the nose and
+    the tail, and ``plan_round`` the radius of the corners seen from above; 0
+    leaves an end square. ``cap_crease`` is how sharp the edge round each end
+    face is, 0 to 1.
     """
 
     length: float
@@ -82,6 +89,9 @@ class Body:
     panel_line: tuple[float, float] = (0.012, 0.02)          # the shut line's width and depth
     shut_blend: float = 0.0249
     tumble: tuple[float, float, float] = (0.42, 0.07, 0.10)   # fullest height share, roll-in at the top, tuck at the sill
+    end_round: tuple[float, float] = (0.0, 0.0)          # roll of the top and floor at the nose and the tail
+    plan_round: tuple[float, float] = (0.0, 0.0)         # corner radius seen from above, front and rear
+    cap_crease: float = 0.85
     stations: int = 191
     nose_y: float | None = None      # Blender Y of the nose; half the length when None
 
@@ -106,45 +116,39 @@ class Wheels:
 
 @dataclass
 class Cabin:
-    """The greenhouse: a stack of plan slices from below the belt up to the roof's crown, with the glass cut out of it.
+    """The greenhouse, drawn from its windows (:mod:`vehicles.greenhouse`).
 
-    ``roof_line`` and ``side_glass_top`` are control points on the side view
-    through which smooth curves are drawn. The windshield's middle runs from
-    ``windshield[0]`` at the cowl to ``windshield[1]`` at the header.
+    Lines are ``(s, z)`` on the side view unless they say otherwise. The glass is
+    drawn first: the windshield and the back window by their foot and header on
+    the centre line, the side window by its top. The roof is one smooth surface
+    from the headers and the ``eave``, its side edge, up to ``roof_line``. A
+    header may lie below the roof line's end; over ``brow`` behind it the roof
+    then turns down to meet the glass along the glass's own slope.
     """
 
-    roof_line: Sequence[Point]
-    side_glass_top: Sequence[Point]
-    windshield: tuple[Point, Point]
-    a_pillar: tuple[Point, Point]
-    drip_z: float                       # the height of the A pillar's top
-    backlight_edge: tuple[Point, Point]
-    foot_z: float
-    half_width: float                   # at the foot
+    roof_line: Sequence[Point]          # the roof's middle, from the windshield's header to the back window's
+    windshield: tuple[Point, Point]     # its foot and header on the centre line
+    a_pillar: tuple[Point, Point]       # the windshield's side edge, from the belt to the eave's front end
+    eave: Sequence[Point]               # the roof's side edge, from the A pillar's top to the back window's top corner
+    side_window: Sequence[Point]        # the side window's top, from behind the A pillar down to the belt
+    backlight: tuple[Point, Point]      # the back window's foot and header on the centre line
+    back_corner: float                  # s of the back window's lower corner, on the belt
+    foot_z: float                       # the belt: where the side windows stand
+    belt_half_width: Table              # by s, the half-width along the belt
+    eave_half_width: Table              # by s, and along the eave
+    bulge: float = 0.012                # how far the side glass swells out between belt and eave
+    crown: float = 3.0                  # how flat the roof is across: higher holds its height further out
+    shoulder: float = 0.7               # how round the roof's edge is: lower rounds it more
+    header_plan: float = 4.0            # how square the headers are seen from above
+    foot_plan: float = 3.0              # and the windows' feet
+    brow: float = 0.10                  # how far back from a header the roof curves down into its window
+    pillar_gap: float = 0.022           # the A pillar's width, along the car
+    rail: float = 0.022                 # the least paint between the side window and the eave
+    skirt: float = 0.12                 # how far the greenhouse reaches down into the body below the belt
     vent_s: float | None = None      # the vent window's post; None for a car without vent windows
-    backlight_lean: float = 0.1124      # how far back the backlight's header leans for each metre of rise
-    backlight_half_width: tuple[float, float] = (0.55, 0.45)
-    backlight_round: float = 0.5
-    backlight_lift: float = 0.06
-    taper: float = 0.08
-    taper_from: float = 0.0
-    taper_length: float = 0.747
-    skirt: float = 0.1245
-    tumblehome: float = 0.10
-    round: float = 5.5                  # superellipse exponent of the section across the car
-    plan_round: float = 2.6             # and of the slices' ends in plan
-    corner_offset: float = 0.0249
-    rear_corner_inset: float = 0.1245
-    pillar_gap: float = 0.02075
-    glass_below: float = 0.0332
-    drip_clear: float = 0.01245
-    backlight_clear: float = 0.0166
-    header_ahead: float = 0.0332
-    header_rise: float = 0.00415
     gasket: dict[str, float] = field(default_factory=lambda: {'windshield': 0.018, 'backlight': 0.016})
-    frame_smoothing: int = 10
     a_pillar_radius: float | None = 0.016
-    roof: str = 'roof'                  # the material of the greenhouse: 'roof' for a two-tone car, 'paint' for one colour
+    roof: str = 'roof'                  # the material of the roof and pillars: 'roof' for a two-tone car, 'paint' for one colour
 
 
 @dataclass
@@ -226,6 +230,18 @@ class Grille:
     proud: float = 0.06
     uprights: int = 15
     bars: Sequence[tuple[float, float]] = ((-0.5, 0.008), (0.0, 0.015), (0.5, 0.008))   # (height share, radius) of each bar
+    recess: float = 0.0                 # how deep a mouth is cut into the nose for it; 0 hangs it on the nose
+
+
+@dataclass
+class Scoop:
+    """A scoop on the hood: its mouth at ``front_s`` and its tail at ``back_s``, ``half_width`` and ``height`` at the mouth."""
+
+    front_s: float
+    back_s: float
+    half_width: float
+    height: float
+    narrowing: float = 0.25             # the share of the width lost by the tail
 
 
 @dataclass

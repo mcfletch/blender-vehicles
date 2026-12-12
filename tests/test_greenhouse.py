@@ -1,41 +1,97 @@
-"""The greenhouse's plan slices."""
+"""The greenhouse's surfaces: they meet edge to edge, and the roof is one smooth fall from its middle to the windows."""
 from __future__ import annotations
-
-import dataclasses
 
 import numpy as np
 import pytest
 
-from cars.coupe50 import SPEC
-from vehicles.greenhouse import Greenhouse
+from cars import coupe50, muscle68
+from vehicles.greenhouse import FRONT, MIDDLE, REAR, Greenhouse
+from vehicles.spec import Spec
+from vehicles.surface import section
 
-HOUSE = Greenhouse(SPEC.cabin)
-
-
-def _heights() -> np.ndarray:
-    return np.linspace(SPEC.cabin.foot_z, HOUSE.crown_z, 30)
+HOUSES = pytest.mark.parametrize('spec', [coupe50.SPEC, muscle68.SPEC], ids=lambda spec: spec.name)
 
 
-def test_each_slice_runs_from_the_windshield_back_to_the_backlight_without_doubling_back() -> None:
-    for z in _heights():
-        s = [p[1] for p in HOUSE.slice(z)]
-        assert all(b >= a - 1e-9 for a, b in zip(s, s[1:])), z
+@HOUSES
+def test_the_windows_side_edges_lie_on_the_walls(spec: Spec) -> None:
+    house = Greenhouse(spec.cabin)
+    _glass, paint = house.wall()
+    assert house.windshield()[:, -1] == pytest.approx(paint[-1, :FRONT], abs=1e-6)
+    assert house.backlight()[:, -1] == pytest.approx(paint[-1, -REAR:][::-1], abs=1e-6)
 
 
-def test_each_slice_is_no_wider_than_the_cabin_and_narrows_towards_the_crown() -> None:
-    widths = [max(x for x, _s in HOUSE.slice(z)) for z in _heights()]
-    assert widths[0] == pytest.approx(SPEC.cabin.half_width, rel=0.02)
-    assert all(b <= a + 1e-9 for a, b in zip(widths, widths[1:]))
+@HOUSES
+def test_the_roof_meets_both_headers_and_both_walls(spec: Spec) -> None:
+    house = Greenhouse(spec.cabin)
+    roof = house.roof()
+    _glass, paint = house.wall()
+    assert roof[0] == pytest.approx(house.windshield()[-1], abs=1e-6)
+    assert roof[-1] == pytest.approx(house.backlight()[-1], abs=1e-6)
+    assert roof[:, -1] == pytest.approx(paint[-1, FRONT - 1:FRONT + MIDDLE - 1], abs=1e-6)
 
 
-def test_roof_ends_meet_at_the_crown() -> None:
-    front, back = HOUSE.roof_ends(HOUSE.crown_z)
-    assert front == pytest.approx(back)
+@HOUSES
+def test_the_roof_falls_from_its_middle_to_each_side_without_a_dip(spec: Spec) -> None:
+    roof = Greenhouse(spec.cabin).roof()
+    middle = roof.shape[1] // 2
+    for row in roof:
+        heights = row[middle:, 2]
+        assert np.all(np.diff(heights) <= 1e-9)
 
 
-def test_a_pillar_line_ahead_of_the_roof_leaves_the_slices_front_corner_behind_its_front() -> None:
-    (s0, z0), (s1, z1) = SPEC.cabin.a_pillar
-    house = Greenhouse(dataclasses.replace(SPEC.cabin, a_pillar=((s0 - 0.5, z0), (s1 - 0.5, z1))))
-    for z in _heights():
-        s = [p[1] for p in house.slice(z)]
-        assert all(b >= a - 1e-9 for a, b in zip(s, s[1:])), z
+@HOUSES
+def test_the_roof_line_has_one_crown(spec: Spec) -> None:
+    roof = Greenhouse(spec.cabin).roof()
+    heights = roof[:, roof.shape[1] // 2, 2]
+    peak = int(np.argmax(heights))
+    assert np.all(np.diff(heights[:peak + 1]) >= -1e-9) and np.all(np.diff(heights[peak:]) <= 1e-9)
+
+
+@HOUSES
+def test_the_side_glass_stays_under_the_roof_and_above_the_belt(spec: Spec) -> None:
+    house = Greenhouse(spec.cabin)
+    for s in house.stations():
+        top = house.window_top(s)
+        assert spec.cabin.foot_z <= top <= max(house.wall_top(s), spec.cabin.foot_z) + 1e-9
+
+
+@HOUSES
+def test_the_wall_leans_in_from_belt_to_eave(spec: Spec) -> None:
+    house = Greenhouse(spec.cabin)
+    s = 0.5 * (house.a_top + house.eave_end)
+    assert house.x(s, spec.cabin.foot_z) > house.x(s, house.wall_top(s))
+
+
+def _outer_x(half: list, z: float) -> float | None:
+    """The outermost x of a half section at height ``z``, or None above or below it."""
+    segments = zip(half, half[1:])
+    xs = [x0 + (x1 - x0) * (z - z0) / (z1 - z0) for (x0, z0), (x1, z1) in segments if z0 != z1 and min(z0, z1) <= z <= max(z0, z1)]
+    return max(xs, default=None)
+
+
+@HOUSES
+def test_the_body_stands_outside_the_foot_of_the_side_windows(spec: Spec) -> None:
+    """A body side that grazes the greenhouse's foot is shaved through by the cut under it."""
+    house = Greenhouse(spec.cabin)
+    close = []
+    for s in np.arange(house.a_foot + 0.05, spec.cabin.back_corner - 0.3, 0.05):
+        half, _marks = section(spec.body, s)
+        for drop in (0.03, 0.06, 0.10):
+            x = _outer_x(half, spec.cabin.foot_z - drop)
+            if x is not None and x < house.x(s, spec.cabin.foot_z) + 0.022:
+                close.append((round(float(s), 2), drop, round(x, 3), round(house.x(s, spec.cabin.foot_z), 3)))
+    assert not close
+
+
+@HOUSES
+def test_the_roof_turns_down_into_the_windshield_over_its_brow(spec: Spec) -> None:
+    house = Greenhouse(spec.cabin)
+    header_s, header_z = spec.cabin.windshield[1]
+    foot_s, foot_z = spec.cabin.windshield[0]
+    glass = (header_z - foot_z) / (header_s - foot_s)
+    middle = house.roof()[:, house.roof().shape[1] // 2]
+    slopes = np.diff(middle[:, 2]) / np.diff(middle[:, 1])
+    within = slopes[middle[:-1, 1] < header_s + spec.cabin.brow]
+    assert within[0] > 0.6 * glass                  # it leaves the header nearly along the glass
+    assert len(within) >= 4
+    assert np.all(np.diff(within) <= 0.05)          # and turns steadily over to the roof

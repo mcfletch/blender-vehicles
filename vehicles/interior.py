@@ -16,7 +16,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from vehicles.cabin import volume
+from vehicles.cabin import solid
 from vehicles.doors import door_outline
 from vehicles.greenhouse import Greenhouse
 from vehicles.parts import lathe, rotation_to, tube
@@ -166,7 +166,7 @@ def _dash(car: Build) -> None:
     panel.hide_viewport = panel.hide_render = False
     # the profile's front is the windshield's foot on the centre line; a wrapped windshield's foot runs back at its sides, so the
     # panel is kept inside the greenhouse, or it stands out through the cowl ahead of the glass
-    within = volume(car, Greenhouse(spec.cabin), 'cut.dash', profile[-1][1] - 0.1, cowl_z + 0.1, car.mat['paint'])
+    within = solid(car, Greenhouse(spec.cabin), 'cut.dash', profile[-1][1] - 0.1, car.mat['paint'])
     apply_boolean(car, panel, within, 'INTERSECT')
     bpy.data.objects.remove(within, do_unlink=True)
     b = panel.modifiers.new('bevel', 'BEVEL')
@@ -391,14 +391,16 @@ def _roof_lining(car: Build) -> None:
         _tag(_lining(car, shell, 0.012))
     g = Greenhouse(spec.cabin)
     header_s, header_z = spec.cabin.windshield[1]
-    for x in (inside.driver_x, -inside.driver_x):
-        visor = box(car, car.name('visor', 'left' if x < 0 else 'right'), (x, car.y(header_s + 0.09), header_z - 0.05), (0.36, 0.015, 0.14),
+    width = 0.30
+    reach = g.x(g.a_top, g.eave_z(g.a_top)) - 0.5 * width - 0.07     # a visor stays inside the header's corners
+    for x in (-min(-inside.driver_x, reach), min(-inside.driver_x, reach)):
+        where = (x, car.y(header_s + 0.12), header_z - 0.065)
+        visor = box(car, car.name('visor', 'left' if x < 0 else 'right'), where, (width, 0.015, 0.11),
                     car.mat['headliner'], bevel=0.006)
         visor.rotation_euler = (math.radians(-70), 0, 0)
         _tag(visor)
-    crown_s = g.roof[g.apex][0]
     _tag(lathe(car, car.name('dome'), [(0.0, -0.022), (0.04, -0.018), (0.06, -0.006), (0.065, 0.0)], car.mat['lens_clear'], 24,
-               location=(0.0, car.y(crown_s), g.crown_z - 0.02)))
+               location=(0.0, car.y(g.crown_s), g.crown_z - 0.022)))
     back = inside.span[1]
     _tag(box(car, car.name('shelf', 'speaker'), (0.0, car.y(back - 0.05), spec.belt_z - 0.01), (0.3, 0.12, 0.01), car.mat['chrome'],
              bevel=0.004))

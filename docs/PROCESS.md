@@ -43,8 +43,8 @@ other values against the picture column. The scale comes from a known length:
 the coupe's 4.15 mm a pixel makes its wheelbase 2.41 m and its tyre 0.68 m.
 
 Every line of the body is a list of `(px, py)` points read off the picture:
-crown, fender crest, shoulder, sill, sweep, wheel openings, roof, side glass,
-A pillar, backlight. Tables (`at()` reads them with a monotone cubic, so they
+crown, fender crest, shoulder, sill, sweep and wheel openings, and for the
+greenhouse the outlines in section 4a. Tables (`at()` reads them with a monotone cubic, so they
 do not overshoot) give widths and shares against the column. Comments in the
 car's file say what each line follows on the car, because the numbers alone
 do not.
@@ -62,6 +62,38 @@ views in `sheet.jpg`.
 built: the driver's eye at least 0.15 m below the roof line, the tyres inside
 the body's width, the openings spanning their axles and clearing most of the
 tyre, and the sides standing well above the sill.
+
+## 2b. The greenhouse: windows first
+
+`Cabin` draws the glass first and lets the roof follow it:
+
+- the windshield and the back window, each by its foot and header on the centre
+  line;
+- the side window by its top, and the A pillar by its foot and top;
+- the `eave`, the roof's side edge, from the A pillar's top to the back
+  window's top corner;
+- the `roof_line`, the roof's middle on the side view.
+
+`vehicles/greenhouse.py` turns these into surfaces that share their edges: a
+wall each side from the belt to the eave, split into glass and pillar; the two
+end windows, ruled from foot to header; and one roof spanning both headers and
+both eaves. Over `Cabin.brow` (10 cm) behind each header the roof curves down
+into its window. Nothing is cut out of a roof to make a window, so a window's
+edge is the line that was drawn.
+
+The header must be a little higher in the middle than the eave's end at its
+corners, and the belt a centimetre above the body's top along the doors, with
+the body there at least 2 cm outside the foot of the glass. `test_greenhouse.py`
+checks the clearance; without it the cut under the greenhouse shaves the door.
+
+## 2c. Rounding the body
+
+`Body.end_round` rolls the top and floor over at the nose and tail, and
+`Body.plan_round` rounds the corners seen from above; `cap_crease` 0 leaves no
+edge round the end faces. `Grille.recess` cuts a mouth in the nose for the
+grille. A hood scoop is a `Scoop`, lofted onto whatever hood it stands on
+(`vehicles.parts.hood_scoop`), and `vehicles.parts.arch_lip` rolls the edge of
+a wheel opening.
 
 ## 3. Fitting the three-quarter cameras
 
@@ -155,8 +187,8 @@ Doors hinge about their front edge and carry their glass. Front wheels sit
 under a steering node.
 
 Interior parts are sized from the cabin, so a change to the body can expose
-them. The dash is clipped to the greenhouse's volume
-(`vehicles.cabin.volume`) because a wrapped windshield's foot runs back at its
+them. The dash is clipped to the greenhouse's solid
+(`vehicles.cabin.solid`) because a wrapped windshield's foot runs back at its
 sides; without the clip it stood out through the cowl once the cowl was
 lowered.
 
@@ -186,7 +218,10 @@ The coupe at levels 0 to 3: body 299k, 54k, 13k and 4k triangles; 18 MB.
 The `blender` tests (`tests/test_build.py`) build and export the coupe and
 check what a game relies on: every level smaller than the one before, every
 carrier's alternatives out of the scene graph, the manifest's nodes present,
-and the glow only at level 0.
+and the glow only at level 0. They also build every car and measure what only
+the mesh shows: the outline of each window's edge, the line of the fender from
+headlamp to tail, no gap in the side under the windows, and no cut applied
+under the body's smoothing.
 
 ## 8. In the engine
 
@@ -220,6 +255,14 @@ eye. Changes since:
 - Lines read off the side picture are outlines. Where a line is hidden behind
   another (the fender crest behind the hood at the cowl), the picture says
   nothing and the sections decide.
+- A window cut out of a roof with a solid takes its edge from wherever the two
+  surfaces cross, which wanders. Drawing the windows and spanning the roof
+  between them gives the edge that was drawn.
+- A modifier applied ahead of a subdivision surface cuts the control cage, and
+  the subdivision draws the cut into spikes. The body's smoothing is applied
+  before any boolean is.
+- A surface lying exactly on another flickers between them in a render. Keep a
+  centimetre between a window's foot and the body under it.
 - Booleans want closed meshes. `apply_boolean` tries Blender's manifold solver
   and falls back to the exact one; the report lists which each needed.
 - A solidify modifier on a doubly curved shell spikes. The headliner is the

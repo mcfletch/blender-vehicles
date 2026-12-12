@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import bmesh
 import bpy
-import numpy as np
 
 from vehicles.profile import at, catmull, smooth
 from vehicles.scene import Build
 from vehicles.solids import cut, side_prism
-from vehicles.surface import section
+from vehicles.surface import section, stations
 
 __all__ = ['arches', 'tub']
 
@@ -18,13 +17,13 @@ def tub(car: Build) -> bpy.types.Object:
     each end. The fender crests sharpen behind the cabin; the hood and the trunk lid have a crisp shut line round them."""
     body = car.spec.body
     bm = bmesh.new()
-    stations = np.linspace(0.0, body.length, body.stations)
+    along_car = stations(body)
     rings, marks = [], {}
-    for s in stations:
+    for s in along_car:
         half, marks = section(body, s)
         rings.append(half + [(-x, z) for x, z in reversed(half[1:-1])])
     n = len(rings[0])
-    verts = [[bm.verts.new((x, car.y(s), z)) for x, z in ring] for s, ring in zip(stations, rings)]
+    verts = [[bm.verts.new((x, car.y(s), z)) for x, z in ring] for s, ring in zip(along_car, rings)]
     for a, b in zip(verts[:-1], verts[1:]):
         for k in range(n):
             bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k])).smooth = True
@@ -37,14 +36,14 @@ def tub(car: Build) -> bpy.types.Object:
             filled = bmesh.ops.triangulate(bm, faces=[bm.faces.new(ring)], quad_method='BEAUTY', ngon_method='EAR_CLIP')['faces']
         caps += filled
     for f in caps:
-        f.smooth = False
+        f.smooth = body.cap_crease < 0.5
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     crease = bm.edges.layers.float.get('crease_edge') or bm.edges.layers.float.new('crease_edge')
     for ring in (verts[0], verts[-1]):
         for k in range(n):
             edge = bm.edges.get((ring[k], ring[(k + 1) % n]))
             if edge is not None:
-                edge[crease] = 0.85
+                edge[crease] = body.cap_crease
     front, rear = body.hood_shut
     blend = body.shut_blend
     on_hood = lambda s: smooth((rear - s) / blend) * smooth((s - front) / blend)
@@ -55,7 +54,7 @@ def tub(car: Build) -> bpy.types.Object:
              ('lip_out', lambda s: 0.8 * shut(s)), ('lip_in', lambda s: 0.8 * shut(s))]
     for key, weight in rules:
         k = marks[key]
-        for s, a, b in zip(stations[:-1], verts[:-1], verts[1:]):
+        for s, a, b in zip(along_car[:-1], verts[:-1], verts[1:]):
             for j in (k, n - k):
                 edge = bm.edges.get((a[j], b[j]))
                 if edge is not None:

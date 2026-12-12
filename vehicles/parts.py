@@ -13,10 +13,15 @@ from mathutils.bvhtree import BVHTree
 
 from vehicles.profile import Point, along, at, superellipse
 from vehicles.scene import Build
-from vehicles.solids import box, mesh_object
+from vehicles.scoop import ring
+from vehicles.solids import box, front_prism, mesh_object, outward
+from vehicles.spec import Scoop
 from vehicles.surface import body_half_width, tumble
 
-__all__ = ['bumper', 'grille', 'lamp', 'lathe', 'onto_body', 'rotation_to', 'side_mirror', 'spear', 'tube', 'wheel']
+__all__ = [
+    'arch_lip', 'bumper', 'dome', 'grille', 'hood_scoop', 'lamp',
+    'lathe', 'onto_body', 'rotation_to', 'side_mirror', 'spear', 'tube', 'wheel',
+]
 
 Material = bpy.types.Material | Sequence[bpy.types.Material]
 
@@ -157,6 +162,64 @@ def lamp(car: Build, name: str, centre: Sequence[float], radius: float, lens: st
             lathe(car, name + '.bezel', bezel, car.mat['chrome'], 40, location=centre, rotation=rot)]
 
 
+def dome(car: Build, name: str, centre: Sequence[float], width: float, height: float, depth: float,
+         material: bpy.types.Material, facing: int = -1, corners: float = 8.0) -> bpy.types.Object:
+    """A rounded rectangle swelling ``depth`` towards ``facing`` (-1 rearward, +1 forward): a lens or a badge's blank."""
+    e = 2.0 / corners
+    around = np.linspace(0, 2 * math.pi, 48, endpoint=False)
+    shares = [1.0, 0.97, 0.88, 0.7, 0.4]
+    verts = []
+    for k in shares:
+        y = centre[1] + facing * depth * (1 - k ** 4)
+        for t in around:
+            u, v = superellipse(t, e)
+            verts.append((centre[0] + 0.5 * width * k * u, y, centre[2] + 0.5 * height * k * v))
+    n = len(around)
+    faces = [[r * n + k, r * n + (k + 1) % n, (r + 1) * n + (k + 1) % n, (r + 1) * n + k] for r in range(len(shares) - 1)
+             for k in range(n)]
+    faces.append([(len(shares) - 1) * n + k for k in range(n)])
+    ob = mesh_object(car, name, verts, faces, material)
+    outward(ob)
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    return ob
+
+
+def arch_lip(car: Build, body: bpy.types.Object, name: str, outline: Sequence[Point], side: int, radius: float = 0.014) -> None:
+    """The rolled edge of a wheel opening: a painted bead on the body along ``outline``, ``(s, z)`` a little outside the cut."""
+    points = onto_body(car, body, along(outline, 64), side, 0.0)
+    tube(car, name, points, radius, car.mat['paint'], profile=True)
+
+
+def hood_scoop(car: Build, body: bpy.types.Object, name: str, shape: Scoop) -> None:
+    """A scoop standing on the hood: a painted shell that fairs into it rearward, a rolled lip round a dark mouth, and two vanes."""
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+
+    def on_hood(x: float, s: float, height: float) -> tuple[float, float, float]:
+        hit = tree.ray_cast(Vector((x, car.y(s), 2.0)), Vector((0, 0, -1)))[0]
+        return x, car.y(s), (hit.z if hit is not None else 0.0) + height
+
+    def loft(label: str, rings: list, material: bpy.types.Material, cap: bool) -> None:
+        n = len(rings[0])
+        verts = [v for r in rings for v in r]
+        faces = [[a * n + k, a * n + k + 1, (a + 1) * n + k + 1, (a + 1) * n + k] for a in range(len(rings) - 1) for k in range(n - 1)]
+        if cap:
+            faces.append([(len(rings) - 1) * n + k for k in range(n)])
+        ob = mesh_object(car, label, verts, faces, material)
+        for poly in ob.data.polygons:
+            poly.use_smooth = True
+
+    loft(name, [[on_hood(*p) for p in ring(shape, t)] for t in np.linspace(0, 1, 32)], car.mat['paint'], False)
+    mouth = ring(shape, 0.0)
+    tube(car, name + '.lip', [on_hood(x, s - 0.004, h) for x, s, h in mouth], 0.009, car.mat['paint'], profile=True)
+    throat = [[on_hood(0.96 * x, s + back, 0.93 * h) for x, s, h in mouth] for back in (0.004, 0.11)]
+    loft(name + '.mouth', throat, car.mat['dark'], True)
+    for k, share in enumerate((-0.34, 0.34)):
+        x = share * shape.half_width
+        foot, head = on_hood(x, shape.front_s + 0.03, 0.0), on_hood(x, shape.front_s + 0.03, 0.9 * shape.height)
+        tube(car, name + '.vane%d' % k, [foot, head], 0.006, car.mat['dark'], profile=True)
+
+
 def bumper(car: Build, name: str, front: bool) -> None:
     """A chrome bar of a rounded section standing clear of the nose or tail on brackets, deepest at the middle, turning a tight
     corner and running back a little way along each side, with its overriders."""
@@ -210,12 +273,13 @@ def spear(car: Build, body: bpy.types.Object, name: str, side: int, points: Sequ
     return tube(car, name, onto_body(car, body, along(points, 24), side, 0.006), radius, car.mat['chrome'])
 
 
-def grille(car: Build) -> None:
+def grille(car: Build) -> list[bpy.types.Object]:
     """The grille: a wide opening with an arched top, standing proud of the nose in a chrome collar, with an egg-crate of chrome
-    uprights and bars in front of a dark mouth, the middle bar heavier and bowed forward."""
+    uprights and bars in front of a dark mouth, the middle bar heavier and bowed forward. A recessed grille sits in a mouth
+    cut into the nose: the cutter for it is returned, for the caller to subtract from the body."""
     gr = car.spec.grille
     if gr is None:
-        return
+        return []
     e = 2.0 / gr.round
 
     def point(u: float, v: float) -> Point:
@@ -229,7 +293,7 @@ def grille(car: Build) -> None:
             pts.append(point(u * scale, v * scale))
         return pts
 
-    face = car.y(0.0)
+    face = car.y(gr.recess)
     front = face + gr.proud
     back_ring = [(x, face - 0.01, z) for x, z in outline(48, 1.06)]
     front_ring = [(x, front, z) for x, z in outline(48, 1.03)]
@@ -250,6 +314,9 @@ def grille(car: Build) -> None:
         bow = (lambda u: 0.025 * (1 - u * u)) if r > 0.01 else (lambda u: 0.0)
         pts = [(x, inset + 0.008 + bow(u), z) for x, z in (point(u, v) for u in np.linspace(-umax, umax, 9))]
         tube(car, car.name('grille', 'bar%d' % k), pts, r, car.mat['chrome'])
+    if not gr.recess:
+        return []
+    return [front_prism(car, 'cut.grille', outline(48, 1.08), -0.2, gr.recess, car.mat['dark'])]
 
 
 def side_mirror(car: Build, label: str, side: int) -> list[bpy.types.Object]:

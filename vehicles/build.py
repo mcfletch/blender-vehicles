@@ -45,8 +45,8 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
             for part in wheel(car, car.name('wheel', axle, label), s, side):
                 part['group'] = 'wheel.%s.%s' % (axle, label)
     cutters = fittings(car, body) if fittings is not None else []
+    cutters += grille(car)
     cut(car, body, *cutters)
-    grille(car)
     bumper(car, car.name('bumper', 'front'), True)
     bumper(car, car.name('bumper', 'rear'), False)
     for door in doors(car, body, carried):

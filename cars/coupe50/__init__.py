@@ -45,7 +45,7 @@ BODY = Body(
     # from a little ahead of the windshield's foot on the centre line to well inside the cabin
     cowl=(P.s(290), P.s(640), P.m(40)),
     shut_blend=P.m(6),
-    front_fender=FrontFender(depth=0.035, end=P.s(376), end_blend=P.m(10), start_blend=P.m(20), shoulder_drop=P.m(6),
+    front_fender=FrontFender(depth=0.035, end=P.s(440), end_blend=P.m(210), start_blend=P.m(20), shoulder_drop=P.m(6),
                              shoulder_blend=P.m(8)),
     rear_fender=RearFender(depth=0.05, ramp_start=P.s(560), ramp_length=P.m(170), base=0.12, sweep_blend=P.m(14), floor_z=P.z(640),
                            floor_blend=P.m(12), start_blend=P.m(30)),
@@ -62,24 +62,21 @@ WHEELS = Wheels(
                       (884, 600), (892, 615), (895, 680)]),
 )
 
-_DRIP = 343
 CABIN = Cabin(
-    # the roof's centre line: from the foot of the windshield over the crown, holding its height well back before breaking down
-    # the backlight to the deck
-    roof_line=P.line([(336, 408), (360, 384), (384, 359), (404, 339), (425, 331), (470, 330), (540, 330), (610, 331.5), (650, 333.5),
-                      (690, 336), (720, 343), (745, 360), (769, 385), (793, 414), (805, 422), (816, 436)]),
-    side_glass_top=P.line([(470, 343), (520, 338), (580, 337), (630, 341), (662, 352), (684, 370), (696, 394), (702, 420), (704, 438)]),
-    windshield=(P.point(336, 408), P.point(402, 338)),
-    a_pillar=(P.point(388, 424), P.point(450, 340)),
-    drip_z=P.z(_DRIP),
-    backlight_edge=(P.point(733, 352), P.point(795, 436)),
-    foot_z=P.z(440),
-    half_width=0.68,
+    # the roof's middle: from the windshield's header over a level crown to the back window's
+    roof_line=P.line([(402, 338), (428, 331.5), (470, 329.5), (540, 329.5), (610, 331), (650, 333.5), (690, 338), (722, 346), (745, 358)]),
+    windshield=(P.point(336, 408), P.point(398.5, 341.5)),
+    a_pillar=(P.point(388, 429.5), P.point(446, 346)),
+    eave=P.line([(446, 346), (500, 337), (560, 336), (630, 340), (690, 350), (735, 364)]),
+    side_window=P.line([(466, 349), (520, 344), (580, 343), (630, 347), (662, 357), (684, 373), (696, 396), (702, 432)]),
+    backlight=(P.point(812, 421), P.point(747, 361)),
+    back_corner=P.s(790),
+    foot_z=P.z(429.5),
+    belt_half_width=P.table([(388, 0.665), (520, 0.69), (700, 0.668), (790, 0.60)]),
+    eave_half_width=P.table([(446, 0.56), (560, 0.575), (735, 0.50)]),
     vent_s=P.s(485),
-    backlight_lean=P.m(10) / (P.z(250) - P.z(_DRIP - 4)),
-    taper_from=P.s(600), taper_length=P.m(180), skirt=P.m(30),
-    corner_offset=P.m(6), rear_corner_inset=P.m(30), pillar_gap=P.m(5), glass_below=P.m(8), drip_clear=P.m(3),
-    backlight_clear=P.m(4), header_ahead=P.m(8), header_rise=P.m(1),
+    skirt=P.m(30),
+    pillar_gap=P.m(5), rail=P.m(5),
 )
 
 SPEC = Spec(

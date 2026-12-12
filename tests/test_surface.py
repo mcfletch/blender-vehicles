@@ -1,12 +1,14 @@
 """The lower body's section across the car."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from cars.coupe50 import SPEC
 from vehicles.profile import at
-from vehicles.surface import section
+from vehicles.surface import section, stations
 
 BODY = SPEC.body
 
@@ -35,3 +37,43 @@ def test_across_the_cowl_the_top_rises_steadily_from_the_crest_to_the_crown() ->
     for s in np.linspace(start + blend, end - blend, 6):
         heights = [z for _x, z in _top_inward(s)]
         assert all(b >= a - 1e-9 for a, b in zip(heights, heights[1:])), (s, heights)
+
+
+def _extent(body, s: float) -> tuple[float, float, float]:
+    half, _marks = section(body, s)
+    return max(x for x, _z in half), min(z for _x, z in half), max(z for _x, z in half)
+
+
+def test_a_rounded_end_pulls_the_section_in_from_every_side() -> None:
+    square = replace(BODY, end_round=(0.0, 0.0), plan_round=(0.0, 0.0))
+    rounded = replace(BODY, end_round=(0.08, 0.10), plan_round=(0.15, 0.12))
+    for s, radius, plan in ((0.0, 0.08, 0.15), (BODY.length, 0.10, 0.12)):
+        width, floor, top = _extent(square, s)
+        width_in, floor_in, top_in = _extent(rounded, s)
+        assert top - top_in == pytest.approx(radius, abs=0.005)
+        assert floor_in - floor == pytest.approx(radius, abs=0.005)
+        assert width - width_in == pytest.approx(plan, abs=0.02)
+
+
+def test_a_rounded_end_leaves_the_middle_of_the_car_alone() -> None:
+    rounded = replace(BODY, end_round=(0.08, 0.10), plan_round=(0.15, 0.12))
+    assert section(rounded, 2.0) == section(replace(BODY, end_round=(0.0, 0.0), plan_round=(0.0, 0.0)), 2.0)
+
+
+def test_stations_run_nose_to_tail_and_crowd_into_a_rounded_end() -> None:
+    rounded = replace(BODY, end_round=(0.08, 0.0), plan_round=(0.0, 0.0))
+    s = stations(rounded)
+    steps = np.diff(s)
+    assert s[0] == 0.0 and s[-1] == pytest.approx(BODY.length)
+    assert steps.min() > 0.001
+    assert steps[0] < 0.3 * BODY.length / BODY.stations
+    assert np.count_nonzero(s < 0.08) >= 8
+
+
+def test_the_fender_crest_holds_its_line_past_the_a_pillar() -> None:
+    along = np.arange(0.4, 3.0, 0.05)
+    across = []
+    for s in along:
+        half, marks = section(BODY, s)
+        across.append(half[marks['crest']][0])
+    assert np.abs(np.diff(across)).max() < 0.012
