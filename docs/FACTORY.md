@@ -13,11 +13,14 @@ and `references/<name>/` (`.claude/agents/car-modeller.md`). Several run at once
 without touching each other.
 
 A car that needs new library parts - a modeller that may also change
-`vehicles/`, `tools/`, `tests/` and `docs/`, writing each part's test first. Each
+`vehicles/`, `tools/`, `tests/` and `docs/`, writing each part's test first. It
 works in a git worktree on a branch of its own, `factory/<name>`, and commits
-there. The lead merges the branches one at a time, building every car after each.
+there. The lead merges it and checks every car (`tools/check.py --all`) before
+the next library job starts.
 
-A lead looks at each car's pictures whatever its report says, turns each new
+A reviewer who did not build the car (`.claude/agents/car-reviewer.md`) then
+answers a fixed set of questions from its pictures, numbered on contact sheets
+by `tools/review.py`. A lead reads the answers and the pictures, turns each new
 fault into a check or a library part, and merges.
 
 A modeller's own reading of its pictures is not acceptance. In one trial a small
@@ -26,8 +29,10 @@ and two tail lamps hanging off the sides.
 
 ## Running several at once
 
-- One worktree for each modeller that changes the library; never two writers in
-  one tree.
+- Library jobs run one at a time, each in a worktree of its own, and are merged
+  before the car jobs that need them start. Two at once conflict in the files
+  every part touches.
+- One writer in a tree at a time.
 - The image service is reached only through `tools/refs.py`, which holds a lock
   for each request so that the service answers one build at a time.
 - Each full check renders on the graphics card for a minute or more. Two or

@@ -30,6 +30,16 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
   traced line so a check passes. A traced line moves only when the overlay on
   the reference shows the trace itself is off.
 
+## What kind of job this is
+
+A car job writes only `cars/<name>/` and `references/<name>/`, and takes a car
+the roster says needs nothing from the library. A library job adds parts in
+`vehicles/` for a car that needs them. Library jobs run one at a time and are
+merged before car jobs start; car jobs run several at once.
+
+Run the gate in the foreground and wait for it. Do not end your turn while
+anything you started is still running.
+
 ## Steps
 
 1. Start from the car nearest in shape:
@@ -101,8 +111,8 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    and find each one. Look for dark gaps between panels, at the foot of the
    windshield and under the tail, and for parts hanging past the body's edge.
 9. Run `$PY -m pytest -q` and `/workspaces/OpenGL-dev/.venv/bin/ruff check .`.
-10. Commit your car's two folders only, with a short subject and point-form
-   bullets, no attribution lines.
+10. Commit, with a short subject and point-form bullets, no attribution lines:
+    a car job its two folders, a library job everything it changed.
 
 ## Body kinds
 
@@ -165,6 +175,7 @@ Cockpit (`closeups.jpg`, the `cutaway` above all):
 
 ## Report
 
-Say: the car, the gate's last line, each checklist item that fails with the
+Your pictures are reviewed again by someone who did not build the car. Say: the
+car, the gate's last line, each checklist item that fails with the
 picture that shows it, what the library could not do, and the commit hash. Do
 not describe a car as finished while an item fails.
