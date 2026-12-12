@@ -34,7 +34,7 @@ if HERE not in sys.path:
 
 from tools import sheet  # noqa: E402  the repository root has to be on the path first
 from tools.batch import cars  # noqa: E402
-from vehicles.checks import Finding, judge  # noqa: E402
+from vehicles.checks import Finding, judge, judge_levels  # noqa: E402
 from vehicles.contours import TOP_LINES, lines_for, measure  # noqa: E402
 from vehicles.roundness import has_lid  # noqa: E402
 
@@ -104,7 +104,7 @@ def _traced(car: str, out: str, traced: dict, render: str, names: tuple[str, ...
 def command(blender: str, car: str, out: str, quick: bool = False, views: list[str] | None = None) -> list[str]:
     """The Blender command that builds ``car`` for the gate: with every picture, or with ``quick`` only the outlines the traced
     lines are measured on, or with ``views`` only those pictures."""
-    drawn = ['--render', '--only', *views] if views else ['--edges'] if quick else ['--render']
+    drawn = ['--render', '--only', *views] if views else ['--edges', '--export'] if quick else ['--render', '--export']
     return [blender, '-b', '--factory-startup', '--python-exit-code', '1', '-P', os.path.join(HERE, 'tools', 'run.py'), '--',
             car, '--check', '--out', out, *drawn]
 
@@ -129,7 +129,10 @@ def _judge(car: str, out: str) -> tuple[int, str]:
     """Judge what the build measured and write ``check.md``. Returns the exit status and what to print."""
     with open(os.path.join(out, 'measure.json')) as handle:
         found = json.load(handle)
-    findings = judge(found, importlib.import_module('cars.' + car)) + contours(car, out)
+    module = importlib.import_module('cars.' + car)
+    with open(os.path.join(out, 'report.json')) as handle:
+        triangles = json.load(handle)['triangles']
+    findings = judge(found, module) + judge_levels(triangles, module.SPEC.coverage) + contours(car, out)
     failed = [f for f in findings if not f.ok]
     with open(os.path.join(out, 'check.md'), 'w') as handle:
         handle.write('# %s: %d of %d checks fail\n\n' % (car, len(failed), len(findings)))

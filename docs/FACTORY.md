@@ -39,9 +39,13 @@ and two tail lamps hanging off the sides.
 
 `python tools/check.py <name>` builds the car, renders it, and fails it on the
 list below. `--quick` judges the same list without rendering the pictures, in
-about 10 seconds against 80; `--view <picture>` renders one picture and judges
+about 15 seconds against 100; `--view <picture>` renders one picture and judges
 nothing; `--all` takes every car, three at once.
 
+- a level of detail missing from any group, one no lighter than the one
+  before, or more triangles than the budget at any distance
+  (`vehicles/levels.py`): 450,000 near, 90,000 middle, 25,000 far and 8,000 at
+  the furthest, where the cabin is not drawn;
 - a required part that is missing (`vehicles/inventory.py`);
 - an overall length, wheelbase or height more than a twentieth from the
   `SIZE` the car states for its type;

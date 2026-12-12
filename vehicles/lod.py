@@ -27,24 +27,17 @@ from mathutils import Matrix, Vector
 from vehicles import glb
 from vehicles.convertible import soft_top
 from vehicles.interior import driver_eye, steering_axis
+from vehicles.levels import GROUP_LEVELS, GROUP_RATIO
 from vehicles.openings import motion
 from vehicles.parts import rotation_to
 from vehicles.scene import Build
 from vehicles.softtop import POSES
 from vehicles.spec import LevelOfDetail
 
-__all__ = ['GROUP_LEVELS', 'GROUP_RATIO', 'REMAP', 'Group', 'export', 'groups', 'manifest', 'show_level', 'triangles']
+__all__ = ['REMAP', 'Group', 'export', 'groups', 'manifest', 'show_level', 'triangles']
 
 #: Materials replaced below level 0: the gauges' glowing faces become plain dark faces.
 REMAP = {'gauge': 'dial', 'needle': 'dial', 'instruments': 'dial'}
-
-#: How much more of its triangles each kind of group keeps than a level's ratio says: a wheel's outline is round at every distance.
-GROUP_RATIO = {'wheel': 4.0, 'steering': 2.0}
-
-#: How many levels each kind of group has, and the coverage below which it is not drawn (None: always drawn).
-GROUP_LEVELS = {'body': (None, None), 'door': (None, None), 'wheel': (None, None), 'interior': (3, 0.012), 'steering': (2, 0.025),
-                'needle': (1, None)}
-
 
 @dataclass
 class Group:

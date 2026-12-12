@@ -85,7 +85,7 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    reference is rounder, and crown the hood, lid and roof. Never set
    `end_round`, `plan_round`, `end_bow` or `shoulder_radius` to 0.
 6. While fixing numbers, run the quick gate: `$PY tools/check.py <name>
-   --quick`. It takes under 15 seconds, judges everything the full gate judges
+   --quick`. It takes about 15 seconds, judges everything the full gate judges
    and renders no pictures.
 7. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
    required parts, contour lines, then the surface checks. Each line of the file

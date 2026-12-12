@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import contextlib
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from types import ModuleType
 
 import numpy as np
 
+from vehicles import levels
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
 from vehicles.roundness import flat
@@ -982,6 +983,12 @@ def judge_size(built: dict, stated: dict | None) -> list[Finding]:
     return [Finding('the car is as %s as its type' % words, abs(built[key] - stated[key]) <= SIZE_SLACK * stated[key],
                     '%.2f m against %.2f m' % (built[key], stated[key]), 'Body, Wheels and Cabin.roof_line')
             for key, words in (('length', 'long'), ('wheelbase', 'long in the wheelbase'), ('height', 'tall'))]
+
+
+def judge_levels(triangles: dict[str, list[int]], coverage: Sequence[float]) -> list[Finding]:
+    """The exported car's levels of detail: all there, each lighter than the last, and light enough at every distance."""
+    return [Finding(what, holds, measured, 'Spec.levels and vehicles.levels; a part added to the car may need a group of its own')
+            for what, holds, measured in levels.faults(triangles, coverage)]
 
 
 def judge(found: dict, module: ModuleType) -> list[Finding]:

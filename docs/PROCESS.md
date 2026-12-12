@@ -446,7 +446,8 @@ factor.
 
 - body and doors at four levels;
 - the interior at three, then nothing;
-- the steering wheel at two;
+- the steering wheel at two, then nothing;
+- each instrument's needle at one, drawn at the two nearest distances;
 - the wheels at four, decimated less than the body so they stay round;
 - a soft top at four, each built from a coarser grid rather than decimated, so
   that every level has the `half` and `raised` morph targets.
@@ -457,6 +458,19 @@ screen coverage each is drawn down to. The coarser levels are
 the node's `MSFT_lod` alternatives, with `MSFT_screencoverage` in its extras,
 which is the form the engine's glTF loader reads. The gauges glow only at
 level 0; coarser levels map them to a plain dial material.
+
+`vehicles.levels` holds how many levels each group has, where it stops being
+drawn, and the most triangles a car may draw at each distance. A distance is a
+share of the window's height (`Spec.coverage`):
+
+| distance | the car covers | budget, triangles |
+| --- | --- | --- |
+| near | a quarter or more | 450,000 |
+| middle | 8 to 25% | 90,000 |
+| far | 2.5 to 8% | 25,000 |
+| furthest | under 2.5% | 8,000 |
+
+The gate exports each car and judges its levels against these.
 
 The root node's `extras.vehicle` is the manifest a game drives the car with:
 each wheel's node, steering node, position, radius and axes; how each door

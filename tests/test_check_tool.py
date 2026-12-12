@@ -8,12 +8,12 @@ from tools import check
 
 def test_a_full_gate_renders_and_checks() -> None:
     command = check.command('blender', 'coupe50', '/tmp/o')
-    assert command[command.index('--') + 1:] == ['coupe50', '--check', '--out', '/tmp/o', '--render']
+    assert command[command.index('--') + 1:] == ['coupe50', '--check', '--out', '/tmp/o', '--render', '--export']
 
 
 def test_a_quick_gate_draws_only_the_outlines_the_traced_lines_need() -> None:
     command = check.command('blender', 'coupe50', '/tmp/o', quick=True)
-    assert command[command.index('--') + 1:] == ['coupe50', '--check', '--out', '/tmp/o', '--edges']
+    assert command[command.index('--') + 1:] == ['coupe50', '--check', '--out', '/tmp/o', '--edges', '--export']
 
 
 def test_asking_for_pictures_renders_those_and_judges_nothing() -> None:
