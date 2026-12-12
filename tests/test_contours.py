@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from vehicles.contours import LINES, measure, required
+from vehicles.contours import LINES, lines_for, measure
 
 
 def _box(x0: int, y0: int, x1: int, y1: int) -> np.ndarray:
@@ -29,5 +29,5 @@ def test_a_line_with_no_edge_near_it_is_far() -> None:
 
 
 def test_a_body_with_no_lid_behind_its_back_window_has_no_deck_to_trace() -> None:
-    assert set(required(lid=True)) == set(LINES)
-    assert set(required(lid=False)) == set(LINES) - {'deck'}
+    assert set(lines_for(open_top=False, lid=True)) == set(LINES)
+    assert set(lines_for(open_top=False, lid=False)) == set(LINES) - {'deck'}

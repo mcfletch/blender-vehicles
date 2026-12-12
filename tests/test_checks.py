@@ -14,6 +14,8 @@ SOUND: dict = {
     'ends': [0.1, 0.1], 'buried': {}, 'twist': [0.0], 'folded': [0.0], 'wheel_touches': [], 'wheel_clearance': 0.1, 'recline': {},
     'lights': [], 'lamps': {}, 'dials': ['speed', 'fuel'], 'footwell': [0.5], 'short_frames': [], 'open_panels': [],
     'door_clashes': [], 'bay_glass': [], 'bridged_lines': [], 'handles_off': [], 'uncarried': [], 'window_gaps': [],
+    'thick_doors': [], 'pad_cut': [],
+    'head': {'clearance': 0.3, 'nearest': 'van.cabin', 'up': None}, 'hang': {'below': 0.0, 'part': None},
 }
 
 
@@ -31,6 +33,7 @@ def test_a_blind_tail_has_no_back_window_to_judge() -> None:
 
 def test_each_fault_of_a_door_or_a_load_bay_is_found() -> None:
     assert _failed(short_frames=[('slide_right', 0.2)]) == {'each framed door reaches the top of its frame'}
+    assert _failed(thick_doors=[('left', 0.26, 1.8, 0.5)]) == {'no door is deeper than a door'}
     assert _failed(open_panels=['van.door.left.panel']) == {'door panels are solid'}
     assert _failed(door_clashes=[('slide_right', 1.0, 4)]) == {'a sliding door runs clear of the body'}
     assert _failed(bay_glass=['van.glass.side']) == {'the load bay is blind'}

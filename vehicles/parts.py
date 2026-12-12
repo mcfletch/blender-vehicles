@@ -265,22 +265,27 @@ def bumper(car: Build, name: str, front: bool) -> None:
     # the bar bows forward at the middle and sweeps back to the corners
     bow = [(f * (x_side - r), y0 + sign * bp.bow * (1 - f * f)) for f in np.linspace(0, 1, 7)[:-1]]
     right = bow + corner + [(x_side, y_end)]
-    plan = [(-x, y) for x, y in reversed(right[1:])] + right
-    section = section_curve(car, name + '.section', bp.section)
-    ob = tube(car, name, [(x, y, z0) for x, y in plan], 0.0, car.mat[bp.material], profile=True)
-    ob.data.bevel_mode = 'OBJECT'
-    ob.data.bevel_object = section
-    ob.data.use_fill_caps = True
-    ob.data.resolution_u = 2
-    # the bar is deepest at the middle and slims towards the corners
-    for p, (x, _) in zip(ob.data.splines[0].points, plan):
-        p.radius = 1.0 + bp.swell * (1 - min(abs(x) / (x_side - r), 1.0) ** 2)
     yb = lambda x: y0 + sign * bp.bow * (1 - min(abs(x) / (x_side - r), 1.0) ** 2)     # the bar's back at x
+    if bp.split:            # two quarter bumpers, each from beside the middle round its corner
+        half = [(bp.split, yb(bp.split))] + [(x, y) for x, y in right if x > bp.split + 0.02 or y == y_end]
+        bars = {name + '.left': [(-x, y) for x, y in reversed(half)], name + '.right': half}
+    else:
+        bars = {name: [(-x, y) for x, y in reversed(right[1:])] + right}
+    section = section_curve(car, name + '.section', bp.section)
+    for label, plan in bars.items():
+        ob = tube(car, label, [(x, y, z0) for x, y in plan], 0.0, car.mat[bp.material], profile=True)
+        ob.data.bevel_mode = 'OBJECT'
+        ob.data.bevel_object = section
+        ob.data.use_fill_caps = True
+        ob.data.resolution_u = 2
+        # the bar is deepest at the middle and slims towards the corners
+        for p, (x, _) in zip(ob.data.splines[0].points, plan):
+            p.radius = 1.0 + bp.swell * (1 - min(abs(x) / (x_side - r), 1.0) ** 2)
     for x in bp.overriders:
         tube(car, name + '.over%+.0f' % (x * 10), [(x, yb(x) + sign * 0.03, z0 - 0.10), (x, yb(x) + sign * 0.085, z0 + 0.0),
                                                    (x, yb(x) + sign * 0.07, z0 + 0.08), (x, yb(x) + sign * 0.02, z0 + 0.15)],
              bp.overrider_radius, car.mat[bp.material])
-    for x in bp.brackets:
+    for x in (b for b in bp.brackets if abs(b) >= bp.split):
         foot = car.y(raked(spec.body, end_s, z0)) - sign * 0.06        # inside the body at the bar's height
         tube(car, name + '.bracket%+.0f' % (x * 10), [(x, foot, z0), (x, yb(x) - sign * 0.01, z0)], 0.018, car.mat['dark'])
 

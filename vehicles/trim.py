@@ -29,7 +29,11 @@ def trim(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     y = _surface(car, shell, t.plate_x, plate_z, front=False)
     parts += _on_door(car, _plate(car, 'rear', t.plate_x, y - 0.006, plate_z), t.plate_x, plate_z)
     front_z = t.front_plate_z if t.front_plate_z is not None else bumper.front_z - 0.03
-    parts += _plate(car, 'front', 0.0, _foremost(car.collection.objects[car.name('bumper', 'front')], graph) + 0.006, front_z)
+    if bumper.split:            # no bar across the middle: the plate stands on the nose between the quarter bumpers
+        front_y = _surface(car, shell, 0.0, front_z, front=True) + 0.01
+    else:
+        front_y = _foremost(car.collection.objects[car.name('bumper', 'front')], graph) + 0.006
+    parts += _plate(car, 'front', 0.0, front_y, front_z)
     for name, x, z, front in (('front', 0.0, badge_z, True), ('rear', t.rear_badge_x, rear_badge_z, False)):
         y = _surface(car, shell, x, z, front)
         sign = 1.0 if front else -1.0

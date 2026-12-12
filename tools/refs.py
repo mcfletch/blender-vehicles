@@ -1,7 +1,8 @@
 """Make a car's reference pictures with an image service: ``python tools/refs.py wagon64 "a two-door 1964 estate wagon, ..."``.
 
 The side view is drawn from the description and every other view is an edit of
-it, so that all of them show one car. They go in ``references/<car>/`` with
+it, so that all of them show one car. ``--only topup`` adds a convertible's side
+with its soft top raised. They go in ``references/<car>/`` with
 ``refs.json``, which records the prompts and the seed. The service answers
 ``/v1/images/generations`` and ``/v1/images/edits`` in the form of OpenAI's;
 ``$IMAGE_SERVICE`` or ``--url`` gives its address.
@@ -40,7 +41,13 @@ VIEWS = {
     'rear34': ('view2', 'seen from the rear right three-quarter, the whole car in frame'),
     'front': ('front', 'seen squarely from straight ahead, symmetrical, showing the grille, headlamps and front bumper'),
     'rear': ('rear', 'seen squarely from straight behind, symmetrical, showing the tail lamps, lid, number plate and bumper'),
-    'dash': ('dash', 'its interior from the driver\'s seat: dashboard, instrument cluster, steering wheel and seats'),
+    'dash': ('dash', 'its interior from the driver\'s seat: dashboard, instrument cluster, left-hand-drive steering wheel and seats'),
+}
+
+#: Views drawn only when ``only`` names them: a convertible's side with its soft top raised.
+EXTRAS = {
+    'topup': ('topup', 'seen exactly from the side, nose to the left, level camera far away with a long lens, the whole car in '
+                       'frame, with its fabric soft top raised and fastened to the top of the windscreen, door windows wound up'),
 }
 
 Post = Callable[[str, dict], dict]
@@ -83,11 +90,12 @@ def make(car: str, description: str, directory: pathlib.Path, post: Post, seed: 
     prompts = json.loads(record.read_text())['prompts'] if record.exists() else {}
     side = directory / ('%s.%s.png' % (car, VIEWS['side'][0]))
     written = []
-    wanted = [view for view in VIEWS if only is None or view in only]
+    views = {**VIEWS, **EXTRAS}
+    wanted = [view for view in views if (view in VIEWS if only is None else view in only)]
     if not side.exists() and 'side' not in wanted:
         wanted.insert(0, 'side')
     for view in wanted:
-        name, wording = VIEWS[view]
+        name, wording = views[view]
         prompt = '%s%s, %s. %s' % ('' if view == 'side' else _SAME, description, wording, _STUDIO)
         body = {'prompt': prompt, 'seed': seed, 'size': size}
         if view == 'side':
@@ -121,7 +129,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument('description', help='what the car is: kind, decade, doors, paint and trim')
     parser.add_argument('--url', default=os.environ.get('IMAGE_SERVICE'))
     parser.add_argument('--seed', type=int, default=1)
-    parser.add_argument('--only', nargs='*', choices=list(VIEWS))
+    parser.add_argument('--only', nargs='*', choices=[*VIEWS, *EXTRAS])
     args = parser.parse_args(argv)
     if not args.url:
         parser.error('set $IMAGE_SERVICE or give --url')

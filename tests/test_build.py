@@ -177,3 +177,36 @@ def test_a_van_ships_its_sliding_and_barn_doors_with_how_each_moves(van: str, tm
     assert doors['barn_left']['open_degrees'] < 0 < doors['barn_right']['open_degrees']
     out, back = doors['slide_right']['path']
     assert out[0] > 0 and out[2] == 0 and back[0] == out[0] and back[2] > 0.5       # out to the right, then rearward
+
+
+def test_the_seats_ship_with_a_grain_a_game_can_recolour(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    seat = next(i for i, m in enumerate(document['materials']) if m['name'].endswith('.seat'))
+    material = document['materials'][seat]
+    assert 'normalTexture' in material
+    assert 'baseColorTexture' not in material['pbrMetallicRoughness']          # its colour stays one factor
+    primitives = [p for mesh in document['meshes'] for p in mesh['primitives'] if p.get('material') == seat]
+    assert primitives
+    assert all('TEXCOORD_0' in p['attributes'] for p in primitives)
+
+
+def test_a_game_raises_a_convertibles_top_through_its_morph_targets(tmp_path: pathlib.Path) -> None:
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
+                    'roadster66', '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
+    document, _binary = glb.read(str(tmp_path / 'roadster66.glb'))
+    nodes = document['nodes']
+    vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
+    top = vehicle['top']
+    assert top['targets'] == ['half', 'raised'] and top['rest'] == 'stowed'
+    assert top['material'] in [m['name'] for m in document['materials']]
+    carrier = next(node for node in nodes if node.get('name') == top['node'])
+    levels = [carrier] + [nodes[k] for k in carrier['extensions']['MSFT_lod']['ids']]
+    assert len(levels) > 1
+    for node in levels:
+        mesh = document['meshes'][node['mesh']]
+        assert mesh['extras']['targetNames'] == top['targets'], node['name']
+        assert all(len(p['targets']) == len(top['targets']) for p in mesh['primitives']), node['name']
+        # the file opens with the top down
+        assert not any(node.get('weights', mesh.get('weights', []))), node['name']
+    # the convertible's glass still comes down and its doors still open
+    assert len(vehicle['doors']) == 2

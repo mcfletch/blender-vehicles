@@ -82,7 +82,8 @@ SPEC = Spec(
     cabin=CABIN,
     doors=Doors(front=2.22, front_foot=2.16, rear=3.24, bottom_z=0.27, top_z=1.31, hinge_s=2.20, hinge_z=0.60,
                 handle=[(3.02, 0.805), (3.08, 0.81), (3.14, 0.805)], mirror_s=2.30, corner=0.04),
-    interior=Interior(span=(1.96, 3.85), cut_top=0.90, half_width=0.775, seats=(2.88, 3.55), dash_s=2.34, dash_z=0.93, wheel_s=2.67,
+    interior=Interior(wheel_style='sport',
+                      span=(1.96, 3.85), cut_top=0.90, half_width=0.775, seats=(2.88, 3.55), dash_s=2.34, dash_z=0.93, wheel_s=2.67,
                       wheel_z=0.87, floor_z=0.22, seat_height=0.12, eye_height=0.72, seat_style='bucket', shifter='floor', pedals=3,
                       wheel_radius=0.19, wheel_tilt=62.0,
                       gauges=((-0.11, 0.07, 'speed'), (0.11, 0.07, 'tach'), (0.0, 0.035, 'fuel')), gauge_colour=(0.85, 0.92, 1.0, 1.0)),
@@ -96,7 +97,7 @@ SPEC = Spec(
     trim=Trim(plate_z=0.64, exhaust_x=(-0.52, 0.52), exhaust_z=0.305, rear_badge_z=1.0),
     belt_z=0.97,
     colours={'paint': (0.04, 0.10, 0.32, 1), 'roof': (0.015, 0.015, 0.015, 1), 'seat': (0.03, 0.03, 0.03, 1),
-             'piping': (0.05, 0.05, 0.05, 1), 'interior': (0.025, 0.025, 0.025, 1), 'headliner': (0.06, 0.06, 0.06, 1),
+             'interior': (0.025, 0.025, 0.025, 1), 'headliner': (0.06, 0.06, 0.06, 1),
              'ivory': (0.03, 0.03, 0.03, 1)},
     # a vinyl top, grained and without the paint's clear coat
     finishes={'roof': {'rough': 0.65, 'coat': 0.0}},

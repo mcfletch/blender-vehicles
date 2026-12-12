@@ -4,7 +4,8 @@ can drive.
 The groups are the body; the interior; each door, its origin on the hinge;
 each wheel, its origin on the axle, the front ones under a steering pivot; and
 the steering wheel, its origin on the hub with its local Z along the column;
-and each instrument's needle, its origin on the dial's hub.
+each instrument's needle, its origin on the dial's hub; and a convertible's soft
+top, whose morph targets raise it.
 A part's group is its ``group`` custom property, or its parent's; a part with
 neither is the body's.
 
@@ -24,10 +25,12 @@ import bpy
 from mathutils import Matrix, Vector
 
 from vehicles import glb
+from vehicles.convertible import soft_top
 from vehicles.interior import driver_eye, steering_axis
 from vehicles.openings import motion
 from vehicles.parts import rotation_to
 from vehicles.scene import Build
+from vehicles.softtop import POSES
 from vehicles.spec import LevelOfDetail
 
 __all__ = ['GROUP_LEVELS', 'GROUP_RATIO', 'REMAP', 'Group', 'export', 'groups', 'manifest', 'show_level', 'triangles']
@@ -172,7 +175,11 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
             levels = levels[:kind_levels]
         counts[key] = []
         for k, level in enumerate(levels):
-            parts = [t for t in (_level_mesh(car, ob, g.pivot, level, GROUP_RATIO.get(g.kind, 1.0)) for ob in g.parts) if t is not None]
+            if g.kind == 'top':             # made afresh at each level, its morph targets with it
+                parts = [soft_top(car, k, 'lod.top')]
+            else:
+                made_parts = (_level_mesh(car, ob, g.pivot, level, GROUP_RATIO.get(g.kind, 1.0)) for ob in g.parts)
+                parts = [t for t in made_parts if t is not None]
             if not parts:
                 break
             node = _join(car.name(key) + ('' if k == 0 else '.L%d' % k), parts)
@@ -233,7 +240,9 @@ def manifest(car: Build, found: dict[str, Group]) -> dict:
                        # rolling forward turns the wheel the negative way about its axle
                        'spin_axis': [1.0, 0.0, 0.0], 'forward_sign': -1, 'steer_axis': [0.0, 1.0, 0.0], 'steer_degrees': w.steer_degrees})
     doors = [{'node': car.name(key), **motion(spec, key.split('.', 1)[1])} for key, g in sorted(found.items()) if g.kind == 'door']
+    extra = {'top': _top(car)} if 'top' in found else {}
     return {
+        **extra,
         'name': spec.name,
         'length': round(spec.body.length, 4),
         'wheelbase': round(w.rear_s - w.front_s, 4),
@@ -250,10 +259,17 @@ def manifest(car: Build, found: dict[str, Group]) -> dict:
 
 
 
+def _top(car: Build) -> dict:
+    """How a game drives a soft top: its node, its fabric and the names of its morph targets in order. With the top ``t`` of
+    the way up (0 stowed, 1 raised) the weights are ``1 - |2t - 1|`` and ``max(2t - 1, 0)``."""
+    return {'node': car.name('top'), 'material': car.mat[car.spec.cabin.open_top.soft_top.material].name,
+            'targets': list(POSES[1:]), 'rest': POSES[0]}
+
+
 def _paint(car: Build) -> dict[str, str]:
     """The materials a game changes to recolour the car: ``body``, and ``roof`` where the roof is a colour of its own."""
     named = {'body': car.mat['paint'].name}
-    if car.spec.cabin.roof != 'paint':
+    if car.spec.cabin.open_top is None and car.spec.cabin.roof != 'paint':
         named['roof'] = car.mat[car.spec.cabin.roof].name
     return named
 

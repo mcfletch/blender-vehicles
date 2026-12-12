@@ -7,7 +7,8 @@ to change), ``closeups.jpg`` (nose, tail, dash, seats, and
 a cutaway with a figure in the driver's seat), the sheets of
 ``tools/sheet.py`` and, where the car has ``references/<car>/contours.json``,
 ``contours.jpg``: each traced line drawn on the reference and on the build,
-green where the build has it and red where it does not. Blender is found at
+green where the build has it and red where it does not; and for a convertible
+``top.jpg``, its soft top down, half way and up. Blender is found at
 ``$BLENDER``, or as ``blender`` on the PATH.
 """
 from __future__ import annotations
@@ -29,9 +30,11 @@ if HERE not in sys.path:
 
 from tools import sheet  # noqa: E402  the repository root has to be on the path first
 from vehicles.checks import Finding, judge  # noqa: E402
-from vehicles.contours import measure, required  # noqa: E402
+from vehicles.contours import TOP_LINES, lines_for, measure  # noqa: E402
 from vehicles.roundness import has_lid  # noqa: E402
 
+#: A convertible's pictures of its top, as ``vehicles.render.TOPS`` names them.
+TOPS = tuple('%s_%s' % (view, pose) for view in ('topside', 'toprear', 'topfront') for pose in ('down', 'half', 'up'))
 #: The furthest, in metres, nine tenths of a traced line may be from an edge of the build.
 FAR = 0.04
 
@@ -45,16 +48,43 @@ def contours(car: str, out: str) -> list[Finding]:
                         'trace references/%s/contours.json from a side picture' % car)]
     with open(path) as handle:
         traced = json.load(handle)
+    spec = importlib.import_module('cars.' + car).SPEC
+    cabin = spec.cabin
+    findings, both = _traced(car, out, traced, 'edges.png', lines_for(cabin.open_top is not None, has_lid(spec)))
+    if cabin.open_top is not None and cabin.open_top.soft_top is not None:
+        top = {**traced, 'lines': {}, **traced.get('top', {})}
+        more, raised = _traced(car, out, top, 'edges_top.png', TOP_LINES, 'with the top up, ')
+        findings += more
+        both = _stacked(both, raised)
+    both.save(os.path.join(out, 'contours.jpg'), quality=90)
+    return findings
+
+
+def _stacked(*pictures: Image.Image) -> Image.Image:
+    both = Image.new('RGB', (max(p.width for p in pictures), sum(p.height for p in pictures)), 'white')
+    y = 0
+    for picture in pictures:
+        both.paste(picture, (0, y))
+        y += picture.height
+    return both
+
+
+def _traced(car: str, out: str, traced: dict, render: str, names: tuple[str, ...],
+            where: str = '') -> tuple[list[Finding], Image.Image]:
+    """The ``names`` lines of one traced picture measured against ``render``, and the drawing of them on both."""
     mpp, lines = traced['mpp'], {k: [tuple(p) for p in v] for k, v in traced['lines'].items()}
-    untraced = [name for name in required(has_lid(importlib.import_module('cars.' + car).SPEC)) if name not in lines]
-    findings = [Finding('every controlling line traced', not untraced, ', '.join(untraced), 'trace them in contours.json')]
+    untraced = [name for name in names if name not in lines]
+    findings = [Finding(where + 'every controlling line traced', not untraced, ', '.join(untraced), 'trace them in contours.json')]
     reference = Image.open(os.path.join(HERE, 'references', car, traced['picture'])).convert('RGB')
-    built = sheet.on_white(os.path.join(out, 'edges.png')).resize(reference.size)
+    path = os.path.join(out, render)
+    if not os.path.exists(path) or not lines:
+        return findings, reference
+    built = sheet.on_white(path).resize(reference.size)
     found = measure(np.asarray(built, 'd') / 255.0, lines)
     drawn = [reference.copy(), built.copy()]
     for name, line in found.items():
         ok = line.far * mpp <= FAR
-        findings.append(Finding('line: ' + name, ok, '%.1f cm, worst near px (%d, %d)' % (100 * line.far * mpp, *line.at),
+        findings.append(Finding(where + 'line: ' + name, ok, '%.1f cm, worst near px (%d, %d)' % (100 * line.far * mpp, *line.at),
                                 'move the numbers that draw it until the red line lies on an edge'))
         for picture in drawn:
             draw = ImageDraw.Draw(picture)
@@ -63,11 +93,7 @@ def contours(car: str, out: str) -> list[Finding]:
                 x, y = line.at
                 draw.ellipse((x - 9, y - 9, x + 9, y + 9), outline=(230, 0, 0), width=3)
                 draw.text((x + 11, y - 6), name, fill=(150, 0, 0))
-    both = Image.new('RGB', (reference.width, 2 * reference.height), 'white')
-    for k, picture in enumerate(drawn):
-        both.paste(picture, (0, k * reference.height))
-    both.save(os.path.join(out, 'contours.jpg'), quality=90)
-    return findings
+    return findings, _stacked(*drawn)
 
 
 def main(argv: list[str]) -> int:
@@ -93,6 +119,11 @@ def main(argv: list[str]) -> int:
              'doors_open_rear', 'underside')
     closeups = [(name, sheet.on_white(os.path.join(out, name + '.png'))) for name in names if name in shot]
     sheet.grid(closeups, 2, 720).save(os.path.join(out, 'closeups.jpg'), quality=90)
+    if importlib.import_module('cars.' + args.car).SPEC.cabin.open_top is not None:
+        tops = [(name, sheet.on_white(os.path.join(out, name + '.png'))) for name in TOPS
+                if os.path.exists(os.path.join(out, name + '.png'))]
+        if tops:
+            sheet.grid(tops, 3, 720).save(os.path.join(out, 'top.jpg'), quality=90)
     with open(os.path.join(out, 'measure.json')) as handle:
         found = json.load(handle)
     findings = judge(found, importlib.import_module('cars.' + args.car)) + contours(args.car, out)

@@ -206,6 +206,39 @@ def _track(car: Build, body: bpy.types.Object, leaf: Door, side: int) -> list[bp
     return carried
 
 
+#: How deep a hinged door is where the body it is cut from is solid: under a cab's floor, and in the cowl.
+SOLID_DOOR = 0.06
+#: How far the hollowed cabin's rounded corners reach from its floor and from its top.
+HOLLOW_CORNER = 0.07
+
+
+def _keep_shallow(car: Build, body: bpy.types.Object, leaf: Door, side: int, opening: bpy.types.Object,
+                  panel: bpy.types.Object) -> None:
+    """Keep ``leaf``'s ``opening`` and ``panel`` to a door's depth of the skin where the body is solid behind them: below the
+    floor of a cab the door reaches under, and in the cowl ahead of the A pillar above the hollowed cabin. The rest stays on
+    the body. The door stops short of the hollow's rounded corners, which would otherwise hang on it as sheets."""
+    inside = car.spec.interior
+    first, last = min(s for s, _z in leaf.outline), max(s for s, _z in leaf.outline)
+    low, high = min(z for _s, z in leaf.outline), max(z for _s, z in leaf.outline)
+    pillar = car.spec.cabin.a_pillar[0][0]
+    # each band's name, its stretch of s, and the heights kept from the opening and from the door
+    bands = []
+    if low < inside.floor_z - 0.01:
+        bands.append(('sill', (first - 0.1, last + 0.1), (low - 0.1, inside.floor_z - 0.002), (low - 0.1, inside.floor_z + HOLLOW_CORNER)))
+    if any(s < pillar and z > inside.cut_top - HOLLOW_CORNER for s, z in leaf.outline):
+        bands.append(('cowl', (first - 0.1, pillar), (inside.cut_top + 0.002, high + 0.1),
+                      (inside.cut_top - HOLLOW_CORNER, high + 0.1)))
+    for name, (start, end), from_opening, from_door in bands:
+        heights = (max(from_door[0], low) + 0.03, min(from_door[1], high) - 0.03)
+        skins = [abs(hit[0][0]) for z in heights for s in np.linspace(max(start, first) + 0.02, min(end, last) - 0.02, 9)
+                 for hit in [onto_body(car, body, [(float(s), z)], side, 0.0)] if hit]
+        inboard = min(min(skins) - SOLID_DOOR, inside.half_width - 0.01)
+        for cutter, label, (bottom, top) in ((opening, 'opening', from_opening), (panel, 'door', from_door)):
+            keep = box(car, 'cut.%s.%s.%s' % (name, label, leaf.key), (side * 0.5 * inboard, car.y(0.5 * (start + end)),
+                       0.5 * (bottom + top)), (inboard, end - start, top - bottom), car.mat['paint'], bevel=0.0, hidden=True)
+            apply_boolean(car, cutter, keep, 'DIFFERENCE')
+
+
 def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carried: list[bpy.types.Object]) -> bpy.types.Object:
     spec = car.spec
     # from just inside the hollowed cabin's wall: any further out leaves a sheet of the body across the doorway
@@ -216,6 +249,8 @@ def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carrie
         near = side * (max(at(spec.body.half_width, s) for s, _z in leaf.outline) - max(spec.doors.slide.out - 0.01, 0.03))
     panel = side_prism(car, 'cut.doorpanel.' + leaf.key, leaf.panel, near, x1, car.mat['paint'])
     grip = onto_body(car, body, leaf.handle, side, 0.012)
+    if leaf.kind == 'hinge':
+        _keep_shallow(car, body, leaf, side, opening, panel)
     door = copy_object(car, body, car.name('door', leaf.key))
     apply_boolean(car, door, panel, 'INTERSECT')
     parts = [] if leaf.frame else [_rail(car, body, leaf, side, leaf.key)]

@@ -13,7 +13,7 @@ and their textures go into the games.
 ## Layout
 
 - `vehicles/` - the library every car is built with. `profile`, `spec`,
-  `surface`, `greenhouse`, `openings`, `bay`, `roundness`, `wood` and `glb` are NumPy or the standard library alone
+  `surface`, `greenhouse`, `openings`, `bay`, `softtop`, `roundness`, `upholstery`, `grain`, `wood` and `glb` are NumPy or the standard library alone
   and are tested outside Blender; the rest build geometry with `bpy`.
 - `cars/<name>/` - one package a car: its `SPEC` in `__init__.py`, and its own
   lamps, badges and trim in `fittings.py`.
@@ -49,5 +49,6 @@ with timings, booleans and triangle counts, and the sheets.
 python -m pytest                      # BLENDER=/path/to/blender for the build tests
 ```
 
-The tests marked `blender` build and export the coupe in a headless Blender
-(about 30 s) and check the levels, the manifest and the materials of the glB.
+The tests marked `blender` build cars in a headless Blender (about 30 s each)
+and check the levels, the manifest, the materials and a convertible's morph
+targets in the glB.

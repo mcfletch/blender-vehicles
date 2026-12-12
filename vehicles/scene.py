@@ -4,10 +4,12 @@ from __future__ import annotations
 from typing import Any
 
 import bpy
+import numpy as np
 
+from vehicles.grain import TILE, box_uv, normal_map
 from vehicles.spec import RGBA, Spec
 
-__all__ = ['Build', 'LIT', 'MATERIALS', 'studio']
+__all__ = ['Build', 'LIT', 'MATERIALS', 'UPHOLSTERY', 'studio']
 
 #: The emission strength a game gives each function when it switches it on.
 LIT = {'headlamp': 6.0, 'tail': 1.5, 'turn': 4.0, 'reverse': 3.0, 'brake': 4.0}
@@ -28,18 +30,26 @@ MATERIALS: dict[str, dict[str, Any]] = {
     'lens_red': dict(colour=(0.55, 0.02, 0.02, 1), rough=0.08, alpha=0.85, emission=(1.0, 0.05, 0.02, 1)),
     'lens_amber': dict(colour=(0.9, 0.45, 0.05, 1), rough=0.08, alpha=0.85, emission=(1.0, 0.5, 0.05, 1)),
     'reflector': dict(colour=(0.9, 0.9, 0.9, 1), rough=0.12, metal=1.0),
-    'seat': dict(colour=(0.62, 0.52, 0.38, 1), rough=0.55),
-    'piping': dict(colour=(0.85, 0.82, 0.74, 1), rough=0.45),
+    'seat': dict(colour=(0.62, 0.52, 0.38, 1), rough=0.5),                  # its surface is UPHOLSTERY's
     'interior': dict(colour=(0.16, 0.24, 0.20, 1), rough=0.65),
     'headliner': dict(colour=(0.72, 0.68, 0.58, 1), rough=0.9),
     'carpet': dict(colour=(0.05, 0.06, 0.055, 1), rough=0.95),
     'deck': dict(colour=(0.11, 0.11, 0.115, 1), rough=0.55),          # a load bay's floor
+    'canvas': dict(colour=(0.04, 0.036, 0.032, 1), rough=0.85),     # a convertible's soft top
     'plastic': dict(colour=(0.03, 0.03, 0.03, 1), rough=0.35),
     'ivory': dict(colour=(0.82, 0.78, 0.66, 1), rough=0.25),
     'dial': dict(colour=(0.05, 0.05, 0.05, 1), rough=0.3),
     # the gauges' faces glow: their colour comes from the car's interior.gauge_colour
     'gauge': dict(colour=(0.08, 0.1, 0.09, 1), rough=0.3, emission=(0.62, 1.0, 0.78, 1), strength=3.0),
     'needle': dict(colour=(0.9, 0.25, 0.05, 1), rough=0.3, emission=(1.0, 0.3, 0.05, 1), strength=2.0),
+}
+
+
+#: How each kind of seat covering takes the light: ``Interior.upholstery``.
+UPHOLSTERY: dict[str, dict[str, float]] = {
+    'vinyl': dict(rough=0.3),
+    'cloth': dict(rough=0.92),
+    'leather': dict(rough=0.42, coat=0.15),
 }
 
 
@@ -56,6 +66,8 @@ class Build:
         self.instruments: dict[str, Any] = {}
         #: The origin of each moving group that is not placed by the spec alone.
         self.pivots: dict[str, Any] = {}
+        #: The deck over a soft top's well, rows along the car of points across it, ``(x, s, z)``, taken before the well was cut.
+        self.deck: Any = None
 
     def y(self, s: float) -> float:
         return self.spec.y(s)
@@ -99,10 +111,29 @@ class Build:
             kw = dict(kw)
             if key in colours:
                 kw['colour'] = colours[key]
+            if key == 'seat':
+                kw.update(UPHOLSTERY[self.spec.interior.upholstery])
             kw.update(self.spec.finishes.get(key, {}))
             if key == 'gauge':
                 kw['emission'] = colours['gauge_glow']
             self.mat[key] = _principled(self.name(key), **kw)
+        _relief(self.mat['seat'], self.spec.interior.upholstery)
+
+    def lay_grain(self) -> None:
+        """Give every face covered in the seat's material its place on the grain, one repeat per :data:`~vehicles.grain.TILE`."""
+        seat = self.mat['seat']
+        for ob in self.collection.objects:
+            if ob.type != 'MESH':
+                continue
+            covered = [f for f in ob.data.polygons if f.material_index < len(ob.data.materials)
+                       and ob.data.materials[f.material_index] == seat]
+            if not covered:
+                continue
+            uv = ob.data.uv_layers.get('UVMap') or ob.data.uv_layers.new(name='UVMap')
+            for face in covered:
+                for loop in face.loop_indices:
+                    u, v = box_uv(ob.data.vertices[ob.data.loops[loop].vertex_index].co, face.normal)
+                    uv.data[loop].uv = (u / TILE, v / TILE)
 
     def light(self, ident: str, lens: str) -> str:
         """The key in ``mat`` of the material of lamp ``ident``, such as ``turn.front.left``: a ``lens`` of its own, unlit until
@@ -118,6 +149,25 @@ class Build:
 
     def visible(self) -> list[bpy.types.Object]:
         return [ob for ob in self.collection.objects if not ob.hide_render]
+
+
+def _relief(material: bpy.types.Material, kind: str) -> None:
+    """Put the grain of covering ``kind`` on ``material`` as its normal map."""
+    name = 'grain.' + kind
+    image = bpy.data.images.get(name)
+    if image is None:
+        normals = normal_map(kind)
+        image = bpy.data.images.new(name, normals.shape[1], normals.shape[0])
+        image.colorspace_settings.name = 'Non-Color'
+        image.pixels.foreach_set(np.dstack([normals, np.ones(normals.shape[:2])]).astype(np.float32).ravel())
+        image.pack()
+    nodes = material.node_tree.nodes
+    shader = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    bend = next((n for n in nodes if n.type == 'NORMAL_MAP'), None) or nodes.new('ShaderNodeNormalMap')
+    picture = next((n for n in nodes if n.type == 'TEX_IMAGE'), None) or nodes.new('ShaderNodeTexImage')
+    picture.image = image
+    material.node_tree.links.new(picture.outputs['Color'], bend.inputs['Color'])
+    material.node_tree.links.new(bend.outputs['Normal'], shader.inputs['Normal'])
 
 
 def _principled(name: str, colour: RGBA, rough: float, metal: float = 0.0, coat: float = 0.0, alpha: float = 1.0,
