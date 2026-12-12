@@ -8,6 +8,7 @@ import bmesh
 import bpy
 import numpy as np
 
+from vehicles.convertible import windshield_frame
 from vehicles.doors import leaves
 from vehicles.greenhouse import FRONT, MIDDLE, PILLAR_DEPTH, Greenhouse
 from vehicles.parts import tube
@@ -91,7 +92,8 @@ def _patch(car: Build, whole: bpy.types.Object, name: str, keep: Callable[[bmesh
 
 def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Object]]:
     """The greenhouse on ``tub_ob``, which is opened under it: the shell of roof and pillars, the panes with their chrome and
-    seals, the A pillars and the drip rails. Returns the parts that belong to each door, by side label, so the doors can carry
+    seals, the A pillars and the drip rails. An open car (``Cabin.open_top``) gets its windshield, in a frame of its own, and
+    the door glass alone. Returns the parts that belong to each door, by side label, so the doors can carry
     their own glass."""
     g = Greenhouse(car.spec.cabin)
     c = g.c
@@ -100,14 +102,19 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
     apply_boolean(car, tub_ob, whole, 'DIFFERENCE')
     roof, paint, glass = car.mat[c.roof], car.mat['paint'], car.mat['glass']
     across = _part_skirt(car, whole, c.foot_z - 0.02)
-    _patch(car, whole, car.name('cabin'), lambda f: f.material_index in (ROOF, PILLAR) or
+    opened = c.open_top is not None             # no roof, pillars or back window: the body keeps only the cut's lining
+    kept = () if opened else (ROOF, PILLAR)
+    _patch(car, whole, car.name('cabin'), lambda f: f.material_index in kept or
            (f.material_index == SKIRT and not across(f)), {ROOF: roof, PILLAR: roof, SKIRT: paint})
-    windshield = g.windshield()
-    backlight = g.backlight()
-    for which, patch, grid in (('windshield', WINDSHIELD, windshield), ('backlight', BACKLIGHT, backlight)):
+    panes = [('windshield', WINDSHIELD, g.windshield())]
+    if not opened:
+        panes.append(('backlight', BACKLIGHT, g.backlight()))
+    for which, patch, grid in panes:
         _patch(car, whole, car.name('glass', which), lambda f, patch=patch: f.material_index == patch, {patch: glass})
         outline = [*grid[0], *grid[1:, -1], *grid[-1, -2::-1], *grid[-2:0:-1, 0]]
-        _framed(car, car.name('frame', which), outline, 0.009, c.gasket.get(which))
+        _framed(car, car.name('frame', which), outline, 0.009, c.gasket.get(which), bead=not opened)
+    if opened:
+        windshield_frame(car, g)
     door_parts: dict[str, list[bpy.types.Object]] = {'left': [], 'right': []}
     side_glass, _paint = g.wall()
     stations = g.stations()
@@ -117,7 +124,7 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
             _glazed(car, g, whole, side, label, door_parts)
             _trim(car, g, side)
     for side, label, patch in () if c.pillars else ((-1, 'left', SIDE_LEFT), (1, 'right', SIDE_RIGHT)):
-        for part, ahead in (('side', True), ('quarter', False)):
+        for part, ahead in (('side', True),) if opened else (('side', True), ('quarter', False)):
             columns = [k for k, s in enumerate(stations) if (s <= rear if ahead else s >= rear - 0.03)
                        and side_glass[-1, k][2] - c.foot_z > 0.004]
             if len(columns) < 2:
@@ -131,7 +138,8 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
             frame = _framed(car, car.name('frame', part + label), outline, 0.007, None)
             if ahead:
                 door_parts[label] += [pane, *frame]
-        _trim(car, g, side)
+        if not opened:
+            _trim(car, g, side)
     if c.vent_s is not None:
         for side, label in ((-1, 'left'), (1, 'right')):
             points = [(side * (g.x(c.vent_s, z) + 0.004), car.y(c.vent_s), z)
@@ -195,10 +203,12 @@ def _glazed(car: Build, g: Greenhouse, whole: bpy.types.Object, side: int, label
             poly.use_smooth = False
 
 
-def _framed(car: Build, name: str, outline: list, chrome: float, seal: float | None) -> list[bpy.types.Object]:
-    """A chrome bead round a pane's ``outline``, ``(x, s, z)`` points, and inside it a rubber seal ``seal`` across."""
+def _framed(car: Build, name: str, outline: list, chrome: float, seal: float | None,
+            bead: bool = True) -> list[bpy.types.Object]:
+    """A chrome bead round a pane's ``outline``, ``(x, s, z)`` points, unless ``bead`` is off, and inside it a rubber seal
+    ``seal`` across."""
     points = [np.array((x, car.y(s), z)) for x, s, z in outline]
-    made = [tube(car, name, [tuple(p) for p in points], chrome, car.mat['chrome'], profile=True, closed=True)]
+    made = [tube(car, name, [tuple(p) for p in points], chrome, car.mat['chrome'], profile=True, closed=True)] if bead else []
     if seal is not None:
         middle = sum(points) / len(points)
         inner = [p + (middle - p) / np.linalg.norm(middle - p) * (chrome + 0.4 * seal) for p in points]

@@ -10,11 +10,12 @@ from collections.abc import Iterator
 import bpy
 from mathutils import Matrix, Vector
 
+from vehicles.convertible import set_top
 from vehicles.lod import groups
 from vehicles.parts import tube
 from vehicles.scene import Build
 
-__all__ = ['CLOSEUPS', 'VIEWS', 'render_closeups', 'render_edges', 'render_levels', 'render_views']
+__all__ = ['CLOSEUPS', 'TOPS', 'VIEWS', 'render_closeups', 'render_edges', 'render_levels', 'render_views']
 
 #: The standard views: name, direction from the car to the camera, and the lens, mm.
 VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24), 70.0), ('front', (0.0, 1.0, 0.08), 85.0),
@@ -23,6 +24,10 @@ VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24),
 
 #: The views a part is judged in: a toy-like grille, tail or seat shows here and not in the views of the whole car.
 CLOSEUPS = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open', 'underside')
+
+
+#: A convertible's top, down, half way and up: from the side, from behind and above, and from ahead.
+TOPS = tuple('%s_%s' % (view, pose) for view in ('topside', 'toprear', 'topfront') for pose in ('down', 'half', 'up'))
 
 
 def _camera(car: Build, name: str) -> bpy.types.Object:
@@ -159,9 +164,35 @@ def render_closeups(car: Build, directory: str) -> list[str]:
             _shoot(os.path.join(directory, name + '.png'))
         written.append(scene.render.filepath)
     with _fill(Vector((-3.0, car.y(inside.seats[0]), 1.6)), 90.0, 1.5):
+        set_top(car, 1.0)           # the head has to clear a raised top
         written.append(_cutaway(car, directory))
+        set_top(car, 0.0)
     written.append(_doors_open(car, directory))
     written.append(_underside(car, directory))
+    if car.collection.objects.get(car.name('top')) is not None:
+        written += _tops(car, directory)
+    return written
+
+
+def _tops(car: Build, directory: str) -> list[str]:
+    """Each of :data:`TOPS`: the soft top down, half way and up."""
+    middle = Vector((0.0, car.y(0.5 * car.spec.body.length), 0.75))
+    reach = car.spec.body.length
+    views = {'topside': (Vector((-1.0, 0.0, 0.06)), 62.0), 'toprear': (Vector((-0.62, -0.66, 0.42)), 62.0),
+             'topfront': (Vector((-0.62, 0.68, 0.36)), 62.0)}
+    written = []
+    for name in TOPS:
+        view, pose = name.rsplit('_', 1)
+        direction, lens = views[view]
+        cam = _camera(car, 'cam.' + view)
+        cam.data.lens = lens
+        _aim(cam, middle + direction.normalized() * reach * lens / 34.0, middle)
+        bpy.context.scene.camera = cam
+        set_top(car, {'down': 0.0, 'half': 0.5, 'up': 1.0}[pose])
+        path = os.path.join(directory, name + '.png')
+        _shoot(path)
+        written.append(path)
+    set_top(car, 0.0)
     return written
 
 
@@ -206,14 +237,25 @@ def _underside(car: Build, directory: str) -> str:
     return path
 
 
-def render_edges(car: Build, directory: str, references: str) -> str | None:
+def render_edges(car: Build, directory: str, references: str) -> list[str]:
     """Render the side view with every part its own flat colour and outlined, as ``edges.png``: the picture traced lines are
-    measured against, where paint on paint and a white roof on white still show their edges."""
+    measured against, where paint on paint and a white roof on white still show their edges. Where the traced lines have a
+    ``top`` picture, a convertible's is rendered again with its top raised, at that picture's scale, as ``edges_top.png``."""
     traced = os.path.join(references, 'contours.json')
     if not os.path.exists(traced):
-        return None
+        return []
     with open(traced) as handle:
         d = json.load(handle)
+    written = [_edges(car, os.path.join(directory, 'edges.png'), references, d)]
+    if 'top' in d:
+        set_top(car, 1.0)
+        written.append(_edges(car, os.path.join(directory, 'edges_top.png'), references, {**d, **d['top']}))
+        set_top(car, 0.0)
+    return written
+
+
+def _edges(car: Build, path: str, references: str, d: dict) -> str:
+    """One outlined side view into ``path``, framed as the picture ``d`` names, at its scale."""
     picture = bpy.data.images.load(os.path.join(references, d['picture']))
     width, height = picture.size
     mpp = d['mpp']
@@ -231,7 +273,6 @@ def render_edges(car: Build, directory: str, references: str) -> str | None:
     shading.light, shading.color_type = 'STUDIO', 'RANDOM'
     shading.show_object_outline, shading.show_cavity = True, True
     shading.cavity_type = 'BOTH'
-    path = os.path.join(directory, 'edges.png')
     _shoot(path)
     scene.render.engine = engine
     return path
@@ -249,11 +290,11 @@ def _driver(car: Build) -> list[bpy.types.Object]:
     knee = (hip[0] - 0.42, hip[1] + 0.07)
     heel = (inside.dash_s - 0.12, inside.floor_z + 0.1)
     wheel = (inside.wheel_s + 0.08, inside.wheel_z + 0.08)
-    _eye_x, eye_s, eye_z = inside.eye()
+    _head_x, head_s, head_z = inside.head()
     limbs = [([at_(*hip), at_(*shoulder)], 0.11), ([at_(*hip), at_(*knee)], 0.075), ([at_(*knee), at_(*heel)], 0.055),
              ([at_(*heel), at_(heel[0] - 0.13, heel[1] + 0.02)], 0.045),
              ([at_(*shoulder, -0.08), at_(0.5 * (shoulder[0] + wheel[0]) + 0.08, wheel[1] - 0.04, -0.1), at_(*wheel, -0.1)], 0.04),
-             ([at_(eye_s + 0.07, eye_z - 0.06), at_(eye_s + 0.075, eye_z + 0.02)], 0.1)]
+             ([at_(head_s - 0.0025, head_z - 0.04), at_(head_s + 0.0025, head_z + 0.04)], 0.1)]
     return [tube(car, 'dummy.%d' % k, points, radius, car.mat['needle'], profile=True) for k, (points, radius) in enumerate(limbs)]
 
 

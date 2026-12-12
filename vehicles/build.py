@@ -15,6 +15,7 @@ import bpy
 from vehicles.body import arches, tub
 from vehicles.cabin import cabin
 from vehicles.chassis import chassis
+from vehicles.convertible import convertible
 from vehicles.doors import doors
 from vehicles.dressing import dressing
 from vehicles.interior import furnish, hollow
@@ -43,6 +44,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     carried = cabin(car, body)
     hollow(car, body)
     furnish(car)
+    convertible(car)
     w = spec.wheels
     for axle, s in (('front', w.front_s), ('rear', w.rear_s)):
         for side, label in ((-1, 'left'), (1, 'right')):

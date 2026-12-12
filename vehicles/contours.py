@@ -13,11 +13,19 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import ndimage
 
-__all__ = ['LINES', 'Line', 'edges', 'measure']
+__all__ = ['CLOSED_LINES', 'LINES', 'Line', 'TOP_LINES', 'edges', 'lines_for', 'measure']
 
 #: The lines every side view is traced for.
 LINES = ('roof', 'windshield', 'backlight', 'side window', 'belt', 'hood', 'deck', 'nose', 'tail', 'sill', 'fender line',
          'front arch', 'rear arch', 'front bumper', 'rear bumper')
+CLOSED_LINES = LINES
+#: The lines of a convertible that only its raised top shows, traced on a second picture.
+TOP_LINES = ('roof', 'backlight', 'side window')
+
+
+def lines_for(open_top: bool) -> tuple[str, ...]:
+    """The lines a car's side view is traced for: all of them, less those of the raised top on an open car."""
+    return tuple(name for name in LINES if name not in TOP_LINES) if open_top else LINES
 
 
 @dataclass(frozen=True)

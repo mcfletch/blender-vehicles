@@ -161,3 +161,25 @@ def test_a_game_recolours_a_car_through_the_materials_the_manifest_names(exporte
     body = materials[vehicle['paint']['body']]['pbrMetallicRoughness']['baseColorFactor']
     painted = [name for name, m in materials.items() if m.get('pbrMetallicRoughness', {}).get('baseColorFactor') == body]
     assert painted == [vehicle['paint']['body']]
+
+
+def test_a_game_raises_a_convertibles_top_through_its_morph_targets(tmp_path: pathlib.Path) -> None:
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
+                    'roadster66', '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
+    document, _binary = glb.read(str(tmp_path / 'roadster66.glb'))
+    nodes = document['nodes']
+    vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
+    top = vehicle['top']
+    assert top['targets'] == ['half', 'raised'] and top['rest'] == 'stowed'
+    assert top['material'] in [m['name'] for m in document['materials']]
+    carrier = next(node for node in nodes if node.get('name') == top['node'])
+    levels = [carrier] + [nodes[k] for k in carrier['extensions']['MSFT_lod']['ids']]
+    assert len(levels) > 1
+    for node in levels:
+        mesh = document['meshes'][node['mesh']]
+        assert mesh['extras']['targetNames'] == top['targets'], node['name']
+        assert all(len(p['targets']) == len(top['targets']) for p in mesh['primitives']), node['name']
+        # the file opens with the top down
+        assert not any(node.get('weights', mesh.get('weights', []))), node['name']
+    # the convertible's glass still comes down and its doors still open
+    assert len(vehicle['doors']) == 2

@@ -58,3 +58,18 @@ def test_two_builders_take_turns_at_the_image_service(tmp_path: pathlib.Path) ->
     for builder in builders:
         builder.join()
     assert len(most) == 2 * len(VIEWS) and max(most) == 1
+
+
+def test_a_convertibles_raised_top_is_drawn_only_when_asked_for_as_an_edit_of_the_side(tmp_path: pathlib.Path) -> None:
+    (tmp_path / 'roadster66.view1.png').write_bytes(PNG)
+    asked = []
+
+    def post(path: str, body: dict) -> dict:
+        asked.append((path, body))
+        return {'data': [{'b64_json': base64.b64encode(PNG).decode()}]}
+
+    assert 'topup' not in VIEWS
+    written = make('roadster66', 'a roadster', tmp_path, post, only=['topup'])
+    assert [p.name for p in written] == ['roadster66.topup.png']
+    assert [path for path, _body in asked] == ['/v1/images/edits']
+    assert 'raised' in asked[0][1]['prompt']

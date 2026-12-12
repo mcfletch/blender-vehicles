@@ -31,7 +31,8 @@ python tools/refs.py wagon64 "a two-door 1964 American station wagon, pale green
 
 It draws the side view first and every other view (both three-quarters, front,
 rear and dashboard) as an edit of it, and records the prompts and the seed in
-`refs.json`. `--only side` draws the side alone, so that it can be judged and
+`refs.json`. A convertible needs a second side view with its soft top raised,
+which `--only topup` draws from the same side picture. `--only side` draws the side alone, so that it can be judged and
 redrawn with another `--seed` before the rest are made from it. Check each
 picture against the description: a generator may draw four doors when asked for
 two. Its views disagree in detail and none is to scale, so trace from the side
@@ -190,6 +191,64 @@ the walls of its load space near the tail are not counted as a folded end.
   its glass and frame stand on.
 
 
+## 2e. Open cars and the folding top
+
+`cars/roadster66` is the worked example. `Cabin.open_top` (an `OpenTop`) takes
+the fixed roof, the pillars, the back window, the quarter glass and the roof
+lining off a car. The cabin's lines are still drawn: they are the shape of the
+raised top, and the windshield's lines place its frame.
+
+- The windshield stands in a solid frame of its own, `OpenTop.frame_width`
+  across the glass's plane (45 mm) and `frame_depth` through it (35 mm), in
+  `frame_material` (chrome). The foot of the frame has to lie on the body, so
+  the windshield's foot is drawn on the cowl (`Body.crown`).
+- A padded roll of radius `coaming` (22 mm) runs from each door's rear edge back
+  round the cockpit, and a carpeted bulkhead closes the space behind the seats.
+- The door glass is `Cabin.side_window`, brought down to the belt at
+  `Doors.rear`: it goes and comes with the door.
+- `OpenTop.soft_top` (a `SoftTop`, or None for a car with no top) is the folding
+  top: `window` its rear window, `folds` the layers of the stowed stack (4),
+  `layer` their spacing (30 mm), `squash` the share of the arch a stowed layer
+  keeps (0.2), `thickness` (12 mm), `material` (`canvas`) and `stow`, how far
+  behind and below the back window's foot the lowered stack lies, `(aft, down)`
+  in metres. With a `down`, a carpeted well for the stack is cut into the deck
+  behind the padded roll.
+
+A lowered top lies behind the seat backs by at least 10 cm, which a headrest
+takes, no more than 12 cm above the belt and clear of the driver's head.
+`aft` puts it there; `down` sets it at the deck line.
+
+The top is one mesh, `<car>.top`, resting stowed behind the seats, with two
+shape keys: `half`, the layers standing over the stack, and `raised`, which
+meets the windshield's header. `vehicles.softtop.weights(t)` gives their values
+with the top `t` of the way up, and `vehicles.convertible.set_top(car, t)` poses
+it in Blender. Its shapes are NumPy (`vehicles/softtop.py`), tested outside
+Blender.
+
+A cockpit is narrower than a closed cabin at the height of the seat backs.
+`Interior.driver_x` sets how far each bucket seat is from the middle and
+`Interior.bucket_width` how wide it is; the gate fails a seat that stands
+through the side of the raised top. The crest of the fender has to stay outboard
+of the cockpit (`Body.fender_x`), or the cut under the greenhouse takes the top
+of it away beside the doors.
+
+`Bumper.split` leaves a break of that half-width in the middle of each bar, for
+quarter bumpers; the front plate then stands on the nose. The body below the
+break is on show. The underside's dark paint covers the faces of an overhang
+that look downward by more than 0.4 of their normal, so a valance lying near that
+slope has a ragged edge: keep the tail's rake there gentler.
+
+In `references/<car>/contours.json`, `roof`, `backlight` and `side window` are
+traced on the raised-top picture, under a `top` entry of its own:
+
+```json
+"top": {"picture": "<car>.topup.png", "lines": {"roof": [], "backlight": [], "side window": []}}
+```
+
+The other lines are traced on the side view with the top down. `contours.jpg`
+shows both pictures, and the gate writes `top.jpg`: the side, rear three-quarter
+and front three-quarter views with the top down, half way and up.
+
 ## 3. Fitting the three-quarter cameras
 
 `tools/camfit.py` fits a pinhole camera to each three-quarter picture from
@@ -294,7 +353,10 @@ Every car also gets an undercarriage from `vehicles.chassis`, for a car on its
 side or its roof: a flat belly pan, exhaust, muffler, tank, sump, drive shaft,
 axles and rails, under 500 triangles in all. It is placed from the wheels, the
 body's `bottom` line and `Interior.floor_z`, so a car sets nothing for it.
-Nothing of the interior may reach below the floor.
+Where there is cabin floor above (`Interior.span`), the parts hang under
+`Interior.floor_z`; ahead of it and behind it they follow the body's `bottom`
+line, so that an end shows nothing under it but the exhaust. Nothing of the
+interior may reach below the floor.
 
 ## 7. Levels of detail and export
 
@@ -303,7 +365,9 @@ Nothing of the interior may reach below the floor.
 - body and doors at four levels;
 - the interior at three, then nothing;
 - the steering wheel at two;
-- the wheels at four, decimated less than the body so they stay round.
+- the wheels at four, decimated less than the body so they stay round;
+- a soft top at four, each built from a coarser grid rather than decimated, so
+  that every level has the `half` and `raised` morph targets.
 
 `Spec.levels` gives each level's decimation ratio, and `Spec.coverage` the
 screen coverage each is drawn down to. The coarser levels are
@@ -316,6 +380,17 @@ The root node's `extras.vehicle` is the manifest a game drives the car with:
 each wheel's node, steering node, position, radius and axes; each door's node,
 hinge axis and opening angle; the steering wheel's node and axis; the driver's
 eye; length, wheelbase and track. It also names the lamps and instruments:
+
+Soft top - a convertible's manifest has `top`:
+`{"node": "<car>.top", "material": "<car>.canvas", "targets": ["half", "raised"], "rest": "stowed"}`.
+The node's mesh, and each of its `MSFT_lod` alternatives, has those two morph
+targets and weights of zero, which is the top down. To stand the top `t` of the
+way up, 0 stowed to 1 raised, set the weight of `half` to `1 - |2t - 1|` and of
+`raised` to `max(2t - 1, 0)` on the node being drawn; moving `t` over a few
+seconds raises or lowers it. In OpenGLContext that is
+`PBRMesh.set_morph_weights([half, raised])` on each primitive of the node. The
+`canvas` material is its fabric, to recolour; the rear window is glass. The
+windows and doors are unaffected by the top.
 
 Paint - `paint` names the materials to change to recolour or refinish the car:
 `body`, which every painted part shares at every level of detail, and `roof` on
@@ -344,7 +419,8 @@ Every boolean is followed by `vehicles.solids.sharpen`, which marks the edges
 that meet at a hard angle. Without it the smooth shading runs across a cut's
 edge and draws saw teeth along it.
 
-The `blender` tests (`tests/test_build.py`) build and export the coupe and
+The `blender` tests (`tests/test_build.py`) build and export the coupe, and the
+roadster for its soft top, and
 check what a game relies on: every level smaller than the one before, every
 carrier's alternatives out of the scene graph, the manifest's nodes present,
 and the glow only at level 0. They also build every car and measure what only
