@@ -40,3 +40,9 @@ def test_a_shoulder_radius_rounds_the_section_over_from_side_to_top() -> None:
     crest = section(BODY, 2.0)[1]['crest']
     assert sharp[crest][0] - soft[crest][0] > 0.05
     assert sharp[crest][1] == soft[crest][1]                # the fender's line on the side view stays where it was drawn
+
+
+def test_a_car_whose_back_window_reaches_the_tail_has_no_lid_to_crown() -> None:
+    estate = replace(SPEC, cabin=replace(SPEC.cabin, backlight=((SPEC.body.length - 0.1, 1.0), SPEC.cabin.backlight[1])))
+    assert 'lid crown' not in curves(estate)
+    assert 'lid crown' in curves(SPEC)

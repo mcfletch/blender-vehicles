@@ -119,7 +119,7 @@ curve from the spec and holds a car to the least of each:
 | --- | --- | --- |
 | roof fall, middle to edge | 5 cm | `Cabin.eave` lower, or `Cabin.roof_line` higher |
 | hood crown | 3.5 cm | `Body.crown` above `Body.fender` along the hood |
-| lid crown | 3.5 cm | `Body.crown` above `Body.fender` along the lid or tailgate |
+| lid crown, where there is a lid | 3.5 cm | `Body.crown` above `Body.fender` along it |
 | side lean above | 9 cm | `Body.shoulder_radius`, the second number of `Body.tumble` |
 | side tuck below | 3 cm | the third number of `Body.tumble` |
 | nose and tail corners | 10 cm | `Body.plan_round` |

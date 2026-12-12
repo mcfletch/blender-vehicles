@@ -1,15 +1,18 @@
 """The greenhouse's surfaces: they meet edge to edge, and the roof is one smooth fall from its middle to the windows."""
 from __future__ import annotations
 
+import importlib
+import pathlib
+
 import numpy as np
 import pytest
 
-from cars import coupe50, muscle68
 from vehicles.greenhouse import FRONT, MIDDLE, REAR, Greenhouse
 from vehicles.spec import Spec
 from vehicles.surface import section
 
-HOUSES = pytest.mark.parametrize('spec', [coupe50.SPEC, muscle68.SPEC], ids=lambda spec: spec.name)
+CARS = sorted(p.parent.name for p in (pathlib.Path(__file__).resolve().parent.parent / 'cars').glob('*/__init__.py'))
+HOUSES = pytest.mark.parametrize('spec', [importlib.import_module('cars.' + car).SPEC for car in CARS], ids=lambda spec: spec.name)
 
 
 @HOUSES

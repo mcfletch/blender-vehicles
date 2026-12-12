@@ -15,6 +15,8 @@ from vehicles.surface import raked, section
 
 __all__ = ['LEAST', 'curves', 'flat']
 
+#: The shortest trunk lid, in metres: a back window whose foot is nearer the tail than this leaves none.
+LID = 0.3
 #: Each measure: the least of it, in metres, and what sets it.
 LEAST = {
     'roof fall': (0.05, 'Cabin.eave lower, or Cabin.roof_line higher, over the middle of the roof'),
@@ -64,7 +66,8 @@ def curves(spec: Spec) -> dict[str, float]:
         z = 0.5 * (at(body.bottom, tip) + at(body.shoulder, tip))
         out[end + ' bow'] = abs(raked(body, tip, z, 0.8 * at(body.half_width, tip)) - raked(body, tip, z, 0.0))
     out['hood crown'] = crown(0.15 * length)
-    out['lid crown'] = crown(length - 0.4)
+    if spec.cabin.backlight[0][0] < length - LID:          # an estate's back window reaches the tail: it has no lid
+        out['lid crown'] = crown(length - 0.4)
     house = Greenhouse(spec.cabin)
     out['roof fall'] = house.spine_z(house.crown_s) - house.eave_z(house.crown_s)
     return out
@@ -73,4 +76,4 @@ def curves(spec: Spec) -> dict[str, float]:
 def flat(spec: Spec) -> list[tuple[str, float, float, str]]:
     """Each measure of ``spec`` under its least: ``(name, measured, least, what sets it)``."""
     found = curves(spec)
-    return [(name, found[name], least, knob) for name, (least, knob) in LEAST.items() if found[name] < least]
+    return [(name, found[name], least, knob) for name, (least, knob) in LEAST.items() if name in found and found[name] < least]
