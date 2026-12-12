@@ -35,7 +35,8 @@ and two tail lamps hanging off the sides.
 
 A car job is meant to be within reach of a small model, down to one run locally,
 so that a game driven by a local model can make a vehicle it is missing from
-this repository and the `build-car` skill. Car jobs run on the smallest model
+this repository and the `build-car` skill, often with pictures of the car it
+wants. Car jobs run on the smallest model
 available (Haiku), with a brief that names the car and the skill and nothing
 more. What a builder gets wrong for want of being told goes into the skill, a
 library check or a library part.

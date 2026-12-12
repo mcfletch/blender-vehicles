@@ -73,7 +73,16 @@ is still running.
    otherwise and it fits the year, follow the picture.
 2. References. First write five or more hallmarks of the type and decade
    (proportions, glass, trim, wheels, lamps) into the car module's docstring,
-   and reject any picture that misses one. Reach the image service only through
+   and reject any picture that misses one.
+
+   Where the brief comes with pictures of the car, copy them into
+   `references/<name>/` and use them: they say what the car looks like, and the
+   hallmarks and `SIZE` are read from them. Tracing needs a side view square to
+   the car. If the pictures have none, draw one to match them; where there is no
+   image service either, set `NO_REFERENCE` as below and judge your renders
+   against the pictures by eye. Leave off any maker's name or badge they show.
+
+   Draw what is missing. Reach the image service only through
    `tools/refs.py`, which makes builds take turns. Put a side picture, square
    to the car, in `references/<name>/`.
    `$PY tools/refs.py <name> "<kind, year, doors, paint, trim>" --only side`
