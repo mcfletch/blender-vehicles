@@ -14,7 +14,7 @@ from collections.abc import Sequence
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 from vehicles.cabin import solid
 from vehicles.dials import KINDS, atlas
@@ -213,11 +213,12 @@ def _dash(car: Build) -> None:
         centre = Vector((x0 + dx, car.y(face_s + 0.014 + 0.2 * r), dz - 0.035))
         _dial(car, car.name('gauge%d' % k), centre, r, rot, kind, rect)
     # the passenger side: the glovebox door and the clock, the radio in the middle, knobs along the lower edge
-    glove_x = -x0
-    _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.36, 0.012, 0.13), car.mat['paint'], bevel=0.006))
+    far = -math.copysign(1.0, x0)
+    glove_x = far * max(abs(x0) + 0.04, 0.42)
+    _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.28, 0.012, 0.13), car.mat['paint'], bevel=0.006))
     _tag(lathe(car, car.name('glovebox', 'button'), [(0.0, 0.012), (0.01, 0.011), (0.012, 0.0)], car.mat['chrome'], 16,
                location=(glove_x, car.y(face_s + 0.01), dz + 0.0), rotation=rot))
-    _gauge(car, car.name('clock'), Vector((glove_x, car.y(face_s + 0.012), dz + 0.035)), 0.045, rot, out, ticks=12)
+    _gauge(car, car.name('clock'), Vector((far * 0.205, car.y(face_s + 0.012), dz - 0.055)), 0.042, rot, out, ticks=12)
     _tag(box(car, car.name('radio'), (0.0, car.y(face_s + 0.01), dz - 0.07), (0.26, 0.02, 0.07), car.mat['chrome'], bevel=0.006))
     _tag(box(car, car.name('radio', 'dial'), (0.0, car.y(face_s + 0.021), dz - 0.07), (0.14, 0.004, 0.03), car.mat['gauge'], bevel=0.0))
     for k, x in enumerate((-0.1, 0.1)):
@@ -313,25 +314,70 @@ def _gauge(car: Build, name: str, centre: Vector, r: float, rot, out: Vector, ti
     _tag(tube(car, name + '.needle', [tuple(hub), tuple(tip)], 0.0025, car.mat['needle']))
 
 
-def _steering(car: Build) -> None:
-    """The steering wheel, which turns (group ``steering``): a rim, three spokes, a chrome horn ring and a hub; and fixed to the
-    body, the column into the dash, the turn-signal stalk and, for a column shift, the shift lever and its gear quadrant."""
-    inside = car.spec.interior
-    hub, d = steering_axis(car)
-    rot = rotation_to(-d)                    # the wheel's own +Z faces the driver
-    m = Matrix.Translation(hub) @ rot.to_matrix().to_4x4()
-    R = inside.wheel_radius
-    t = 0.012
-    rim = [(R + t * math.cos(a), t * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 13)]
-    _tag(lathe(car, car.name('steering', 'rim'), rim, car.mat['ivory'], 64, location=tuple(hub), rotation=rot), 'steering')
+def _rim(car: Build, hub: Vector, rot: Euler, R: float, section: float, material: bpy.types.Material) -> None:
+    ring = [(R + section * math.cos(a), section * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 13)]
+    _tag(lathe(car, car.name('steering', 'rim'), ring, material, 64, location=tuple(hub), rotation=rot), 'steering')
+
+
+def _blade(car: Build, name: str, m: Matrix, angle: float, R: float, widths: tuple[float, float], thick: float,
+           material: bpy.types.Material) -> None:
+    """A flat spoke from the hub to the rim at ``angle`` on the wheel's face, ``widths`` across at its root and its tip, dished
+    from the hub's height down to the rim."""
+    along, across = Vector((math.cos(angle), math.sin(angle), 0.0)), Vector((-math.sin(angle), math.cos(angle), 0.0))
+    rings = []
+    for f, width in zip((0.1, 0.55, 0.98), (widths[0], 0.5 * sum(widths), widths[1])):
+        middle = along * (f * R) + Vector((0.0, 0.0, 0.035 * (1.0 - f)))
+        rings.append([m @ (middle + across * (0.5 * width * side) + Vector((0.0, 0.0, up)))
+                      for side, up in ((-1, 0.0), (1, 0.0), (1, thick), (-1, thick))])
+    _tag(loft(car, name, rings, material), 'steering')
+
+
+def _wheel_classic(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
+    """A thin ivory rim, three wire spokes, a chrome horn ring and a domed chrome hub: the 1950s and before."""
+    _rim(car, hub, rot, R, 0.012, car.mat['ivory'])
     ring = [(0.62 * R + 0.005 * math.cos(a), 0.03 + 0.005 * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 9)]
     _tag(lathe(car, car.name('steering', 'horn'), ring, car.mat['chrome'], 48, location=tuple(hub), rotation=rot), 'steering')
     for k, a in enumerate((math.radians(-90), math.radians(30), math.radians(150))):
         spoke = [tuple(m @ Vector((f * R * math.cos(a), f * R * math.sin(a), 0.04 * (1 - f)))) for f in (0.12, 0.5, 0.97)]
         _tag(tube(car, car.name('steering', 'spoke%d' % k), spoke, 0.007, car.mat['chrome']), 'steering')
     _tag(lathe(car, car.name('steering', 'hub'), [(0.0, 0.055), (0.03, 0.052), (0.045, 0.04), (0.05, 0.01), (0.04, -0.02)],
-               car.mat['chrome'],
-               32, location=tuple(hub), rotation=rot), 'steering')
+               car.mat['chrome'], 32, location=tuple(hub), rotation=rot), 'steering')
+
+
+def _wheel_sport(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
+    """A thick black rim on three flat metal spokes and a small round boss: sporting cars from the later 1960s."""
+    _rim(car, hub, rot, R, 0.018, car.mat['plastic'])
+    for k, a in enumerate((math.radians(180), math.radians(0), math.radians(-90))):
+        _blade(car, car.name('steering', 'spoke%d' % k), m, a, R, (0.055, 0.032), 0.007, car.mat['steel'])
+    _tag(lathe(car, car.name('steering', 'hub'), [(0.0, 0.058), (0.048, 0.056), (0.058, 0.044), (0.062, 0.015), (0.05, -0.02)],
+               car.mat['plastic'], 32, location=tuple(hub), rotation=rot), 'steering')
+    ring = [(0.04 + 0.003 * math.cos(a), 0.059 + 0.003 * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 9)]
+    _tag(lathe(car, car.name('steering', 'horn'), ring, car.mat['chrome'], 32, location=tuple(hub), rotation=rot), 'steering')
+
+
+def _wheel_padded(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
+    """A black rim on two broad spokes and a wide padded centre: ordinary cars and vans from the 1970s."""
+    _rim(car, hub, rot, R, 0.016, car.mat['plastic'])
+    for k, a in enumerate((math.radians(192), math.radians(-12))):
+        _blade(car, car.name('steering', 'spoke%d' % k), m, a, R, (0.085, 0.05), 0.012, car.mat['plastic'])
+    pad = box(car, car.name('steering', 'hub'), tuple(m @ Vector((0.0, -0.01, 0.038))), (1.05 * R, 0.55 * R, 0.035),
+              car.mat['plastic'], bevel=0.016, subdivide=1)
+    pad.rotation_euler = rot
+    _tag(pad, 'steering')
+
+
+#: How each ``Interior.wheel_style`` builds the turning wheel.
+_WHEELS = {'classic': _wheel_classic, 'sport': _wheel_sport, 'padded': _wheel_padded}
+
+
+def _steering(car: Build) -> None:
+    """The steering wheel in ``Interior.wheel_style``, which turns (group ``steering``); and fixed to the body, the column into
+    the dash, the turn-signal stalk and, for a column shift, the shift lever and its gear quadrant."""
+    inside = car.spec.interior
+    hub, d = steering_axis(car)
+    rot = rotation_to(-d)                    # the wheel's own +Z faces the driver
+    m = Matrix.Translation(hub) @ rot.to_matrix().to_4x4()
+    _WHEELS[inside.wheel_style](car, hub, rot, m, inside.wheel_radius)
     # fixed: the column from behind the hub forward and down into the dash, a shroud where it meets the wheel
     base = hub + d * 0.06
     firewall = car.y(inside.span[0] + 0.02)

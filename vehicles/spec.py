@@ -236,6 +236,7 @@ class Interior:
     shifter: str = 'column'             # 'column' or 'floor'
     pedals: int = 2                     # 2 for an automatic, 3 with a clutch
     wheel_radius: float = 0.20
+    wheel_style: str = 'classic'        # 'classic' (to the 1950s), 'sport' or 'padded' (1970s on)
     wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
     recline: float = 20.0               # degrees the seat backs lean rearward from upright
     headrests: bool = True              # on the front seats

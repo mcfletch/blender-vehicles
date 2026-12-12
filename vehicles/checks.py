@@ -327,6 +327,10 @@ def measure(car, early: list[str]) -> dict:
         evaluated.to_mesh_clear()
         return points, BVHTree.FromPolygons(points, faces) if faces else None
 
+    pads = [soup(ob)[1] for ob in car.visible() if ob.name == car.name('dash', 'pad')]
+    found['pad_cut'] = sorted(ob.name.split('.', 1)[1] for ob in car.visible()
+                              if ob.name.split('.', 1)[1].startswith(('clock', 'radio', 'glovebox', 'knob', 'heater'))
+                              and (tree := soup(ob)[1]) is not None and any(pad and pad.overlap(tree) for pad in pads))
     turning = [soup(ob) for ob in wheel]
     touching, nearest = [], 1.0
     for ob in fixed:
@@ -463,6 +467,7 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     check('steering wheel clear of the dash and seats', not found['wheel_touches'] and found['wheel_clearance'] > 0.015,
           'touches %s; nearest %.3f' % (found['wheel_touches'], found['wheel_clearance']),
           'Interior.wheel_s further back, or wheel_radius smaller')
+    check('nothing on the dash face cuts its pad', not found['pad_cut'], found['pad_cut'][:6], 'vehicles.interior._dash')
     check('seat backs lean back', all(10.0 <= a <= 32.0 for a in found['recline'].values()),
           {k: round(a, 1) for k, a in found['recline'].items()}, 'Interior.recline, in degrees rearward from upright')
     reach = module.SPEC.interior.chest() - module.SPEC.interior.wheel_s

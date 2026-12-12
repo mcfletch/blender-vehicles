@@ -301,7 +301,9 @@ contoured surface with a bolster down each side and sewn channels pressed into
 it. `Interior.seat_style` is a front `bench` or two `bucket` seats,
 `Interior.upholstery` is `vinyl` (the default), `cloth` or `leather`, and
 `Interior.headrests` puts a headrest above each front seat (off for cars older
-than headrests).
+than headrests). `Interior.wheel_style` is `classic` (thin rim, horn ring),
+`sport` (thick rim, three flat spokes) or `padded` (two broad spokes, wide
+centre), chosen for the car's decade and kind.
 
 ## 7. Levels of detail and export
 
