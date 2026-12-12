@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from vehicles.dials import KINDS, atlas
+from vehicles.dials import FONT, KINDS, atlas
 
 
 def test_each_dial_has_its_own_square_of_the_picture_with_marks_on_it() -> None:
@@ -22,3 +22,13 @@ def test_every_kind_has_a_range_a_sweep_and_a_face() -> None:
         assert dial.low < dial.high and 0 < dial.sweep <= 300, kind
         pixels, _rects = atlas([kind], (1.0, 1.0, 1.0))
         assert pixels[..., :3].max() > 0.5, kind
+
+
+def test_the_speedometer_reads_in_kilometres_an_hour() -> None:
+    speed = KINDS['speed']
+    assert (speed.unit, speed.letters, speed.high) == ('km/h', 'KM/H', 200.0)
+    assert [float(v) for v in speed.figures] == [0, 40, 80, 120, 160, 200]
+
+
+def test_every_figure_and_letter_of_a_face_can_be_drawn() -> None:
+    assert not {character for dial in KINDS.values() for text in [dial.letters, *dial.figures] for character in text} - set(FONT)

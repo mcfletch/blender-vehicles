@@ -296,7 +296,7 @@ Instruments - `instruments` gives the material, its texture's name
 `[x, y, width, height]` from the top left, and its `needle` node. To show a
 value `v`, turn the needle node about `axis` by
 `sweep_degrees * (v - low) / (high - low)`, with `[low, high]` as `range` in
-`unit`; fuel and temperature run 0 to 1. A game may redraw the texture to
+`unit`. Speed is in km/h, 0 to 200; fuel and temperature run 0 to 1. A game may redraw the texture to
 change the faces. The texture and needles are live at the finest level.
 
 The coupe at levels 0 to 3: body 299k, 54k, 13k and 4k triangles; 18 MB.

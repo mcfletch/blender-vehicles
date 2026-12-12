@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-__all__ = ['CELL', 'KINDS', 'Dial', 'atlas']
+__all__ = ['CELL', 'FONT', 'KINDS', 'Dial', 'atlas']
 
 #: The side of each dial's square of the atlas, in pixels.
 CELL = 256
@@ -20,8 +20,9 @@ CELL = 256
 #: Each character five rows of three dots.
 FONT = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111', '4': '101101111001001',
         '5': '111100111001111', '6': '111100111101111', '7': '111001001001001', '8': '111101111101111', '9': '111101111001111',
-        'C': '111100100100111', 'E': '111100111100111', 'F': '111100111100100', 'H': '101101111101101', 'M': '101111111101101',
-        'P': '111101111100100', 'R': '110101110101101', ' ': '000000000000000'}
+        'C': '111100100100111', 'E': '111100111100111', 'F': '111100111100100', 'H': '101101111101101',
+        'K': '101101110101101', 'M': '101111111101101',
+        'P': '111101111100100', 'R': '110101110101101', '/': '001001010100100', ' ': '000000000000000'}
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class Dial:
     sweep: float
     figures: Sequence[str]
     letters: str = ''
+    ticks: int = 5      # the marks from one figure to the next
 
     @property
     def start(self) -> float:
@@ -43,7 +45,7 @@ class Dial:
 
 
 KINDS = {
-    'speed': Dial(0.0, 120.0, 'mph', 270.0, [str(v) for v in range(0, 121, 20)], 'MPH'),
+    'speed': Dial(0.0, 200.0, 'km/h', 270.0, [str(v) for v in range(0, 201, 40)], 'KM/H', ticks=4),     # a mark each 10 km/h
     'tach': Dial(0.0, 7000.0, 'rpm', 270.0, [str(v) for v in range(8)], 'RPM'),
     'fuel': Dial(0.0, 1.0, 'full', 100.0, ['E', 'F']),
     'temperature': Dial(0.0, 1.0, 'hot', 100.0, ['C', 'H']),
@@ -80,15 +82,15 @@ def atlas(kinds: Sequence[str], colour: Sequence[float]) -> tuple[np.ndarray, li
         x, y = (k % columns) * CELL, (k // columns) * CELL
         rects.append((x, y, CELL, CELL))
         cx, cy = x + CELL / 2, y + CELL / 2
-        ticks = 5 * (len(dial.figures) - 1)
+        ticks = dial.ticks * (len(dial.figures) - 1)
         for n in range(ticks + 1):
             a = math.radians(dial.start - dial.sweep * n / ticks)
-            major = n % 5 == 0
+            major = n % dial.ticks == 0
             for r in np.linspace(0.38 if major else 0.42, 0.47, 16):
                 _dot(pixels, cx + r * CELL * math.cos(a), cy - r * CELL * math.sin(a), 3.0 if major else 1.5, colour)
         for n, figure in enumerate(dial.figures):
             a = math.radians(dial.start - dial.sweep * n / (len(dial.figures) - 1))
-            size = 5 if len(dial.figures) > 2 else 9
+            size = 9 if len(dial.figures) <= 2 else 4 if max(map(len, dial.figures)) > 2 else 5     # three digits are wide
             _text(pixels, figure, cx + 0.27 * CELL * math.cos(a), cy - 0.27 * CELL * math.sin(a), size, colour)
         if dial.letters:
             _text(pixels, dial.letters, cx, cy + 0.33 * CELL, 5, colour)
