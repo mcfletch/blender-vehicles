@@ -10,7 +10,12 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-__all__ = ['Missing', 'Part', 'REQUIRED', 'missing']
+__all__ = ['DIALS', 'LIGHTS', 'Missing', 'Part', 'REQUIRED', 'missing']
+
+#: The lamps every car has, each switched by itself: a function and a side.
+LIGHTS = tuple('%s.%s' % (f, side) for f in ('headlamp', 'tail', 'turn.front', 'turn.rear') for side in ('left', 'right'))
+#: The instruments every car has a needle for.
+DIALS = ('speed', 'fuel')
 
 
 @dataclass(frozen=True)

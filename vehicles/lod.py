@@ -3,7 +3,8 @@ can drive.
 
 The groups are the body; the interior; each door, its origin on the hinge;
 each wheel, its origin on the axle, the front ones under a steering pivot; and
-the steering wheel, its origin on the hub with its local Z along the column.
+the steering wheel, its origin on the hub with its local Z along the column;
+and each instrument's needle, its origin on the dial's hub.
 A part's group is its ``group`` custom property, or its parent's; a part with
 neither is the body's.
 
@@ -31,13 +32,14 @@ from vehicles.spec import LevelOfDetail
 __all__ = ['GROUP_LEVELS', 'GROUP_RATIO', 'REMAP', 'Group', 'export', 'groups', 'manifest', 'show_level', 'triangles']
 
 #: Materials replaced below level 0: the gauges' glowing faces become plain dark faces.
-REMAP = {'gauge': 'dial', 'needle': 'dial'}
+REMAP = {'gauge': 'dial', 'needle': 'dial', 'instruments': 'dial'}
 
 #: How much more of its triangles each kind of group keeps than a level's ratio says: a wheel's outline is round at every distance.
 GROUP_RATIO = {'wheel': 4.0, 'steering': 2.0}
 
 #: How many levels each kind of group has, and the coverage below which it is not drawn (None: always drawn).
-GROUP_LEVELS = {'body': (None, None), 'door': (None, None), 'wheel': (None, None), 'interior': (3, 0.012), 'steering': (2, 0.025)}
+GROUP_LEVELS = {'body': (None, None), 'door': (None, None), 'wheel': (None, None), 'interior': (3, 0.012), 'steering': (2, 0.025),
+                'needle': (1, None)}
 
 
 @dataclass
@@ -82,6 +84,8 @@ def groups(car: Build) -> dict[str, Group]:
             g.pivot = Matrix.Translation((spec.wheels.track * (1 if side == 'right' else -1), car.y(s), spec.wheels.axle_z))
             if axle == 'front':
                 g.parent = key + '.steer'
+        elif g.kind == 'needle':
+            g.pivot = car.pivots[key]
         elif g.kind == 'steering':
             hub, d = steering_axis(car)
             g.pivot = Matrix.Translation(hub) @ rotation_to(-d).to_matrix().to_4x4()
@@ -239,6 +243,8 @@ def manifest(car: Build, found: dict[str, Group]) -> dict:
         'doors': doors,
         'steering': {'node': car.name('steering'), 'axis': [0.0, 1.0, 0.0], 'turns_lock_to_lock': 3.5},
         'driver_eye': _gl(driver_eye(car)),
+        'lights': car.lights,
+        'instruments': car.instruments,
         'levels': {'coverage': list(spec.coverage)},
     }
 

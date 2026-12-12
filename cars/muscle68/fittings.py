@@ -24,7 +24,9 @@ def fittings(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     spreads, z, radius = HEADLAMPS
     for side, label in ((-1, 'left'), (1, 'right')):
         for k, x in enumerate(spreads):
-            lamp(car, car.name('headlamp', label, str(k)), (side * x, face, z), radius, 'lens_clear', depth=0.05)
+            lamp(car, car.name('headlamp', label, str(k)), (side * x, face, z), radius,
+                 car.light('headlamp.' + label, 'lens_clear'), depth=0.05)
+        lamp(car, car.name('turn', label), (side * 0.665, face, z), 0.032, car.light('turn.front.' + label, 'lens_amber'), depth=0.03)
     hood_scoop(car, body, car.name('scoop'), SCOOP)
     _arch_lips(car, body)
     for side, label in ((-1, 'left'), (1, 'right')):
@@ -66,12 +68,12 @@ def _tail(car: Build) -> bpy.types.Object:
     middle = 0.5 * (foot + top)
     height = top - foot - 0.06
     for side, label in ((-1, 'left'), (1, 'right')):
-        for k, lens in enumerate(('lens_clear', 'lens_red', 'lens_red')):
+        for k, (function, lens) in enumerate((('reverse', 'lens_clear'), ('tail', 'lens_red'), ('turn.rear', 'lens_red'))):
             x = side * (0.255 + 0.165 * k)
             name = car.name('tail', label, str(k))
             tube(car, name + '.bezel', [(x + u, floor - 0.022, z) for u, z in _rounded_rect(0.072, middle - 0.5 * height,
                  middle + 0.5 * height, 0.028)], 0.01, car.mat['chrome'], profile=True, closed=True)
-            dome(car, name, (x, floor - 0.012, middle), 0.138, height, 0.026, car.mat[lens])
+            dome(car, name, (x, floor - 0.012, middle), 0.138, height, 0.026, car.mat[car.light('%s.%s' % (function, label), lens)])
         for k, z in enumerate((middle - 0.022, middle + 0.022)):
             tube(car, car.name('tail', label, 'rib%d' % k), [(side * 0.34, floor - 0.043, z), (side * 0.655, floor - 0.043, z)],
                  0.004, car.mat['chrome'], profile=True)

@@ -30,10 +30,12 @@ def fittings(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
         # the fender face carries the lamp flush, in a shallow painted ring under the fender's brow
         lathe(car, car.name('pod', label), [(0.0, -0.10), (0.13, -0.10), (0.13, -0.02), (0.127, 0.01), (0.12, 0.022)], car.mat['paint'], 48,
               location=head, rotation=rot)
-        lamp(car, car.name('headlamp', label), tuple(np.asarray(head) + 0.022 * facing / np.linalg.norm(facing)), 0.104, 'lens_clear',
+        lamp(car, car.name('headlamp', label), tuple(np.asarray(head) + 0.022 * facing / np.linalg.norm(facing)), 0.104,
+             car.light('headlamp.' + label, 'lens_clear'),
              facing=tuple(facing))
         cuts.append(cylinder(car, 'cut.head%+d' % side, 0.10, 0.12, head, rot, hidden=True))
-        lamp(car, car.name('park', label), (side * 0.545, car.y(P.s(47)), P.z(538)), 0.036, 'lens_amber', depth=0.03,
+        lamp(car, car.name('park', label), (side * 0.545, car.y(P.s(47)), P.z(538)), 0.036,
+             car.light('turn.front.' + label, 'lens_amber'), depth=0.03,
              facing=(side * 0.25, 1, 0))
         _tail_lamp(car, side)
     _ornaments(car)
@@ -52,8 +54,11 @@ def _tail_lamp(car: Build, side: int) -> None:
     base = (side * half_width, car.y(P.s(997)), z)
     lathe(car, car.name('tail', label, 'base'), [(0.0, 0.0), (r * 1.1, 0.0), (r * 1.13, 0.008), (r * 1.04, 0.015)], car.mat['chrome'], 40,
           location=base, rotation=rot)
-    lathe(car, car.name('tail', label), [(r, 0.008), (r * 0.82, 0.07), (r * 0.74, 0.078), (r * 0.4, 0.083), (0.0, 0.084)],
-          car.mat['lens_red'], 40, location=base, rotation=rot)
+    lathe(car, car.name('tail', label), [(r, 0.008), (r * 0.82, 0.07), (r * 0.74, 0.078), (r * 0.45, 0.083)],
+          car.mat[car.light('tail.' + label, 'lens_red')], 40, location=base, rotation=rot)
+    # the cone's end is the turn signal, red as the tail lamp round it
+    lathe(car, car.name('tail', label, 'turn'), [(r * 0.45, 0.083), (r * 0.4, 0.09), (0.0, 0.094)],
+          car.mat[car.light('turn.rear.' + label, 'lens_red')], 40, location=base, rotation=rot)
 
 
 def _ornaments(car: Build) -> None:

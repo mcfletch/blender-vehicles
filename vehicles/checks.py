@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from types import ModuleType
 
-from vehicles.inventory import missing
+from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
 
 __all__ = ['Finding', 'judge', 'measure', 'watching']
@@ -187,6 +187,9 @@ def measure(car, early: list[str]) -> dict:
             reached = max([car.spec.nose_y - h.y for h in hits if h is not None], default=0.0)      # the nearest of them
             depths.append(face - reached)
     found['footwell'] = depths
+    shown = {m.name for ob in car.visible() if ob.type in {'MESH', 'CURVE'} for m in ob.data.materials if m is not None}
+    found['lights'] = sorted(k for k, v in car.lights.items() if v['material'] in shown)
+    found['dials'] = sorted(d['kind'] for d in car.instruments.get('dials', []))
     return found
 
 
@@ -249,6 +252,10 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     reach = module.SPEC.interior.chest() - module.SPEC.interior.wheel_s
     check('wheel over the driver\'s lap', 0.25 <= reach <= 0.36, 'hub %.2f m ahead of the chest' % reach,
           'Interior.wheel_s about 0.21 m ahead of seats[0]')
+    dark = [k for k in LIGHTS if k not in found['lights']]
+    check('every lamp switches by itself', not dark, 'no lamp for %s' % ', '.join(dark) if dark else len(found['lights']),
+          'give the lamp\'s lens car.light(name, lens) in the car\'s fittings')
+    check('speed and fuel dials', set(DIALS) <= set(found['dials']), found['dials'], 'Interior.gauges, with a kind for each')
     check('feet go under the dash', min(found['footwell']) >= FOOTWELL, 'reaches %s m past the dash face' %
           [round(d, 2) for d in found['footwell']], 'Interior.span: start it 0.38 m ahead of dash_s')
     return out

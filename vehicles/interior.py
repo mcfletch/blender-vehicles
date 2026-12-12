@@ -17,6 +17,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from vehicles.cabin import solid
+from vehicles.dials import KINDS, atlas
 from vehicles.doors import door_outline
 from vehicles.greenhouse import Greenhouse
 from vehicles.parts import lathe, rotation_to, tube
@@ -187,14 +188,16 @@ def _dash(car: Build) -> None:
     out = Vector(facing).normalized()
     # the cluster: a hood over the dials before the driver
     x0 = inside.driver_x
-    span = max(abs(dx) + r for dx, r in inside.gauges) + 0.03
+    span = max(abs(dx) + r for dx, r, _kind in inside.gauges) + 0.03
     hood = [(x0 + span * math.cos(a), car.y(face_s + 0.03), dz + 0.035 + 0.035 * math.sin(a)) for a in np.linspace(0, math.pi, 13)]
     _tag(tube(car, car.name('cluster', 'hood'), hood, 0.012, car.mat['interior']))
     _tag(box(car, car.name('cluster', 'panel'), (x0, car.y(face_s + 0.005), dz - 0.04), (2 * span, 0.012, 0.16), car.mat['dial'],
              bevel=0.008))
-    for k, (dx, r) in enumerate(inside.gauges):
-        centre = Vector((x0 + dx, car.y(face_s + 0.012), dz - 0.035))
-        _gauge(car, car.name('gauge%d' % k), centre, r, rot, out)
+    rects = _instruments(car, [kind for _dx, _r, kind in inside.gauges])
+    for k, ((dx, r, kind), rect) in enumerate(zip(inside.gauges, rects)):
+        # the face leans up to the driver's eye, so its centre stands far enough out for its top to clear the panel
+        centre = Vector((x0 + dx, car.y(face_s + 0.014 + 0.2 * r), dz - 0.035))
+        _dial(car, car.name('gauge%d' % k), centre, r, rot, kind, rect)
     # the passenger side: the glovebox door and the clock, the radio in the middle, knobs along the lower edge
     glove_x = -x0
     _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.36, 0.012, 0.13), car.mat['paint'], bevel=0.006))
@@ -213,6 +216,59 @@ def _dash(car: Build) -> None:
     for k, x in enumerate((-0.06, 0.0, 0.06)):
         _tag(tube(car, car.name('heater', 'lever%d' % k), [(x, car.y(face_s + 0.005), dz - 0.16), (x, car.y(face_s + 0.035), dz - 0.15)],
                   0.004, car.mat['ivory']))
+
+
+def _instruments(car: Build, kinds: Sequence[str]) -> list[tuple[int, int, int, int]]:
+    """The atlas of the dials' faces, packed as the image ``instruments``, and the one material that shows it. Returns each dial's
+    rectangle in the atlas."""
+    pixels, rects = atlas(kinds, car.spec.interior.gauge_colour[:3])
+    height, width = pixels.shape[:2]
+    old = bpy.data.images.get('instruments')
+    if old is not None:
+        bpy.data.images.remove(old)
+    image = bpy.data.images.new('instruments', width, height, alpha=True)
+    image.pixels.foreach_set(pixels[::-1].ravel())
+    image.pack()
+    material = bpy.data.materials.new(car.name('instruments'))
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    shader = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    picture = nodes.new('ShaderNodeTexImage')
+    picture.image = image
+    for socket in ('Base Color', 'Emission Color'):
+        material.node_tree.links.new(picture.outputs['Color'], shader.inputs[socket])
+    shader.inputs['Roughness'].default_value = 0.3
+    shader.inputs['Emission Strength'].default_value = 1.5
+    car.mat['instruments'] = material
+    car.instruments = {'material': material.name, 'texture': image.name, 'size': [width, height], 'dials': []}
+    return rects
+
+
+def _dial(car: Build, name: str, centre: Vector, r: float, rot, kind: str, rect: tuple[int, int, int, int]) -> None:
+    """An instrument a game drives: a chrome bezel, a face showing its square of the atlas, and a needle on a node of its own,
+    resting at the low end of the dial's range."""
+    dial = KINDS[kind]
+    _tag(lathe(car, name + '.bezel', [(r * 0.95, 0.002), (r * 1.05, 0.008), (r * 1.15, 0.006), (r * 1.18, -0.004)], car.mat['chrome'], 40,
+               location=tuple(centre), rotation=rot))
+    round_ = [(math.cos(a), math.sin(a)) for a in np.linspace(0.0, 2 * math.pi, 40, endpoint=False)]
+    face = mesh_object(car, name + '.face', [(r * c, r * s, 0.0) for c, s in round_], [list(range(len(round_)))], car.mat['instruments'])
+    face.location, face.rotation_euler = centre, rot
+    x, y, w, h = rect
+    width, height = car.instruments['size']
+    uv = face.data.uv_layers.new(name='UVMap')
+    for loop in face.data.loops:
+        c, s = round_[loop.vertex_index]
+        uv.data[loop.index].uv = ((x + w * (0.5 + 0.49 * c)) / width, 1.0 - (y + h * (0.5 - 0.49 * s)) / height)
+    _tag(face)
+    pivot = Matrix.Translation(centre) @ rot.to_matrix().to_4x4()
+    a = math.radians(dial.start)
+    tip = pivot @ Vector((0.8 * r * math.cos(a), 0.8 * r * math.sin(a), 0.004))
+    hub = pivot @ Vector((0.0, 0.0, 0.004))
+    key = 'needle.' + kind
+    car.pivots[key] = pivot
+    _tag(tube(car, name + '.needle', [tuple(hub), tuple(tip)], 0.0025, car.mat['needle']), key)
+    car.instruments['dials'].append({'kind': kind, 'rect': list(rect), 'needle': car.name(key), 'axis': [0.0, 1.0, 0.0],
+                                     'sweep_degrees': -dial.sweep, 'range': [dial.low, dial.high], 'unit': dial.unit})
 
 
 def _knob(car: Build, name: str, at: Sequence[float], rot, radius: float) -> bpy.types.Object:

@@ -219,7 +219,22 @@ level 0; coarser levels map them to a plain dial material.
 The root node's `extras.vehicle` is the manifest a game drives the car with:
 each wheel's node, steering node, position, radius and axes; each door's node,
 hinge axis and opening angle; the steering wheel's node and axis; the driver's
-eye; length, wheelbase and track.
+eye; length, wheelbase and track. It also names the lamps and instruments:
+
+Lamps - `lights` maps each lamp to `{material, color, strength}`. Every car has
+`headlamp`, `tail`, `turn.front` and `turn.rear`, each `.left` and `.right`;
+a car may add `reverse`. Each has a material of its own, exported unlit. A game
+switches one on by setting that material's emissive colour to `color` at
+`strength`, and off by setting it to black; it holds at every level of detail.
+
+Instruments - `instruments` gives the material, its texture's name
+(`instruments`) and size in pixels, and a list of dials. Each dial has a `kind`
+(`speed`, `fuel`, `tach`, `temperature`), its `rect` in the texture as
+`[x, y, width, height]` from the top left, and its `needle` node. To show a
+value `v`, turn the needle node about `axis` by
+`sweep_degrees * (v - low) / (high - low)`, with `[low, high]` as `range` in
+`unit`; fuel and temperature run 0 to 1. A game may redraw the texture to
+change the faces. The texture and needles are live at the finest level.
 
 The coupe at levels 0 to 3: body 299k, 54k, 13k and 4k triangles; 18 MB.
 

@@ -85,7 +85,7 @@ SPEC = Spec(
     interior=Interior(span=(1.96, 3.85), cut_top=0.90, half_width=0.775, seats=(2.88, 3.55), dash_s=2.34, dash_z=0.93, wheel_s=2.67,
                       wheel_z=0.87, floor_z=0.22, seat_height=0.12, eye_height=0.72, seat_style='bucket', shifter='floor', pedals=3,
                       wheel_radius=0.19, wheel_tilt=62.0,
-                      gauges=((-0.11, 0.07), (0.11, 0.07), (0.0, 0.035)), gauge_colour=(0.85, 0.92, 1.0, 1.0)),
+                      gauges=((-0.11, 0.07, 'speed'), (0.11, 0.07, 'tach'), (0.0, 0.035, 'fuel')), gauge_colour=(0.85, 0.92, 1.0, 1.0)),
     # a deep rounded bar following the corners of the body
     bumper=Bumper(front_z=0.47, rear_z=0.50, wrap=(0.34, 4.46), bow=0.03, standoff=0.02, swell=0.0, corner_radius=0.17,
                   section=((0.0, -0.058), (0.035, -0.052), (0.058, -0.028), (0.066, 0.002), (0.058, 0.032), (0.035, 0.052),

@@ -44,18 +44,23 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    Trace every name in `vehicles.contours.LINES`, in the picture's pixels. `mpp`
    comes from a known length such as the wheelbase. Enlarge crops of the
    picture with Pillow to read the pixels; do not guess them from the whole.
-4. Set the numbers from the traced lines (`docs/PROCESS.md`, sections 2 to 2c):
+4. Lamps and dials, which games switch and drive. In the car's fittings, give
+   each lamp's lens `car.light(name, lens)` for every name in
+   `vehicles.inventory.LIGHTS`; lamps that switch separately never share a
+   lens. In `Interior.gauges` give each dial its kind, with at least `speed` and
+   `fuel`.
+5. Set the numbers from the traced lines (`docs/PROCESS.md`, sections 2 to 2c):
    body length and width, wheels, then the profile lines, then the greenhouse,
    windows first.
-5. Run the gate: `$PY tools/check.py <name>`. It takes about a minute.
-6. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
+6. Run the gate: `$PY tools/check.py <name>`. It takes about a minute.
+7. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
    required parts, contour lines, then the surface checks. Each line of the file
    says what to change.
-7. Look at all four pictures, every time the gate passes:
+8. Look at all four pictures, every time the gate passes:
    `contours.jpg`, `sheet.jpg`, `closeups.jpg`, and `compare.jpg` where there
    are fitted cameras. Answer the checklist below for each, from what you see.
-8. Run `$PY -m pytest -q` and `/workspaces/OpenGL-dev/.venv/bin/ruff check .`.
-9. Commit your car's two folders only, with a short subject and point-form
+9. Run `$PY -m pytest -q` and `/workspaces/OpenGL-dev/.venv/bin/ruff check .`.
+10. Commit your car's two folders only, with a short subject and point-form
    bullets, no attribution lines.
 
 ## Reading contours.jpg

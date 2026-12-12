@@ -7,7 +7,10 @@ import bpy
 
 from vehicles.spec import RGBA, Spec
 
-__all__ = ['Build', 'MATERIALS', 'studio']
+__all__ = ['Build', 'LIT', 'MATERIALS', 'studio']
+
+#: The emission strength a game gives each function when it switches it on.
+LIT = {'headlamp': 6.0, 'tail': 1.5, 'turn': 4.0, 'reverse': 3.0, 'brake': 4.0}
 
 #: Each material's base colour, roughness and the rest, before a car's ``colours`` replace base colours.
 MATERIALS: dict[str, dict[str, Any]] = {
@@ -45,6 +48,12 @@ class Build:
         self.spec = spec
         self.mat: dict[str, bpy.types.Material] = {}
         self.log: list[tuple] = []
+        #: Each switchable lamp by name: its material, the colour it lights and the strength it lights at.
+        self.lights: dict[str, dict[str, Any]] = {}
+        #: The instruments' texture, size and dials, once the dash is built.
+        self.instruments: dict[str, Any] = {}
+        #: The origin of each moving group that is not placed by the spec alone.
+        self.pivots: dict[str, Any] = {}
 
     def y(self, s: float) -> float:
         return self.spec.y(s)
@@ -92,6 +101,18 @@ class Build:
             if key == 'gauge':
                 kw['emission'] = colours['gauge_glow']
             self.mat[key] = _principled(self.name(key), **kw)
+
+    def light(self, ident: str, lens: str) -> str:
+        """The key in ``mat`` of the material of lamp ``ident``, such as ``turn.front.left``: a ``lens`` of its own, unlit until
+        a game gives it emission."""
+        key = 'light.' + ident
+        if key not in self.mat:
+            kw = dict(MATERIALS[lens])
+            kw['colour'] = self.spec.colours.get(lens, kw['colour'])
+            self.mat[key] = _principled(self.name(key), **kw)
+            self.lights[ident] = {'material': self.mat[key].name, 'color': [round(c, 3) for c in kw['emission'][:3]],
+                                  'strength': LIT[ident.split('.')[0]]}
+        return key
 
     def visible(self) -> list[bpy.types.Object]:
         return [ob for ob in self.collection.objects if not ob.hide_render]

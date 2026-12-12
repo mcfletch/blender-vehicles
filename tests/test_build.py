@@ -41,7 +41,7 @@ def exported(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, dict]:
 def test_every_level_of_every_group_has_fewer_triangles_than_the_one_before(exported: tuple[dict, dict]) -> None:
     report, _document = exported
     for group, counts in report['triangles'].items():
-        assert len(counts) >= 2, group
+        assert len(counts) >= (1 if group.startswith('needle.') else 2), group     # a needle is a few triangles at any distance
         assert all(b < a for a, b in zip(counts, counts[1:])), (group, counts)
 
 
@@ -100,3 +100,37 @@ def test_the_built_car_passes_every_check(shapes: tuple[str, dict]) -> None:
     car, found = shapes
     failed = [f for f in judge(found, importlib.import_module('cars.' + car)) if not f.ok]
     assert not failed, '\n'.join('%s: %s' % (f.check, f.measured) for f in failed)
+
+
+LIGHTS = ['%s.%s' % (function, side) for function in ('headlamp', 'tail', 'turn.front', 'turn.rear') for side in ('left', 'right')]
+
+
+def test_each_light_is_a_material_of_its_own_and_off(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    vehicle = next(node['extras']['vehicle'] for node in document['nodes'] if 'vehicle' in node.get('extras', {}))
+    materials = {m['name']: m for m in document['materials']}
+    lights = vehicle['lights']
+    assert set(LIGHTS) <= set(lights)
+    names = [lights[k]['material'] for k in LIGHTS]
+    assert len(set(names)) == len(names), names
+    for name in names:
+        assert not any(materials[name].get('emissiveFactor', [0, 0, 0])), name
+    assert all(any(entry['color']) and entry['strength'] > 0 for entry in lights.values())
+
+
+def test_a_game_can_redraw_the_dials_and_turn_their_needles(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    vehicle = next(node['extras']['vehicle'] for node in document['nodes'] if 'vehicle' in node.get('extras', {}))
+    panel = vehicle['instruments']
+    material = next(m for m in document['materials'] if m['name'] == panel['material'])
+    texture = document['textures'][material['emissiveTexture']['index']]
+    assert document['images'][texture['source']]['name'] == panel['texture'] == 'instruments'
+    by_name = {node.get('name'): node for node in document['nodes']}
+    dials = {d['kind']: d for d in panel['dials']}
+    assert {'speed', 'fuel'} <= set(dials)
+    width, height = panel['size']
+    for dial in dials.values():
+        x, y, w, h = dial['rect']
+        assert 0 <= x and x + w <= width and 0 <= y and y + h <= height
+        assert dial['needle'] in by_name and 'mesh' in by_name[dial['needle']]
+        assert dial['sweep_degrees'] and dial['range'][0] < dial['range'][1]

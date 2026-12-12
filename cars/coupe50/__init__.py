@@ -93,7 +93,7 @@ SPEC = Spec(
                 hinge_s=P.s(374), hinge_z=P.z(500), handle=P.line([(585, 457), (600, 456), (618, 457)]), mirror_s=P.s(424)),
     interior=Interior(span=(P.s(398) - 0.38, P.s(790)), cut_top=1.06, half_width=0.69, seats=(P.s(520), P.s(700)), dash_s=P.s(398),
                       dash_z=P.z(440), wheel_s=P.s(520) - 0.21, wheel_z=P.z(452),
-                      gauges=((0.0, 0.085), (-0.16, 0.042), (0.16, 0.042))),
+                      gauges=((0.0, 0.085, 'speed'), (-0.16, 0.042, 'fuel'), (0.16, 0.042, 'temperature'))),
     bumper=Bumper(front_z=P.z(585), rear_z=P.z(572), wrap=(P.s(112), P.s(936)), measure_z=P.z(560), reach=0.028,
                   overrider_radius=0.045),
     grille=Grille(half_width=0.50, foot_z=P.z(550), top_z=P.z(494), end_z=P.z(502)),
