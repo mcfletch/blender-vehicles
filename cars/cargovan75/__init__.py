@@ -1,4 +1,4 @@
-"""cargovan75: a mid-1970s cab-forward cargo van with a blind load bay, traced from a generated side view.
+"""cargovan75: a mid-1970s European cab-forward cargo van with a blind load bay, traced from a generated side view.
 
 Every position here was read off ``references/cargovan75/cargovan75.view1.png``
 in its pixels, converted to metres by :data:`PICTURE`. The van is 3.94 m long

@@ -116,7 +116,8 @@ to gain first: a lead adds that, then an agent builds the car.
 | `compact84` | small four-door saloon | the ordinary family car, square-shouldered, modest chrome or black trim | plastic bumpers and trim |
 | `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | a tailgate that opens, wheel-arch cladding |
 | `minivan88` | minivan | one-box, tall glass, three rows of seats | glazing in a sliding door, a tailgate that opens |
-| `cargovan75` | cargo van | slab sided, cab forward, blind load bay | built |
+| `cargovan75` | European cargo van | cab forward, short wheelbase, slab sided, blind load bay | built |
+| `fullvan75` | American full-size cargo van | long wheelbase, tall roof, short sloped nose, blind load bay | built |
 | `trail70` | off-road, open top | flat panels, separate fenders, spare on the back | separate fenders, an open body with a roll bar, a folding windshield |
 
 Two seats, one door a side, four doors, sliding side doors, barn doors and a
