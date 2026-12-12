@@ -6,6 +6,22 @@ steering wheel that turn on their own nodes, a full interior with a glowing
 instrument cluster at the finest level, and a `vehicle` manifest in the root
 node's extras naming what a game drives.
 
+## The cars
+
+Each picture is a ray-traced (Cycles) render of the model. "Turn it" opens the
+shape in GitHub's 3D viewer, which shows STL: no colour and no glass.
+
+<!-- cars: written by tools/showcase.py -->
+| Picture | Car | Size, m (long, wheelbase, high) | 3D |
+| --- | --- | --- | --- |
+| ![cargovan75](docs/cars/cargovan75.jpg) | `cargovan75`, a mid-1970s European cab-forward cargo van with a blind load bay | 4.14, 2.42, 2.15 | [turn it](docs/cars/cargovan75.stl) |
+| ![coupe50](docs/cars/coupe50.jpg) | `coupe50`, a 1950s two-tone hardtop coupe | 4.12, 2.41, 1.58 | [turn it](docs/cars/coupe50.stl) |
+| ![fullvan75](docs/cars/fullvan75.jpg) | `fullvan75`, a mid-1970s American full-size cargo van with a blind load bay | 5.10, 3.14, 2.15 | [turn it](docs/cars/fullvan75.stl) |
+| ![muscle68](docs/cars/muscle68.jpg) | `muscle68`, a late-1960s two-door fastback | 4.94, 2.74, 1.35 | [turn it](docs/cars/muscle68.stl) |
+| ![roadster66](docs/cars/roadster66.jpg) | `roadster66`, a 1960s two-seat open sports car | 3.60, 2.24, 1.33 | [turn it](docs/cars/roadster66.stl) |
+| ![wagon79](docs/cars/wagon79.jpg) | `wagon79`, a late-1970s full-size four-door estate wagon with woodgrain sides | 5.18, 2.95, 1.60 | [turn it](docs/cars/wagon79.stl) |
+<!-- cars: end -->
+
 ## Licences
 
 The scripts use Blender's Python API and are GPL-3.0-or-later (`LICENSE`), like

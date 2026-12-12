@@ -18,6 +18,10 @@ works in a git worktree on a branch of its own, `factory/<name>`, and commits
 there. The lead merges it and checks every car (`tools/check.py --all`) before
 the next library job starts.
 
+When a car is merged, the lead renders its picture and runs `tools/showcase.py`,
+which writes the README's table; `tests/test_showcase.py` fails while a car is
+missing from it.
+
 A reviewer who did not build the car (`.claude/agents/car-reviewer.md`) then
 answers a fixed set of questions from its pictures, numbered on contact sheets
 by `tools/review.py`. A lead reads the answers and the pictures, turns each new
