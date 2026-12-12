@@ -8,6 +8,7 @@ import pytest
 
 from vehicles.greenhouse import Greenhouse
 from vehicles.profile import at
+from vehicles.roundness import flat
 from vehicles.spec import Spec
 from vehicles.surface import body_half_width
 
@@ -43,3 +44,7 @@ def test_the_sides_stand_well_above_the_sill_and_the_cabin_on_the_belt(spec: Spe
     for s in (0.05, b.length / 2, b.length - 0.05):
         assert at(b.bottom, s) + 0.3 < min(at(b.shoulder, s), at(b.fender, s))
     assert spec.cabin.foot_z <= at(b.fender, spec.doors.front) + 0.05
+
+
+def test_the_metal_is_rounded(spec: Spec) -> None:
+    assert not flat(spec)

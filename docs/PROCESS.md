@@ -20,6 +20,22 @@ Each car starts from pictures of the same car, in `references/<car>/`:
 - optionally a front or rear view;
 - optionally a generated mesh of the same car, `generated.ply`.
 
+`tools/refs.py` makes these from a description, using an image service that
+answers in the form of OpenAI's images API:
+
+```bash
+export IMAGE_SERVICE=http://<host>:8000
+python tools/refs.py wagon64 "a two-door 1964 American station wagon, pale green, chrome trim"
+```
+
+It draws the side view first and every other view (both three-quarters, front,
+rear and dashboard) as an edit of it, and records the prompts and the seed in
+`refs.json`. `--only side` draws the side alone, so that it can be judged and
+redrawn with another `--seed` before the rest are made from it. Check each
+picture against the description: a generator may draw four doors when asked for
+two. Its views disagree in detail and none is to scale, so trace from the side
+and read the others for what a part looks like.
+
 The pictures fix the outline. They cannot fix a contour across the car: how
 far a fender crown stands above the hood, how a roof falls off at its edges,
 how the cowl runs under the windshield. The generated mesh gives those
@@ -86,19 +102,61 @@ corners, and the belt a centimetre above the body's top along the doors, with
 the body there at least 2 cm outside the foot of the glass. `test_greenhouse.py`
 checks the clearance; without it the cut under the greenhouse shaves the door.
 
-## 2c. Rounding the body
+## 2c. Rounded metal
 
-`Body.end_round` rolls the top and floor over at the nose and tail, and
-`Body.plan_round` rounds the corners seen from above; `cap_crease` 0 leaves no
-edge round the end faces. `Body.nose_rake` and `tail_rake` set the body back
-under a bumper below the grille and the lamps, as `(z, setback)` pairs, and
-`Bumper.reach` says how far the bar then stands past the end. Each end is closed
-by a level grid inside the end section, so the section must not cross itself:
-the shoulder is held 35 mm under the fender crest for the crest's lip.
-`Grille.recess` cuts a mouth in the nose for the
-grille. A hood scoop is a `Scoop`, lofted onto whatever hood it stands on
-(`vehicles.parts.hood_scoop`), and `vehicles.parts.arch_lip` rolls the edge of
-a wheel opening.
+Pressed panels curve. A roof falls to its edges, a hood and a trunk lid are
+higher in the middle than at the sides, a side leans in towards the shoulder
+and tucks under at the sill, and both ends are rounded seen from above and from
+the side. Flat faces that meet at hard corners read as a box, however correct
+the outline is from the side.
+
+The side picture shows none of this. A car is traced from its side and the
+curves across it come from these numbers, so they have to be set on purpose.
+`Body`'s defaults are a rounded car. `vehicles/roundness.py` measures each
+curve from the spec and holds a car to the least of each:
+
+| Curve | Least | What sets it |
+| --- | --- | --- |
+| roof fall, middle to edge | 5 cm | `Cabin.eave` lower, or `Cabin.roof_line` higher |
+| hood crown | 3.5 cm | `Body.crown` above `Body.fender` along the hood |
+| lid crown | 3.5 cm | `Body.crown` above `Body.fender` along the lid or tailgate |
+| side lean above | 9 cm | `Body.shoulder_radius`, the second number of `Body.tumble` |
+| side tuck below | 3 cm | the third number of `Body.tumble` |
+| nose and tail corners | 10 cm | `Body.plan_round` |
+| nose bow, tail bow | 2.5 cm, 2 cm | `Body.end_bow` |
+| nose and tail top roll | 5 cm | `Body.end_round` |
+
+These are the least. Read the close-ups and take more where the car still looks
+square:
+
+| What it looks like | Number to change |
+| --- | --- |
+| a slab side with a sharp top edge | `shoulder_radius` 0.06 to 0.10; `tumble` roll-in 0.10 to 0.14 |
+| the side drops straight to the sill | `tumble` tuck 0.15 to 0.20 |
+| a nose or tail like the end of a crate | `plan_round` 0.14 to 0.22 and `end_bow` 0.04 to 0.07 |
+| a hood or deck like a table top | `crown` 4 to 6 cm above `fender` |
+| a roof like a lid | the `eave` 6 to 9 cm below the `roof_line` |
+| a sharp ridge round an end face | `cap_crease` 0, `end_round` 0.08 to 0.12 |
+
+A rounder body moves surfaces that other parts rest on. Three rules keep them
+apart, each with a test:
+
+- The body stands at least 2.2 cm outside the foot of the side glass. A larger
+  `shoulder_radius` draws the body in: narrow `belt_half_width` or raise
+  `fender`.
+- The hood and deck stay below the foot of the windshield and the back window.
+  After raising `crown`, raise the window's foot (and `Cabin.foot_z` and the A
+  pillar's foot for its corners), or keep the crown low next to the glass.
+- The end windows stand above the fenders at their corners, by the same means.
+
+`Body.nose_rake` and `tail_rake` set the body back under a bumper below the
+grille and the lamps, as `(z, setback)` pairs, and `Bumper.reach` says how far
+the bar then stands past the end. Each end is closed by a level grid inside the
+end section, so the section must not cross itself: the shoulder is held 35 mm
+under the fender crest for the crest's lip. `Grille.recess` cuts a mouth in the
+nose for the grille. A hood scoop is a `Scoop`, lofted onto whatever hood it
+stands on (`vehicles.parts.hood_scoop`), and `vehicles.parts.arch_lip` rolls
+the edge of a wheel opening.
 
 ## 3. Fitting the three-quarter cameras
 
@@ -237,6 +295,10 @@ value `v`, turn the needle node about `axis` by
 change the faces. The texture and needles are live at the finest level.
 
 The coupe at levels 0 to 3: body 299k, 54k, 13k and 4k triangles; 18 MB.
+
+Every boolean is followed by `vehicles.solids.sharpen`, which marks the edges
+that meet at a hard angle. Without it the smooth shading runs across a cut's
+edge and draws saw teeth along it.
 
 The `blender` tests (`tests/test_build.py`) build and export the coupe and
 check what a game relies on: every level smaller than the one before, every

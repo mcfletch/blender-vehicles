@@ -18,11 +18,14 @@ from types import ModuleType
 
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
+from vehicles.roundness import flat
 
-__all__ = ['Finding', 'judge', 'measure', 'watching']
+__all__ = ['HARD_EDGE', 'Finding', 'judge', 'measure', 'watching']
 
 #: The first part of the names of what the steering wheel must stand clear of.
 DASH_AND_SEATS = ('dash', 'cluster', 'clock', 'radio', 'glovebox', 'seat')
+#: An angle between two faces, radians, past which the edge between them is a crease rather than a curve.
+HARD_EDGE = 0.6
 #: The least a car's footwell reaches forward of the dash's face, in metres.
 FOOTWELL = 0.35
 
@@ -96,8 +99,9 @@ def measure(car, early: list[str]) -> dict:
     crest = []
     for k in range(int((body.length - 0.9) / 0.05) + 1):
         s = 0.4 + 0.05 * k
-        x = -(at(body.fender_x, s) * at(body.half_width, s) - 0.01)
-        hits = [cast(m, t, (x, car.y(s), 3.0), (0.0, 0.0, -1.0)) for m, t in shells]
+        line = at(body.fender_x, s) * at(body.half_width, s) - body.shoulder_radius       # the top of the shoulder's roll
+        hits = [cast(m, tree, (-(line + d), car.y(s + ds), 3.0), (0.0, 0.0, -1.0))            # the highest of a few rays, so that
+                for m, tree in shells for d in (0.0, 0.015) for ds in (-0.008, 0.0, 0.008)]           # a shut line is not a dip
         crest.append((s, max([h.z for h in hits if h is not None], default=0.0)))
     found['crest'] = crest
     belt = spec.cabin.foot_z
@@ -111,6 +115,11 @@ def measure(car, early: list[str]) -> dict:
             if deepest is None or deepest > -0.45:
                 holes.append((round(s, 2), round(z, 2)))
     found['holes'] = holes
+    mesh = car.collection.objects[car.name('tub')].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    found['creases_smoothed'] = sum(e.smooth and len(e.link_faces) == 2 and e.calc_face_angle(0.0) > HARD_EDGE for e in bm.edges)
+    bm.free()
     bumpers = [v.y for ob in car.collection.objects if ob.name.startswith(car.name('bumper')) for v in verts(ob)]
     found['ends'] = [max(bumpers) - car.y(0.0), car.y(body.length) - min(bumpers)]
     buried = {}
@@ -130,6 +139,7 @@ def measure(car, early: list[str]) -> dict:
             evaluated.to_mesh_clear()
     found['buried'] = buried
     twist, folded = [], []
+    bows = body.end_bow
     shell = car.collection.objects[car.name('tub')].evaluated_get(graph)
     mesh = shell.to_mesh()
     for end, sign in ((0.0, 1.0), (body.length, -1.0)):
@@ -137,10 +147,13 @@ def measure(car, early: list[str]) -> dict:
         for k in range(12):
             z = at(body.bottom, end) + 0.12 + 0.025 * k
             hits = [cast(*tub, (-0.3 + 0.025 * j, car.y(end) + sign, z), (0.0, -sign, 0.0)) for j in range(25)]
+            bow, wide = bows[0 if sign > 0 else 1], at(body.half_width, end)
             ys = [h.y for h in hits if h is not None]
+            unbowed = [h.y + sign * bow * (h.x / wide) ** 2 for h in hits if h is not None]
             if ys and end == 0.0 and spec.grille is not None and spec.grille.recess and spec.grille.foot_z - 0.02 < z:
                 continue        # the grille's mouth is cut into this part of the nose
-            worst = max(worst, max(ys) - min(ys) if ys else 0.0)
+            if ys:          # level as it stands, such as the floor of a recess, or level once the end's bow is taken out
+                worst = max(worst, min(max(ys) - min(ys), max(unbowed) - min(unbowed)))
         twist.append(worst)
         folded.append(sum(f.area for f in mesh.polygons if abs(car.y(end) - f.center.y) < 0.12 and sign * f.normal.y < -0.6))
     shell.to_mesh_clear()
@@ -263,6 +276,8 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     crest = [z for _s, z in found['crest']]
     bends = [abs(a - 2 * b + c) for a, b, c in zip(crest, crest[1:], crest[2:])]
     worst = bends.index(max(bends)) + 1
+    check('cut edges are sharp', not found['creases_smoothed'], '%d edges at a hard angle are shaded smooth' % found['creases_smoothed'],
+          'vehicles.solids.sharpen on the cut mesh; smooth shading across the edge draws saw teeth')
     check('fender line is smooth', max(bends) < 0.012, 'bend %.3f at s %.2f' % (max(bends), found['crest'][worst][0]),
           'Body.fender, front_fender.end/end_blend and rear_fender at that s')
     if getattr(module, 'SINGLE_CREST', False):
@@ -299,6 +314,9 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     hanging = {k: round(backed, 2) for k, (_seen, backed) in found['lamps'].items() if backed < 0.9}
     check('no lamp hangs off the body', not hanging, 'share with the car behind %s' % hanging if hanging else len(found['lamps']),
           'move the lamp inboard, onto the panel')
+    boxy = flat(module.SPEC)
+    check('metal is rounded', not boxy, '; '.join('%s %.1f cm of %.1f' % (n, 100 * got, 100 * want) for n, got, want, _k in boxy),
+          '; '.join(k for _n, _g, _w, k in boxy) + ' (docs/PROCESS.md, rounded metal)')
     check('speed and fuel dials', set(DIALS) <= set(found['dials']), found['dials'], 'Interior.gauges, with a kind for each')
     check('feet go under the dash', min(found['footwell']) >= FOOTWELL, 'reaches %s m past the dash face' %
           [round(d, 2) for d in found['footwell']], 'Interior.span: start it 0.38 m ahead of dash_s')

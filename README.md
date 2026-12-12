@@ -13,7 +13,7 @@ and their textures go into the games.
 ## Layout
 
 - `vehicles/` - the library every car is built with. `profile`, `spec`,
-  `surface`, `greenhouse` and `glb` are NumPy or the standard library alone
+  `surface`, `greenhouse`, `roundness` and `glb` are NumPy or the standard library alone
   and are tested outside Blender; the rest build geometry with `bpy`.
 - `cars/<name>/` - one package a car: its `SPEC` in `__init__.py`, and its own
   lamps, badges and trim in `fittings.py`.
@@ -22,7 +22,8 @@ and their textures go into the games.
   car (`generated.ply`, not committed) for cross sections.
 - `tools/` - `run.py` builds, renders and exports a car; `sections.py` cuts
   it against its generated mesh; `sheet.py` lays the renders out for review;
-  `check.py` is the gate a car passes; `new_car.py` starts one from another.
+  `check.py` is the gate a car passes; `new_car.py` starts one from another;
+  `refs.py` makes a car's reference pictures with an image service.
 - `docs/PROCESS.md` - how a car is made, step by step.
 - `docs/FACTORY.md` - making cars in numbers: roles, the gate, what is missing.
 - `.claude/` - the `build-car` skill and the `car-modeller` agent.

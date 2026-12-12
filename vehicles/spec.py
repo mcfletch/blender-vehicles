@@ -69,7 +69,9 @@ class Body:
     ``end_round`` is the radius the top and the floor roll over at the nose and
     the tail, and ``plan_round`` the radius of the corners seen from above; 0
     leaves an end square. ``cap_crease`` is how sharp the edge round each end
-    face is, 0 to 1.
+    face is, 0 to 1. ``end_bow`` curves each end seen from above, and
+    ``shoulder_radius`` rolls the side over into the top. The defaults are a
+    rounded car; :mod:`vehicles.roundness` holds a car to the least of each.
 
     ``nose_rake`` and ``tail_rake`` set the lower body back under a bumper:
     ``(z, setback)`` pairs, ``z`` ascending, the setback fading to nothing
@@ -94,10 +96,12 @@ class Body:
     cowl: tuple[float, float, float] | None = None       # s from, s to and blend of the span where the top is one arch
     panel_line: tuple[float, float] = (0.012, 0.02)          # the shut line's width and depth
     shut_blend: float = 0.0249
-    tumble: tuple[float, float, float] = (0.42, 0.07, 0.10)   # fullest height share, roll-in at the top, tuck at the sill
-    end_round: tuple[float, float] = (0.0, 0.0)          # roll of the top and floor at the nose and the tail
-    plan_round: tuple[float, float] = (0.0, 0.0)         # corner radius seen from above, front and rear
-    cap_crease: float = 0.85
+    tumble: tuple[float, float, float] = (0.45, 0.10, 0.15)   # fullest height share, roll-in at the top, tuck at the sill
+    end_round: tuple[float, float] = (0.09, 0.09)        # roll of the top and floor at the nose and the tail
+    plan_round: tuple[float, float] = (0.18, 0.16)       # corner radius seen from above, front and rear
+    end_bow: tuple[float, float] = (0.06, 0.045)         # how far each end's middle stands proud of its corners
+    shoulder_radius: float = 0.08                        # the roll from the side over into the top
+    cap_crease: float = 0.0
     nose_rake: Sequence[Point] = ()      # (z, how far back the nose stands) under the bumper
     tail_rake: Sequence[Point] = ()
     rake_length: float = 0.3

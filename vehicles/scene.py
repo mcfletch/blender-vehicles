@@ -177,6 +177,7 @@ def studio() -> None:
     for name in ('Khronos PBR Neutral', 'Standard'):    # the transforms on offer are the configuration's, found by trying
         try:
             scene.view_settings.view_transform = name
+            scene.view_settings.exposure = -0.55                 # pale paint keeps its shading, which is what shows a curve
             break
         except TypeError:
             continue

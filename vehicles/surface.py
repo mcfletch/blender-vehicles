@@ -24,12 +24,16 @@ def end_inset(body: Body, s: float, radii: tuple[float, float]) -> float:
     return float(inset)
 
 
-def raked(body: Body, s: float, z: float) -> float:
-    """Where along the car the point of the loft at ``(s, z)`` stands once the nose and the tail are raked: set back by the rake's
-    profile at its end, the setback fading to nothing over ``rake_length``."""
-    for profile, d, sign in ((body.nose_rake, s, 1), (body.tail_rake, body.length - s, -1)):
-        if profile and d < body.rake_length:
-            s = s + sign * at(profile, z) * (1 - max(d, 0.0) / body.rake_length)
+def raked(body: Body, s: float, z: float, x: float = 0.0) -> float:
+    """Where along the car the point of the loft at ``(x, s, z)`` stands once the nose and the tail are shaped: set back by the
+    rake's profile at its end, and by the bow of the end seen from above, both fading to nothing over ``rake_length``."""
+    for profile, bow, d, sign in ((body.nose_rake, body.end_bow[0], s, 1), (body.tail_rake, body.end_bow[1], body.length - s, -1)):
+        if d < body.rake_length:
+            back = at(profile, z) if profile else 0.0
+            if bow:
+                across = x / at(body.half_width, 0.0 if sign > 0 else body.length)
+                back += bow * min(across * across, 1.5)
+            s = s + sign * back * (1 - max(d, 0.0) / body.rake_length)
     return float(s)
 
 
@@ -83,18 +87,28 @@ def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
     w = at(body.half_width, s)
     zb, zc, zf = at(body.bottom, s), at(body.crown, s), at(body.fender, s)
     zs = min(at(body.shoulder, s), zf - CREST_CLEAR)       # well under the crest, or its lip cuts through the side
+    radius = body.shoulder_radius
+
+    def over(z: float) -> float:
+        """How far the shoulder's radius draws the side in at height ``z``: all of it at the crest, none a radius below."""
+        d = max(zf - z, 0.0)
+        return radius - (radius ** 2 - (radius - d) ** 2) ** 0.5 if d < radius else 0.0
+
     e = at(body.hood, s) * w
     cx = at(body.fender_x, s) * w
     gap_w, gap_d = body.panel_line
     shelf = min(zf, zc) - at(body.shelf_drop, s)
     ze = shelf + 0.004
-    side = [(w * tumble(body, (z - zb) / (zs - zb)), z) for z in np.linspace(zb + 0.11, zs - 0.06, 26)]
+    side = [(w * tumble(body, (z - zb) / (zs - zb)) - over(z), z) for z in np.linspace(zb + 0.11, zs - 0.06, 26)]
     lower = [(0.0, zb), (0.4 * w, zb), (0.75 * w, zb), (0.9 * w, zb + 0.012), (0.95 * w, zb + 0.045)] + side
     top = w * tumble(body, 1.0)
+    cx -= radius                                            # the crest rolls in by the radius,
+    e = min(e, cx - gap_w - 0.004)                          # and the hood's shut line gives way to it
     d = max(cx - e - gap_w, 0.004)       # the shelf between the crest and the shut line narrows to nothing at the cowl
     lip = min(0.03, 0.3 * d)
     corner = max(min(0.5 * (cx - e) - 0.01, 0.75 * d), lip)   # the shelf's outer corner, never outboard of the lip above it
-    upper = [(w * tumble(body, (zs - 0.03 - zb) / (zs - zb)), zs - 0.03), (top - 0.008, zs), (0.5 * (top + cx), 0.35 * zs + 0.65 * zf),
+    under = w * tumble(body, (zs - 0.03 - zb) / (zs - zb)) - over(zs - 0.03)
+    upper = [(under, zs - 0.03), (top - 0.008 - over(zs), zs), (0.5 * (top - over(zs) + cx), 0.35 * zs + 0.65 * zf),
              (cx, zf), (cx - lip, zf - 0.022), (cx - corner, shelf), (e + gap_w, shelf),
              (e + 0.5 * gap_w, shelf - gap_d), (e, ze)]
     upper += [(f * e, ze + (1 - f * f) * (zc - ze)) for f in (0.9, 0.75, 0.55, 0.3)] + [(0.0, zc)]
@@ -105,15 +119,16 @@ def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
         u = smooth((s - start) / blend) * smooth((end - s) / blend)
         k = marks['crest']
         half[k:] = [(x, (1 - u) * z + u * (zf + (zc - zf) * (1 - (x / cx) ** 2))) for x, z in half[k:]]
-    half = [(x + fender_offset(body, s, z) * smooth((x / w - 0.80) / 0.12), z) for x, z in half]
+    half = [(x + fender_offset(body, s, z) * smooth(((x + radius) / w - 0.80) / 0.12), z) for x, z in half]
     return _round_ends(body, s, half, w, 0.5 * (zb + zs)), marks
 
 
 def _round_ends(body: Body, s: float, half: list, w: float, waist: float) -> list:
-    """``half`` drawn in where an end rolls over: across towards the middle, and up and down towards the waist."""
+    """``half`` drawn in where an end rolls over: across at the corners, hardly at all inboard of them, so a recess running to
+    the end keeps its walls facing across the car, and up and down towards the waist."""
     across = end_inset(body, s, body.plan_round)
     over = end_inset(body, s, body.end_round)
     if not across and not over:
         return half
     top, floor = max(z for _x, z in half), min(z for _x, z in half)
-    return [(x * (1 - across / w), z - over * (z - waist) / (top - waist if z > waist else waist - floor)) for x, z in half]
+    return [(x - across * min(x / w, 1.0) ** 4, z - over * (z - waist) / (top - waist if z > waist else waist - floor)) for x, z in half]

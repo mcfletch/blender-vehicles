@@ -46,7 +46,7 @@ BODY = Body(
     cowl=(P.s(290), P.s(640), P.m(40)),
     shut_blend=P.m(6),
     # the top rolls over at each end and the corners are rounded, more at the tail than at the nose
-    end_round=(0.03, 0.08), plan_round=(0.05, 0.09), cap_crease=0.0,
+    end_round=(0.08, 0.09), plan_round=(0.14, 0.14), end_bow=(0.042, 0.035), shoulder_radius=0.06,
     # below the grille and the tail lamps the body stands back under the bumpers
     nose_rake=((P.z(575), 0.10), (P.z(546), 0.0)), tail_rake=((P.z(580), 0.07), (P.z(550), 0.0)), rake_length=0.28,
     front_fender=FrontFender(depth=0.035, end=P.s(440), end_blend=P.m(210), start_blend=P.m(20), shoulder_drop=P.m(6),
@@ -69,14 +69,14 @@ WHEELS = Wheels(
 CABIN = Cabin(
     # the roof's middle: from the windshield's header over a level crown to the back window's
     roof_line=P.line([(402, 338), (428, 331.5), (470, 329.5), (540, 329.5), (610, 331), (650, 333.5), (690, 338), (722, 346), (745, 358)]),
-    windshield=(P.point(336, 408), P.point(398.5, 341.5)),
+    windshield=(P.point(336, 406), P.point(398.5, 341.5)),
     a_pillar=(P.point(388, 429.5), P.point(446, 346)),
-    eave=P.line([(446, 346), (500, 337), (560, 336), (630, 340), (690, 350), (735, 364)]),
+    eave=P.line([(446, 346), (500, 343), (560, 342), (630, 346), (690, 354), (735, 366)]),
     side_window=P.line([(466, 349), (520, 344), (580, 343), (630, 347), (662, 357), (684, 373), (696, 396), (702, 432)]),
-    backlight=(P.point(812, 421), P.point(747, 361)),
+    backlight=(P.point(812, 419), P.point(747, 361)),
     back_corner=P.s(790),
     foot_z=P.z(429.5),
-    belt_half_width=P.table([(388, 0.665), (520, 0.69), (700, 0.668), (790, 0.60)]),
+    belt_half_width=P.table([(388, 0.64), (520, 0.66), (700, 0.632), (790, 0.568)]),
     eave_half_width=P.table([(446, 0.56), (560, 0.575), (735, 0.50)]),
     vent_s=P.s(485),
     skirt=P.m(30),

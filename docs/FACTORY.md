@@ -29,9 +29,12 @@ both. A modelling agent's own reading of its pictures is not acceptance.
   over the driver's lap or cutting the dash, a shallow footwell;
 - a controlling line not traced, or more than 4 cm from the build
   (`vehicles/contours.py`);
+- metal that is not rounded: a flat roof, hood, lid or side, or a square nose
+  or tail (`vehicles/roundness.py`);
 - a surface fault: back window or header out of shape, a kink in the fender
   line, a hole under the windows, an end panel twisted or folded, a trim strip
-  buried, bumpers standing off (`vehicles/checks.py`).
+  buried, bumpers standing off, a cut edge shaded smooth
+  (`vehicles/checks.py`).
 
 ## Faults of the first two cars
 
@@ -39,6 +42,11 @@ Rear ends like a toy's - nothing said what a tail must carry, and each car's
 fittings were written by hand. Plates, badges, exhaust and wipers are now
 standard trim on every car (`Spec.trim`), the inventory fails a car without
 them, and `closeups.jpg` shows the tail at a size where a bare panel is plain.
+
+Boxy bodies, on all three cars - the outline was traced from the side and
+nothing set the curves across the car, whose defaults were square. The defaults
+are now rounded, each curve has a least (`docs/PROCESS.md`, section 2c), and the
+gate fails a car under it.
 
 Contour faults found by the reviewer, one at a time - the lines that control
 the shape were never listed, and renders were compared side by side by eye,
@@ -55,9 +63,9 @@ In the order they are worth doing:
 
 1. Four-door bodies. `Doors` cuts one door a side, so sedans, wagons with rear
    doors and cabs wait for a second pair.
-2. Reference pictures. Each car needs a side view, and close-ups of its grille,
-   tail and dash. The image generator that made the coupe's is on hold, so
-   pictures have to be supplied.
+2. Close-up reference pictures. `tools/refs.py` draws a car's side,
+   three-quarter, end and dashboard views; it does not draw a grille or a tail
+   close up.
 3. A parts library for grilles: flat-bladed slats, billet bars and mesh with a
    sectioned surround, chosen and sized per car.
 4. A parts library for interiors: seats lofted with bolsters, piping and sewn

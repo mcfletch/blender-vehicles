@@ -32,6 +32,10 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    year: `wagon64`, `cab58`. The car is an original design; do not name or badge
    it for a real maker.
 2. References. Put a side picture, square to the car, in `references/<name>/`.
+   `$PY tools/refs.py <name> "<kind, year, doors, paint, trim>" --only side`
+   draws one where `$IMAGE_SERVICE` is set; look at it, try another `--seed`
+   until it shows the car asked for (count the doors), then run it without
+   `--only` for the other views.
    With no picture, set `NO_REFERENCE = '<why>'` in the car's module and say in
    the report that its shape was not compared with anything.
 3. Trace `references/<name>/contours.json` before touching numbers:
@@ -51,7 +55,10 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    `fuel`.
 5. Set the numbers from the traced lines (`docs/PROCESS.md`, sections 2 to 2c):
    body length and width, wheels, then the profile lines, then the greenhouse,
-   windows first.
+   windows first. Then round it: the side trace gives no curve across the car,
+   so read section 2c, leave `Body`'s rounding at its defaults unless the
+   reference is rounder, and crown the hood, lid and roof. Never set
+   `end_round`, `plan_round`, `end_bow` or `shoulder_radius` to 0.
 6. Run the gate: `$PY tools/check.py <name>`. It takes about a minute.
 7. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
    required parts, contour lines, then the surface checks. Each line of the file
@@ -94,6 +101,9 @@ Nose and tail (`closeups.jpg`, `sheet.jpg`):
 
 Body (`sheet.jpg`, `compare.jpg`):
 
+- Nothing reads as a box. Each panel curves, each corner is rounded, and the
+  highlights slide across the paint instead of stopping at an edge. Where one
+  does not, use the second table in `docs/PROCESS.md`, section 2c.
 - Each long line (roof, fender, belt) runs smoothly from end to end.
 - No dents, creases, ripples or dark patches that the reference does not have.
 - Window shapes match, and the windshield's rake suits the kind of car.

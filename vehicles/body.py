@@ -58,10 +58,10 @@ def tub(car: Build) -> bpy.types.Object:
                 edge = bm.edges.get((a[j], b[j]))
                 if edge is not None:
                     edge[crease] = weight(s)
-    if body.nose_rake or body.tail_rake:
+    if body.nose_rake or body.tail_rake or any(body.end_bow):
         nose = car.y(0.0)
         for v in bm.verts:
-            v.co.y = car.y(raked(body, nose - v.co.y, v.co.z))
+            v.co.y = car.y(raked(body, nose - v.co.y, v.co.z, v.co.x))
     me = bpy.data.meshes.new(car.name('tub'))
     bm.to_mesh(me)
     bm.free()

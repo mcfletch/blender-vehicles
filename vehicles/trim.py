@@ -74,10 +74,9 @@ def _exhaust(car: Build) -> None:
     length = spec.body.length
     z = t.exhaust_z if t.exhaust_z is not None else at(spec.body.bottom, length - 0.2) - 0.04
     r = t.exhaust_radius
-    tip = car.y(raked(spec.body, length, z))
     pipe = [(0.76 * r, -0.13), (0.98 * r, -0.13), (r, 0.11), (0.97 * r, 0.125), (0.85 * r, 0.128), (0.78 * r, 0.12), (0.76 * r, -0.02)]
     for k, x in enumerate(t.exhaust_x):
-        where = (x, tip + 0.05, z)
+        where = (x, car.y(raked(spec.body, length, z, x)) + 0.05, z)
         back = rotation_to((0.0, -1.0, 0.0))
         lathe(car, car.name('exhaust', str(k)), pipe, car.mat['chrome'], 40, location=where, rotation=back)
         lathe(car, car.name('exhaust', str(k), 'bore'), [(0.0, -0.02), (0.77 * r, -0.02)], car.mat['dark'], 40, location=where,

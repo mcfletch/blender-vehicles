@@ -95,3 +95,23 @@ def test_the_roof_turns_down_into_the_windshield_over_its_brow(spec: Spec) -> No
     assert within[0] > 0.6 * glass                  # it leaves the header nearly along the glass
     assert len(within) >= 4
     assert np.all(np.diff(within) <= 0.05)          # and turns steadily over to the roof
+
+
+def _top(half: list, x: float) -> float:
+    """The highest point of a half section at ``x`` from the middle."""
+    segments = zip(half, half[1:])
+    zs = [z0 + (z1 - z0) * (x - x0) / (x1 - x0) for (x0, z0), (x1, z1) in segments if x0 != x1 and min(x0, x1) <= x <= max(x0, x1)]
+    return max(zs, default=0.0)
+
+
+@HOUSES
+def test_the_end_windows_stand_above_the_metal_at_their_foot(spec: Spec) -> None:
+    """A hood or deck higher than the glass foot comes through the glass as a saw-toothed edge."""
+    house = Greenhouse(spec.cabin)
+    through = []
+    for name, pane in (('windshield', house.windshield()), ('backlight', house.backlight())):
+        for x, s, z in pane[0]:
+            over = _top(section(spec.body, s)[0], abs(x)) - z
+            if over > 0.004:
+                through.append((name, round(float(x), 2), round(float(s), 2), round(float(over), 3)))
+    assert not through

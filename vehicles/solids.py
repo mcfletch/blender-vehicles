@@ -11,11 +11,12 @@ from collections.abc import Sequence
 import bmesh
 import bpy
 
+from vehicles.checks import HARD_EDGE
 from vehicles.profile import Point
 from vehicles.scene import Build
 
-__all__ = ['apply_boolean', 'apply_modifiers', 'box', 'copy_object', 'cut', 'cylinder', 'drop_scaffold', 'front_prism', 'mesh_object',
-           'open_edges', 'scaffold', 'side_prism']
+__all__ = ['apply_boolean', 'apply_modifiers', 'box', 'copy_object', 'cut', 'cylinder', 'drop_scaffold', 'front_prism',
+           'mesh_object', 'open_edges', 'scaffold', 'sharpen', 'side_prism']
 
 SCAFFOLD = 'scaffold'
 
@@ -99,11 +100,24 @@ def apply_boolean(car: Build, target: bpy.types.Object, other: bpy.types.Object,
             bpy.ops.object.modifier_apply(modifier=m.name)
         if len(target.data.polygons):
             car.log.append(('boolean', target.name, other.name, operation, solver))
+            sharpen(target, HARD_EDGE)
             break
         old = target.data
         target.data = before.copy()
         bpy.data.meshes.remove(old)
     bpy.data.meshes.remove(before)
+
+
+def sharpen(ob: bpy.types.Object, angle: float) -> None:
+    """Mark sharp every edge of ``ob`` whose faces meet at more than ``angle`` radians. A boolean leaves thin faces along its
+    cut, and smooth shading across the cut's own edge draws them as saw teeth."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > angle:
+            e.smooth = False
+    bm.to_mesh(ob.data)
+    bm.free()
 
 
 def apply_modifiers(ob: bpy.types.Object) -> None:
