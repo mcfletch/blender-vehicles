@@ -127,7 +127,7 @@ def facts(path: pathlib.Path) -> dict:
     moves = ['%d doors%s' % (len(doors), ' (%d sliding)' % sliding if sliding else '')]
     if len(doors) < len(manifest.get('doors', [])):
         moves.append('tailgate')
-    moves += ['4 wheels', 'steering wheel', '%d dials' % len(manifest['instruments']['dials'])]
+    moves += ['%d seats' % len(manifest.get('seats', [])), '4 wheels', 'steering wheel', '%d dials' % len(manifest['instruments']['dials'])]
     if 'top' in manifest:
         moves.append('soft top')
     return {'drawn': levels.drawn(counts, manifest['levels']['coverage']), 'materials': len(document.get('materials', [])),
@@ -153,7 +153,7 @@ def row(name: str, what: str, found: dict) -> str:
 
 def table(names: list[str]) -> str:
     """The table of the cars ``names``, from their modules and the models under ``out/``."""
-    rows = ['| Picture | Car | Length × width × height, m | LODs | Triangles, near to far | glB | Moving parts |',
+    rows = ['| Picture | Car | Length × width × height, m | LODs | Triangles, near to far | glB | Seats and moving parts |',
             '| --- | --- | --- | --- | --- | --- | --- |']
     for name in names:
         module = importlib.import_module('cars.' + name)

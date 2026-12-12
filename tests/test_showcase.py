@@ -54,7 +54,7 @@ def test_what_a_reader_chooses_by_is_read_from_the_model(tmp_path: pathlib.Path)
     found = facts(tmp_path / 'car.glb')
     assert found['drawn'] == [1, 1] and (found['materials'], found['textures']) == (2, 1)
     assert found['size'] == pytest.approx((4.5, 1.0, 1.0)) and found['wheelbase'] == 2.7
-    assert found['moves'] == '2 doors (1 sliding), tailgate, 4 wheels, steering wheel, 2 dials'
+    assert found['moves'] == '2 doors (1 sliding), tailgate, 0 seats, 4 wheels, steering wheel, 2 dials'
 
 
 def test_a_row_says_what_the_car_is_and_what_it_costs_to_draw() -> None:
