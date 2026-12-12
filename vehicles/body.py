@@ -3,13 +3,17 @@ from __future__ import annotations
 
 import bmesh
 import bpy
+import numpy as np
 
 from vehicles.profile import at, catmull, smooth
 from vehicles.scene import Build
 from vehicles.solids import cut, side_prism
-from vehicles.surface import section, stations
+from vehicles.surface import raked, section, stations
 
 __all__ = ['arches', 'tub']
+
+#: The cell of the grid closing an end of the loft, in metres.
+CAP_CELL = 0.02
 
 
 def tub(car: Build) -> bpy.types.Object:
@@ -28,13 +32,8 @@ def tub(car: Build) -> bpy.types.Object:
         for k in range(n):
             bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k])).smooth = True
     caps = []
-    for ring in (verts[0], verts[-1]):
-        # a grid of quads subdivides evenly, where a fan of long thin triangles subdivides into a dented panel
-        loop = [bm.edges.get((ring[k], ring[(k + 1) % n])) for k in range(n)]
-        filled = bmesh.ops.grid_fill(bm, edges=loop, use_interp_simple=True)['faces']
-        if not filled:
-            filled = bmesh.ops.triangulate(bm, faces=[bm.faces.new(ring)], quad_method='BEAUTY', ngon_method='EAR_CLIP')['faces']
-        caps += filled
+    for s, ring in ((along_car[0], verts[0]), (along_car[-1], verts[-1])):
+        caps += _cap(bm, ring, car.y(s))
     for f in caps:
         f.smooth = body.cap_crease < 0.5
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -59,6 +58,10 @@ def tub(car: Build) -> bpy.types.Object:
                 edge = bm.edges.get((a[j], b[j]))
                 if edge is not None:
                     edge[crease] = weight(s)
+    if body.nose_rake or body.tail_rake:
+        nose = car.y(0.0)
+        for v in bm.verts:
+            v.co.y = car.y(raked(body, nose - v.co.y, v.co.z))
     me = bpy.data.meshes.new(car.name('tub'))
     bm.to_mesh(me)
     bm.free()
@@ -67,6 +70,29 @@ def tub(car: Build) -> bpy.types.Object:
     sub = ob.modifiers.new('subsurf', 'SUBSURF')
     sub.levels, sub.render_levels = 1, 1
     return ob
+
+
+def _cap(bm: bmesh.types.BMesh, ring: list, y: float) -> list:
+    """The end of the loft closed by a level grid inside ``ring``. A raked end moves each vertex by its height alone, so a level
+    row stays straight across the car, and cells cut from the outline's own inside cannot fold however it is notched."""
+    face = bm.faces.new(ring)
+    face.normal_update()
+    faces = set(bmesh.ops.triangulate(bm, faces=[face], ngon_method='EAR_CLIP')['faces'])
+    for axis in (0, 2):
+        low, high = min(v.co[axis] for v in ring), max(v.co[axis] for v in ring)
+        normal = (1.0, 0.0, 0.0) if axis == 0 else (0.0, 0.0, 1.0)
+        for value in np.arange(low + CAP_CELL, high - 0.3 * CAP_CELL, CAP_CELL):
+            point = (float(value), y, 0.0) if axis == 0 else (0.0, y, float(value))
+            edges = {e for f in faces for e in f.edges}
+            cut = bmesh.ops.bisect_plane(bm, geom=list(faces) + list(edges) + list({v for f in faces for v in f.verts}),
+                                         plane_co=point, plane_no=normal, dist=1e-5)
+            faces.update(g for g in cut['geom'] if isinstance(g, bmesh.types.BMFace))
+            faces = {f for f in faces if f.is_valid}
+    slanted = [e for e in {e for f in faces for e in f.edges}
+               if len(e.link_faces) == 2 and all(f in faces for f in e.link_faces)
+               and abs(e.verts[0].co.z - e.verts[1].co.z) > 1e-4 and abs(e.verts[0].co.x - e.verts[1].co.x) > 1e-4]
+    merged = bmesh.ops.dissolve_edges(bm, edges=slanted, use_verts=False)['region']
+    return [f for f in faces | set(merged) if f.is_valid]
 
 
 def arches(car: Build, tub_ob: bpy.types.Object) -> None:

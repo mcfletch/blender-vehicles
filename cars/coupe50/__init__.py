@@ -45,6 +45,10 @@ BODY = Body(
     # from a little ahead of the windshield's foot on the centre line to well inside the cabin
     cowl=(P.s(290), P.s(640), P.m(40)),
     shut_blend=P.m(6),
+    # the top rolls over at each end and the corners are rounded, more at the tail than at the nose
+    end_round=(0.03, 0.08), plan_round=(0.05, 0.09), cap_crease=0.0,
+    # below the grille and the tail lamps the body stands back under the bumpers
+    nose_rake=((P.z(575), 0.10), (P.z(546), 0.0)), tail_rake=((P.z(580), 0.07), (P.z(550), 0.0)), rake_length=0.28,
     front_fender=FrontFender(depth=0.035, end=P.s(440), end_blend=P.m(210), start_blend=P.m(20), shoulder_drop=P.m(6),
                              shoulder_blend=P.m(8)),
     rear_fender=RearFender(depth=0.05, ramp_start=P.s(560), ramp_length=P.m(170), base=0.12, sweep_blend=P.m(14), floor_z=P.z(640),
@@ -56,10 +60,10 @@ WHEELS = Wheels(
     # the front opening is half a teardrop: a long low slope up from behind the bumper to its crown and a steep fall behind the tyre
     front_arch=P.line([(118, 680), (119, 618), (126, 598), (140, 572), (160, 550), (185, 537), (215, 531), (245, 534), (268, 543),
                        (286, 558), (299, 580), (306, 605), (309, 630), (310, 680)]),
-    # the rear one has a straight front edge behind the stone guard, a flat top just over the tyre and a back edge that falls
+    # the rear one's front edge leans back up from behind the stone guard to a flat top just over the tyre, and its back edge falls
     # across the tyre's rear quarter
-    rear_arch=P.line([(737, 680), (737, 562), (744, 552), (770, 548), (800, 547), (830, 549), (848, 555), (862, 567), (874, 584),
-                      (884, 600), (892, 615), (895, 680)]),
+    rear_arch=P.line([(711, 680), (711, 626), (721, 592), (736, 564), (746, 551), (770, 547), (800, 546), (830, 548), (848, 555),
+                      (862, 567), (874, 584), (884, 600), (892, 615), (895, 680)]),
 )
 
 CABIN = Cabin(
@@ -90,12 +94,13 @@ SPEC = Spec(
     interior=Interior(span=(P.s(388), P.s(790)), cut_top=1.06, half_width=0.69, seats=(P.s(520), P.s(700)), dash_s=P.s(398),
                       dash_z=P.z(440), wheel_s=P.s(420), wheel_z=P.z(452),
                       gauges=((0.0, 0.085), (-0.16, 0.042), (0.16, 0.042))),
-    bumper=Bumper(front_z=P.z(585), rear_z=P.z(572), wrap=(P.s(112), P.s(936)), measure_z=P.z(560)),
+    bumper=Bumper(front_z=P.z(585), rear_z=P.z(572), wrap=(P.s(112), P.s(936)), measure_z=P.z(560), reach=0.028,
+                  overrider_radius=0.045),
     grille=Grille(half_width=0.50, foot_z=P.z(550), top_z=P.z(494), end_z=P.z(502)),
     belt_z=P.z(432),
 )
 
 #: The tail lamp's half-width, its height and the cone's base radius.
-TAIL_LAMP = (0.60, P.z(514), 0.058)
-#: The chrome plate ahead of the rear wheel opening: s from, s to, its top and its foot.
-STONE_GUARD = (P.s(694), P.s(735), P.z(562), P.z(626))
+TAIL_LAMP = (0.565, P.z(514), 0.058)
+#: The chrome plate on the front of the rear wheel opening: its front edge and its back edge, ``(s, z)`` from the top down.
+STONE_GUARD = (P.line([(689, 563), (691, 598), (696, 626)]), P.line([(732, 564), (717, 593), (707, 625)]))

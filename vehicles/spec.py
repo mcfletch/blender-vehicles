@@ -68,6 +68,10 @@ class Body:
     the tail, and ``plan_round`` the radius of the corners seen from above; 0
     leaves an end square. ``cap_crease`` is how sharp the edge round each end
     face is, 0 to 1.
+
+    ``nose_rake`` and ``tail_rake`` set the lower body back under a bumper:
+    ``(z, setback)`` pairs, ``z`` ascending, the setback fading to nothing
+    ``rake_length`` in from the end.
     """
 
     length: float
@@ -92,6 +96,9 @@ class Body:
     end_round: tuple[float, float] = (0.0, 0.0)          # roll of the top and floor at the nose and the tail
     plan_round: tuple[float, float] = (0.0, 0.0)         # corner radius seen from above, front and rear
     cap_crease: float = 0.85
+    nose_rake: Sequence[Point] = ()      # (z, how far back the nose stands) under the bumper
+    tail_rake: Sequence[Point] = ()
+    rake_length: float = 0.3
     stations: int = 191
     nose_y: float | None = None      # Blender Y of the nose; half the length when None
 
@@ -215,6 +222,7 @@ class Bumper:
     overriders: Sequence[float] = (-0.44, 0.44)
     overrider_radius: float = 0.058
     brackets: Sequence[float] = (-0.55, -0.2, 0.2, 0.55)
+    reach: float | None = None       # how far the bar's face stands past the end at its middle; ``standoff`` sets it when None
     measure_z: float | None = None   # the height the body's width is read at for the wrap; the bar's own when None
 
 

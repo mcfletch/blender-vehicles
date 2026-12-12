@@ -16,7 +16,7 @@ from vehicles.scene import Build
 from vehicles.scoop import ring
 from vehicles.solids import box, front_prism, mesh_object, outward
 from vehicles.spec import Scoop
-from vehicles.surface import body_half_width, tumble
+from vehicles.surface import body_half_width, raked, tumble
 
 __all__ = [
     'arch_lip', 'bumper', 'dome', 'grille', 'hood_scoop', 'lamp',
@@ -229,7 +229,11 @@ def bumper(car: Build, name: str, front: bool) -> None:
     sign = 1 if front else -1
     end_s = 0.0 if front else spec.body.length
     wrap_s = bp.wrap[0] if front else bp.wrap[1]
-    y0 = car.y(end_s) + sign * (bp.standoff + 0.012 - bp.bow)
+    if bp.reach is None:
+        y0 = car.y(end_s) + sign * (bp.standoff + 0.012 - bp.bow)
+    else:
+        deepest = max(x for x, _y in bp.section) * (1 + bp.swell)
+        y0 = car.y(end_s) + sign * (bp.reach - bp.bow - deepest)
     x_side = body_half_width(spec.body, wrap_s, bp.measure_z if bp.measure_z is not None else z0) + bp.standoff + 0.012
     y_end = car.y(wrap_s)
     r = bp.corner_radius
@@ -253,8 +257,8 @@ def bumper(car: Build, name: str, front: bool) -> None:
                                                    (x, yb(x) + sign * 0.07, z0 + 0.08), (x, yb(x) + sign * 0.02, z0 + 0.15)],
              bp.overrider_radius, car.mat['chrome'])
     for x in bp.brackets:
-        tube(car, name + '.bracket%+.0f' % (x * 10), [(x, car.y(end_s) - sign * 0.06, z0), (x, yb(x) - sign * 0.01, z0)], 0.018,
-             car.mat['dark'])
+        foot = car.y(raked(spec.body, end_s, z0)) - sign * 0.06        # inside the body at the bar's height
+        tube(car, name + '.bracket%+.0f' % (x * 10), [(x, foot, z0), (x, yb(x) - sign * 0.01, z0)], 0.018, car.mat['dark'])
 
 
 def onto_body(car: Build, body: bpy.types.Object, points: Sequence[Point], side: int, lift: float) -> list[tuple[float, float, float]]:

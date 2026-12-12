@@ -5,7 +5,12 @@
 ``backlight`` and ``windshield`` are ``(x, z)`` of each vertex on a pane's edge.
 ``crest`` is ``(s, z)`` along the left fender's crest, the height of the body
 and the door together. ``holes`` lists the ``(s, z)`` just under the belt where
-a look straight into the car's side passes through it.
+a look straight into the car's side passes through it. ``ends`` is how far the
+bumpers reach beyond the nose and the tail, and ``buried`` the share of each
+stone guard's outward faces that lie inside the body. ``twist`` is, for the nose
+and the tail, the most the end panel's surface varies across the car at any one
+height, in metres. ``folded`` is, for each end, the area of the body near it that
+faces back into the car, in square metres.
 """
 from __future__ import annotations
 
@@ -78,6 +83,48 @@ def main(name: str, out: str) -> None:
             if deepest is None or deepest > -0.45:
                 holes.append((round(s, 2), round(z, 2)))
     found['holes'] = holes
+    forward = []
+    for ob in car.collection.objects:
+        if 'bumper' in ob.name:
+            evaluated = ob.evaluated_get(graph)
+            mesh = evaluated.to_mesh()
+            forward += [(evaluated.matrix_world @ v.co).y for v in mesh.vertices]
+            evaluated.to_mesh_clear()
+    found['ends'] = [max(forward) - car.y(0.0), car.y(body.length) - min(forward)]
+    matrix, tree = trees[0]
+    inverse = matrix.inverted()
+    buried = {}
+    for ob in car.collection.objects:
+        if 'stoneguard' in ob.name:
+            evaluated = ob.evaluated_get(graph)
+            mesh = evaluated.to_mesh()
+            side = -1.0 if ob.name.endswith('left') else 1.0
+            outward, under = 0, 0
+            for face in mesh.polygons:
+                if face.normal.x * side > 0.5:
+                    centre = evaluated.matrix_world @ face.center
+                    hit = tree.ray_cast(inverse @ Vector((side * 2.0, centre.y, centre.z)), inverse.to_3x3() @ Vector((-side, 0.0, 0.0)))[0]
+                    outward += 1
+                    under += hit is not None and side * centre.x < side * (matrix @ hit).x
+            buried[ob.name] = under / outward if outward else 1.0
+            evaluated.to_mesh_clear()
+    found['buried'] = buried
+    twist = []
+    for end, sign in ((0.0, 1.0), (body.length, -1.0)):
+        worst = 0.0
+        for k in range(12):
+            z = at(body.bottom, end) + 0.12 + 0.025 * k
+            hits = [tree.ray_cast(inverse @ Vector((x, car.y(end) + sign * 1.0, z)), inverse.to_3x3() @ Vector((0.0, -sign, 0.0)))[0]
+                    for x in (-0.3 + 0.025 * j for j in range(25))]
+            ys = [(matrix @ hit).y for hit in hits if hit is not None]
+            worst = max(worst, max(ys) - min(ys))
+        twist.append(worst)
+    found['twist'] = twist
+    shell = shells[0].evaluated_get(graph)
+    mesh = shell.to_mesh()
+    found['folded'] = [sum(f.area for f in mesh.polygons if abs(car.y(end) - f.center.y) < 0.12 and sign * f.normal.y < -0.6)
+                       for end, sign in ((0.0, 1.0), (body.length, -1.0))]
+    shell.to_mesh_clear()
     pathlib.Path(out).write_text(json.dumps(found))
 
 

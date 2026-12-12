@@ -7,7 +7,10 @@ import numpy as np
 from vehicles.profile import at, smooth
 from vehicles.spec import Body
 
-__all__ = ['body_half_width', 'end_inset', 'fender_offset', 'section', 'stations', 'tumble']
+__all__ = ['body_half_width', 'end_inset', 'fender_offset', 'raked', 'section', 'stations', 'tumble']
+
+#: The least the shoulder lies below the fender crest, in metres: the crest's lip is 22 mm deep.
+CREST_CLEAR = 0.035
 
 
 def end_inset(body: Body, s: float, radii: tuple[float, float]) -> float:
@@ -19,6 +22,15 @@ def end_inset(body: Body, s: float, radii: tuple[float, float]) -> float:
             d = max(float(d), 0.0)
             inset = max(inset, radius - (radius ** 2 - (radius - d) ** 2) ** 0.5)
     return float(inset)
+
+
+def raked(body: Body, s: float, z: float) -> float:
+    """Where along the car the point of the loft at ``(s, z)`` stands once the nose and the tail are raked: set back by the rake's
+    profile at its end, the setback fading to nothing over ``rake_length``."""
+    for profile, d, sign in ((body.nose_rake, s, 1), (body.tail_rake, body.length - s, -1)):
+        if profile and d < body.rake_length:
+            s = s + sign * at(profile, z) * (1 - max(d, 0.0) / body.rake_length)
+    return float(s)
 
 
 def stations(body: Body) -> np.ndarray:
@@ -69,7 +81,8 @@ def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
     """Half the body's section at ``s``, (x, z) from the middle of the floor round the side to the middle of the hood or deck,
     and the index of each edge that is creased."""
     w = at(body.half_width, s)
-    zb, zs, zc, zf = at(body.bottom, s), at(body.shoulder, s), at(body.crown, s), at(body.fender, s)
+    zb, zc, zf = at(body.bottom, s), at(body.crown, s), at(body.fender, s)
+    zs = min(at(body.shoulder, s), zf - CREST_CLEAR)       # well under the crest, or its lip cuts through the side
     e = at(body.hood, s) * w
     cx = at(body.fender_x, s) * w
     gap_w, gap_d = body.panel_line

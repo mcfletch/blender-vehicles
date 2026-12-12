@@ -149,3 +149,27 @@ def test_nothing_shows_through_the_side_under_the_windows(shapes: tuple[str, dic
 def test_no_cut_is_applied_under_the_body_s_smoothing(shapes: tuple[str, dict]) -> None:
     _car, found = shapes
     assert not found['cut_under_smoothing']
+
+
+def test_the_bumpers_sit_close_to_the_nose_and_the_tail(shapes: tuple[str, dict]) -> None:
+    car, found = shapes
+    if car == 'coupe50':        # the reference's bumpers reach 4 to 5 cm past the body
+        assert all(0.02 < reach < 0.07 for reach in found['ends']), [round(r, 3) for r in found['ends']]
+
+
+def test_the_stone_guards_lie_on_the_body(shapes: tuple[str, dict]) -> None:
+    car, found = shapes
+    if car == 'coupe50':
+        assert len(found['buried']) == 2
+    assert all(share == 0.0 for share in found['buried'].values()), found['buried']
+
+
+def test_the_end_panels_run_level_across_the_car(shapes: tuple[str, dict]) -> None:
+    _car, found = shapes
+    assert max(found['twist']) < 0.004, [round(t, 4) for t in found['twist']]
+
+
+def test_the_end_panels_do_not_fold_over_themselves(shapes: tuple[str, dict]) -> None:
+    _car, found = shapes
+    # a fin tip or a lip on the deck faces forward over a few square centimetres
+    assert max(found['folded']) < 0.003, found['folded']

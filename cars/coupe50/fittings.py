@@ -8,11 +8,14 @@ import numpy as np
 from cars.coupe50 import PICTURE as P
 from cars.coupe50 import STONE_GUARD, TAIL_LAMP
 from vehicles.parts import lamp, lathe, onto_body, rotation_to, spear, tube
-from vehicles.profile import at
+from vehicles.profile import along, at
 from vehicles.scene import Build
 from vehicles.solids import cylinder, mesh_object
 
 __all__ = ['fittings']
+
+#: The stone guard's grid: fine enough to follow the fender's curve without its chords passing under the paint.
+ROWS, COLUMNS = 24, 10
 
 
 def fittings(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
@@ -65,12 +68,16 @@ def _ornaments(car: Build) -> None:
 
 
 def _stone_guard(car: Build, body: bpy.types.Object, side: int) -> None:
-    """The chrome plate on the rear fender's lower front edge, ahead of the rear wheel opening."""
-    s0, s1, top, foot = STONE_GUARD
-    rows = [onto_body(car, body, [(s, z) for s in np.linspace(s0, s1, 6)], side, 0.004) for z in np.linspace(top, foot, 7)]
-    if any(len(r) != 6 for r in rows):
-        return
-    faces = [[k * 6 + j, k * 6 + j + 1, (k + 1) * 6 + j + 1, (k + 1) * 6 + j] for k in range(6) for j in range(5)]
+    """The chrome plate on the rear fender's lower front edge, curving round the front of the rear wheel opening."""
+    front, back = (np.array(along(edge, ROWS)) for edge in STONE_GUARD)
+    rows = [onto_body(car, body, [tuple(a + t * (b - a)) for t in np.linspace(0.0, 1.0, COLUMNS)], side, 0.006)
+            for a, b in zip(front, back)]
+    if any(len(r) != COLUMNS for r in rows):
+        raise ValueError('the stone guard reaches off the body: move STONE_GUARD inside the wheel opening')
+    n = COLUMNS
+    faces = [[k * n + j, k * n + j + 1, (k + 1) * n + j + 1, (k + 1) * n + j] for k in range(len(rows) - 1) for j in range(n - 1)]
+    if side > 0:        # wound to face out of the car on either side, so the thickness goes outward
+        faces = [f[::-1] for f in faces]
     ob = mesh_object(car, car.name('stoneguard', 'left' if side < 0 else 'right'), [v for r in rows for v in r], faces, car.mat['chrome'])
     sol = ob.modifiers.new('thick', 'SOLIDIFY')
     sol.thickness, sol.offset = 0.004, 1.0

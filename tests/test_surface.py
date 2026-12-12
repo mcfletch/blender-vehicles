@@ -1,6 +1,7 @@
 """The lower body's section across the car."""
 from __future__ import annotations
 
+import importlib
 from dataclasses import replace
 
 import numpy as np
@@ -8,7 +9,7 @@ import pytest
 
 from cars.coupe50 import SPEC
 from vehicles.profile import at
-from vehicles.surface import section, stations
+from vehicles.surface import raked, section, stations
 
 BODY = SPEC.body
 
@@ -20,7 +21,7 @@ def _top_inward(s: float) -> list[tuple[float, float]]:
 
 
 def test_section_closes_on_the_centre_line_at_floor_and_crown() -> None:
-    for s in np.linspace(0.05, BODY.length - 0.05, 9):
+    for s in np.linspace(0.1, BODY.length - 0.1, 9):
         half, _marks = section(BODY, s)
         assert half[0] == pytest.approx((0.0, at(BODY.bottom, s)))
         assert half[-1] == pytest.approx((0.0, at(BODY.crown, s)))
@@ -77,3 +78,33 @@ def test_the_fender_crest_holds_its_line_past_the_a_pillar() -> None:
         half, marks = section(BODY, s)
         across.append(half[marks['crest']][0])
     assert np.abs(np.diff(across)).max() < 0.012
+
+
+def test_a_raked_end_sets_the_low_part_of_the_nose_and_tail_back() -> None:
+    body = replace(BODY, nose_rake=((0.45, 0.10), (0.55, 0.0)), tail_rake=((0.45, 0.07), (0.55, 0.0)), rake_length=0.3)
+    assert raked(body, 0.0, 0.40) == pytest.approx(0.10)
+    assert raked(body, 0.0, 0.50) == pytest.approx(0.05)
+    assert raked(body, 0.0, 0.60) == 0.0
+    assert raked(body, body.length, 0.40) == pytest.approx(body.length - 0.07)
+    assert raked(body, 2.0, 0.40) == 2.0
+    along = [raked(body, s, 0.40) for s in np.linspace(0.0, body.length, 400)]
+    assert all(b > a for a, b in zip(along, along[1:]))
+
+
+def _crosses(a, b, c, d) -> bool:
+    turn = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return turn(a, b, c) * turn(a, b, d) < 0 and turn(c, d, a) * turn(c, d, b) < 0
+
+
+@pytest.mark.parametrize('car', ['coupe50', 'muscle68'])
+def test_no_section_of_the_body_crosses_itself(car: str) -> None:
+    body = importlib.import_module('cars.' + car).SPEC.body
+    crossed = []
+    for s in stations(body):
+        half, _marks = section(body, float(s))
+        ring = half + [(-x, z) for x, z in reversed(half[1:-1])]
+        n = len(ring)
+        if any(_crosses(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])
+               for i in range(n) for j in range(i + 2, n) if i or j != n - 1):
+            crossed.append(round(float(s), 3))
+    assert not crossed

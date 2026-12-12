@@ -90,7 +90,12 @@ checks the clearance; without it the cut under the greenhouse shaves the door.
 
 `Body.end_round` rolls the top and floor over at the nose and tail, and
 `Body.plan_round` rounds the corners seen from above; `cap_crease` 0 leaves no
-edge round the end faces. `Grille.recess` cuts a mouth in the nose for the
+edge round the end faces. `Body.nose_rake` and `tail_rake` set the body back
+under a bumper below the grille and the lamps, as `(z, setback)` pairs, and
+`Bumper.reach` says how far the bar then stands past the end. Each end is closed
+by a level grid inside the end section, so the section must not cross itself:
+the shoulder is held 35 mm under the fender crest for the crest's lip.
+`Grille.recess` cuts a mouth in the nose for the
 grille. A hood scoop is a `Scoop`, lofted onto whatever hood it stands on
 (`vehicles.parts.hood_scoop`), and `vehicles.parts.arch_lip` rolls the edge of
 a wheel opening.
@@ -267,8 +272,9 @@ eye. Changes since:
   and falls back to the exact one; the report lists which each needed.
 - A solidify modifier on a doubly curved shell spikes. The headliner is the
   shell's copy moved inward along its normals.
-- End caps of a lofted shell fan into long thin triangles that subdivide into
-  dents. `grid_fill` caps subdivide evenly.
+- The end of a loft is closed by a level grid. A fill that runs diagonally, or
+  rings shrunk toward the middle, carry the outline's notches into the panel
+  and fold it.
 - Parenting a part keeps the world transform only with
   `matrix_parent_inverse` set; otherwise every door-carried part moves by the
   hinge.
