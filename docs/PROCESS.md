@@ -189,6 +189,54 @@ the walls of its load space near the tail are not counted as a folded end.
 - Each door has a top rail from its skin in to the foot of its window, which
   its glass and frame stand on.
 
+## 2e. Vans: cab forward, sliding and barn doors, a load bay
+
+`cars/cargovan75` uses all of these. Lengths are metres, `s` behind the nose
+and `z` above the ground.
+
+A cab-forward body has almost no bonnet. Draw `Body.crown` and `fender` as a
+short snout up to the windshield's foot and level under the glass behind it, and
+set `Body.hood_shut` and `trunk_shut` to None. The front wheels sit under the
+cab, so set `Interior.wheel_boxes` to raise the floor over each wheel.
+
+Doors:
+
+- `Doors.outline` is any closed `(s, z)` outline for the front door, such as one
+  that goes round a wheel arch. Without it the door's shape comes from `front`,
+  `front_foot`, `rear`, `bottom_z` and `top_z`.
+- `Doors.framed=True` makes a door that reaches above the belt: it takes the
+  greenhouse's wall inside its outline, with its glass, and the doorway is cut
+  to `top_z`.
+- `Doors.slide` is a `SlidingDoor`: its `outline`, its `handle`, the `sides` it
+  is on (`('right',)` by default), how far it runs back (`travel`, 0.8), how far
+  it steps out first (`out`, 0.08) and the height of its track on the body
+  behind it (`track_z`). `out` has to clear the body the door runs past, which
+  the gate checks.
+- `Doors.barn` is a `BarnDoors`, two doors in the tail parted on the centre
+  line: `half_width`, `bottom_z`, `top_z`, `corner` (0.06), `open_degrees`
+  (100) and `handle_z` (1.1).
+
+The nodes are `<car>.door.slide_right`, `barn_left` and `barn_right`.
+
+The greenhouse:
+
+- `Cabin.blind_back=True` makes the back window's surface a painted panel.
+- `Cabin.back_plan` is a pair of superellipse exponents, for the header and the
+  foot of that panel, that turn it round into the walls; 3 to 4 gives a corner
+  like a van's. `back_corner` is then where the side stops being flat. The eave's
+  rear end must not be lower than the back header, or the roof dips at its
+  corners.
+- `Cabin.snap_window=True` puts a wall column on every point of `side_window`,
+  for a window with a square corner such as a cab door's.
+- `Cabin.surround` and `drip` name the materials of the window beads and the
+  drip rail (`chrome` by default).
+
+`Spec.bay` is a `LoadBay`: `bulkhead_s`, `floor_z`, `end_s`, and how many
+uprights (`ribs`) and roof bows (`bows`) stiffen it. It builds the bulkhead
+behind the seats, a ribbed floor boxed over the wheels and the painted sides.
+The interior's floor and trim stop at the bulkhead.
+
+A body with no lid traces no `deck` contour line.
 
 ## 3. Fitting the three-quarter cameras
 
@@ -281,7 +329,8 @@ eyes. The parts:
 
 Parts carry a `group` property: `interior`, `steering`, `door.left`,
 `door.right` or `wheel.<axle>.<side>`. The groups become the exported nodes.
-Doors hinge about their front edge and carry their glass. Front wheels sit
+A side door hinges about its front edge or slides, and a barn door hinges about
+its outer edge; each carries its glass and its share of the trim. Front wheels sit
 under a steering node.
 
 Interior parts are sized from the cabin, so a change to the body can expose
@@ -313,9 +362,15 @@ which is the form the engine's glTF loader reads. The gauges glow only at
 level 0; coarser levels map them to a plain dial material.
 
 The root node's `extras.vehicle` is the manifest a game drives the car with:
-each wheel's node, steering node, position, radius and axes; each door's node,
-hinge axis and opening angle; the steering wheel's node and axis; the driver's
-eye; length, wheelbase and track. It also names the lamps and instruments:
+each wheel's node, steering node, position, radius and axes; how each door
+moves; the steering wheel's node and axis; the driver's eye; length, wheelbase
+and track. It also names the lamps and instruments:
+
+Doors - each entry of `doors` has its `node` and a `motion`, and the file holds
+no animations. `hinge` turns the node about `hinge_axis` through its origin, from
+0 shut to `open_degrees` open, signed. `slide` moves the node from where it
+stands along `path`, offsets in metres taken in turn: out from the side, then
+rearward. Offsets and axes are in glTF's axes (right +X, up +Y, rearward +Z).
 
 Paint - `paint` names the materials to change to recolour or refinish the car:
 `body`, which every painted part shares at every level of detail, and `roof` on

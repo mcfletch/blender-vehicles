@@ -161,3 +161,18 @@ def test_a_game_recolours_a_car_through_the_materials_the_manifest_names(exporte
     body = materials[vehicle['paint']['body']]['pbrMetallicRoughness']['baseColorFactor']
     painted = [name for name, m in materials.items() if m.get('pbrMetallicRoughness', {}).get('baseColorFactor') == body]
     assert painted == [vehicle['paint']['body']]
+
+
+def test_a_van_ships_its_sliding_and_barn_doors_with_how_each_moves(tmp_path: pathlib.Path) -> None:
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
+                    'cargovan75', '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
+    document, _binary = glb.read(str(tmp_path / 'cargovan75.glb'))
+    nodes = document['nodes']
+    vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
+    doors = {door['node'].split('.', 2)[2]: door for door in vehicle['doors']}
+    assert sorted(doors) == ['barn_left', 'barn_right', 'left', 'right', 'slide_right']
+    assert {door['node'] for door in vehicle['doors']} <= {node.get('name') for node in nodes}
+    assert [doors[k]['motion'] for k in ('left', 'barn_left', 'slide_right')] == ['hinge', 'hinge', 'slide']
+    assert doors['barn_left']['open_degrees'] < 0 < doors['barn_right']['open_degrees']
+    out, back = doors['slide_right']['path']
+    assert out[0] > 0 and out[2] == 0 and back[0] == out[0] and back[2] > 0.5       # out to the right, then rearward

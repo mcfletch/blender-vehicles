@@ -193,12 +193,13 @@ def _doors_open(car: Build, directory: str) -> list[str]:
     spec = car.spec
     found = {key.split('.', 1)[1]: group for key, group in groups(car).items() if group.kind == 'door'}
     middle = car.y(0.5 * (spec.wheels.front_s + spec.wheels.rear_s))
-    tall = max(1.0, _height(spec) / 1.45)
+    tall = max(1.0, _height(spec) / 1.6)
+    ahead = tall - 1.0          # a tall body's side doors are framed nearer the nose, where they swing out furthest
     tail = car.y(spec.body.length)
     shots = {
         # which doors open, where the camera stands and what it looks at
         'doors_open': (lambda key: key.endswith('left') and not key.startswith('barn'),
-                       Vector((-5.0 * tall, middle + 2.6 * tall, 2.1 * tall)), Vector((-0.6, middle, 0.7 * tall))),
+                       Vector((-5.0 * tall, middle + 2.6 * tall, 2.1 * tall)), Vector((-0.6, middle + ahead, 0.7 * tall))),
         'doors_open_right': (lambda key: key.endswith('right') and not key.startswith('barn'),
                              Vector((5.0 * tall, middle + 1.6 * tall, 2.1 * tall)), Vector((0.6, middle, 0.7 * tall))),
         'doors_open_rear': (lambda key: key.startswith('barn'), Vector((-2.4 * tall, tail - 4.6 * tall, 2.0 * tall)),

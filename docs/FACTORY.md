@@ -49,7 +49,11 @@ and two tail lamps hanging off the sides.
 - metal that is not rounded: a flat roof, hood, lid or side, or a square nose
   or tail (`vehicles/roundness.py`);
 - a way in that is blocked: anything of the tub, cabin or headliner across a
-  door opening below the belt line, or no post between a front and a rear door;
+  door opening below the belt line on either side or behind barn doors, up to
+  the top of a framed door, or no post between a front and a rear door;
+- a framed door short of the top of its frame, a door panel that is not a closed
+  solid, a sliding door that meets the body on its way back, or glass behind the
+  bulkhead of a load bay;
 - a door or pillar that is not solid: a door stopping short of the foot of its
   window, the pillar between two doors broken anywhere from floor to roof, or a
   pillar that is a sheet;
@@ -111,12 +115,12 @@ to gain first: a lead adds that, then an agent builds the car.
 | `hatch79` | small hatchback | plain, upright, economical, two doors and a hatch | a tailgate that opens |
 | `compact84` | small four-door saloon | the ordinary family car, square-shouldered, modest chrome or black trim | plastic bumpers and trim |
 | `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | a tailgate that opens, wheel-arch cladding |
-| `minivan88` | minivan | one-box, tall glass, three rows of seats | a sliding rear door, a tailgate that opens |
-| `cargovan75` | cargo van | slab sided, cab forward, blind load bay | a cab-forward body, sliding and barn doors, a bulkhead |
+| `minivan88` | minivan | one-box, tall glass, three rows of seats | glazing in a sliding door, a tailgate that opens |
+| `cargovan75` | cargo van | slab sided, cab forward, blind load bay | built |
 | `trail70` | off-road, open top | flat panels, separate fenders, spare on the back | separate fenders, an open body with a roll bar, a folding windshield |
 
-Two seats, one door a side and four doors are covered. A tailgate is shut
-bodywork and does not open. A screen in place of dials still has to keep the
+Two seats, one door a side, four doors, sliding side doors, barn doors and a
+blind load bay are covered. A tailgate is shut bodywork and does not open. A screen in place of dials still has to keep the
 manifest's `instruments`, with speed in km/h and charge as the `fuel` dial.
 Every painted part uses the car's `paint` material (or `roof`), so that a game
 recolours a car by changing what the manifest's `paint` names.
