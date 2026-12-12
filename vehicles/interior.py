@@ -122,6 +122,14 @@ def _cushion(car: Build, name: str, centre: Sequence[float], size: Sequence[floa
     return parts
 
 
+def _back(car: Build, name: str, x: float, s: float, foot: float, size: Sequence[float], pleats: int) -> list[bpy.types.Object]:
+    """A seat back standing on its foot at ``(x, s, foot)`` and leaning rearward by ``Interior.recline`` about it."""
+    lean = math.radians(car.spec.interior.recline)
+    half = 0.5 * size[2]
+    centre = (x, car.y(s) - half * math.sin(lean), foot + half * math.cos(lean))
+    return _cushion(car, name, centre, size, tilt=car.spec.interior.recline, pleats=pleats, along='z')
+
+
 def _seats(car: Build) -> None:
     """The front seat, a bench or two buckets, and the rear bench, each a cushion and a reclined back on a dark base."""
     inside = car.spec.interior
@@ -134,8 +142,7 @@ def _seats(car: Build) -> None:
             for x in (inside.driver_x, -inside.driver_x):
                 label = 'front.%s' % ('left' if x < 0 else 'right')
                 _tag(_cushion(car, car.name('seat', label, 'cushion'), (x, y, z), (0.50, 0.50, 0.14), pleats=5))
-                _tag(_cushion(car, car.name('seat', label, 'back'), (x, y - 0.26, z + 0.08 + back_h / 2), (0.50, 0.12, back_h), tilt=-14,
-                              pleats=5, along='z'))
+                _tag(_back(car, car.name('seat', label, 'back'), x, s + 0.26, z + 0.06, (0.50, 0.12, back_h), 5))
                 for side in (-1, 1):
                     _tag(box(car, car.name('seat', label, 'bolster%+d' % side), (x + side * 0.23, y - 0.02, z + 0.08), (0.06, 0.46, 0.10),
                              car.mat['seat'], bevel=0.025, subdivide=1))
@@ -143,8 +150,7 @@ def _seats(car: Build) -> None:
             continue
         label = 'front' if row == 0 else 'rear'
         _tag(_cushion(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), pleats=9))
-        _tag(_cushion(car, car.name('seat', label, 'back'), (0.0, y - 0.24, z + back_h / 2), (width, 0.13, back_h), tilt=-12, pleats=9,
-                      along='z'))
+        _tag(_back(car, car.name('seat', label, 'back'), 0.0, s + 0.24, z, (width, 0.13, back_h), 9))
         _tag(box(car, car.name('seat', label, 'base'), (0.0, y + 0.02, z - 0.13), (width - 0.06, 0.44, 0.10), car.mat['dark'], bevel=0.01))
         if row > 0:
             for side in (-1, 1):
@@ -258,7 +264,8 @@ def _steering(car: Build) -> None:
                32, location=tuple(hub), rotation=rot), 'steering')
     # fixed: the column from behind the hub forward and down into the dash, a shroud where it meets the wheel
     base = hub + d * 0.06
-    _tag(tube(car, car.name('column'), [tuple(base), tuple(hub + d * 0.62)], 0.028, car.mat['interior']))
+    firewall = car.y(inside.span[0] + 0.02)
+    _tag(tube(car, car.name('column'), [tuple(base), tuple(hub + d * ((firewall - hub.y) / d.y))], 0.028, car.mat['interior']))
     _tag(lathe(car, car.name('column', 'shroud'), [(0.0, 0.0), (0.04, 0.0), (0.045, -0.05), (0.03, -0.09)], car.mat['interior'], 24,
                location=tuple(base), rotation=rot))
     side = Vector((1, 0, 0))

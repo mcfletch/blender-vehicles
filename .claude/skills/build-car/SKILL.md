@@ -82,7 +82,10 @@ Body (`sheet.jpg`, `compare.jpg`):
 - No dents, creases, ripples or dark patches that the reference does not have.
 - Window shapes match, and the windshield's rake suits the kind of car.
 
-Cockpit (`closeups.jpg`):
+Cockpit (`closeups.jpg`, the `cutaway` above all):
+
+- The seat backs lean rearward, the wheel sits over the driver's lap, and there
+  is room for both pairs of feet under the dash.
 
 - The dash has the reference's shape and instrument layout.
 - Seats, wheel and pedals are where a driver could use them, and nothing passes

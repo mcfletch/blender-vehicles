@@ -3,7 +3,8 @@
     python tools/check.py coupe50        # exit 0 only when every check passes
 
 Writes into ``out/<car>/``: ``check.md`` (each check, what was measured and what
-to change), ``closeups.jpg`` (nose, tail, dash and seats), the sheets of
+to change), ``closeups.jpg`` (nose, tail, dash, seats, and
+a cutaway with a figure in the driver's seat), the sheets of
 ``tools/sheet.py`` and, where the car has ``references/<car>/contours.json``,
 ``contours.jpg``: each traced line drawn on the reference and on the build,
 green where the build has it and red where it does not. Blender is found at
@@ -86,7 +87,7 @@ def main(argv: list[str]) -> int:
         return 2
     sheet.main([args.car, '--out', out])
     closeups = [(name, sheet.on_white(os.path.join(out, name + '.png')))
-                for name in ('close_nose', 'close_tail', 'close_dash', 'close_seats')]
+                for name in ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway')]
     sheet.grid(closeups, 2, 720).save(os.path.join(out, 'closeups.jpg'), quality=90)
     with open(os.path.join(out, 'measure.json')) as handle:
         found = json.load(handle)

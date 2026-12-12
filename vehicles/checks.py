@@ -11,6 +11,7 @@ least and most, in metres).
 from __future__ import annotations
 
 import contextlib
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from types import ModuleType
@@ -19,6 +20,11 @@ from vehicles.inventory import missing
 from vehicles.profile import at
 
 __all__ = ['Finding', 'judge', 'measure', 'watching']
+
+#: The first part of the names of what the steering wheel must stand clear of.
+DASH_AND_SEATS = ('dash', 'cluster', 'clock', 'radio', 'glovebox', 'seat')
+#: The least a car's footwell reaches forward of the dash's face, in metres.
+FOOTWELL = 0.35
 
 
 @dataclass(frozen=True)
@@ -139,6 +145,48 @@ def measure(car, early: list[str]) -> dict:
         folded.append(sum(f.area for f in mesh.polygons if abs(car.y(end) - f.center.y) < 0.12 and sign * f.normal.y < -0.6))
     shell.to_mesh_clear()
     found['twist'], found['folded'] = twist, folded
+    recline, wheel, fixed = {}, [], []
+    for ob in car.visible():
+        tail = ob.name.split('.', 1)[1]
+        if tail.startswith('seat.') and tail.endswith('.back'):
+            up = ob.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0))
+            recline[tail] = math.degrees(math.atan2(-up.y, up.z))
+        if tail.startswith('steering.'):
+            wheel.append(ob)
+        elif tail.split('.')[0] in DASH_AND_SEATS or tail.startswith(('gauge', 'knob', 'heater')):
+            fixed.append(ob)
+
+    def soup(ob):
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        points = [evaluated.matrix_world @ v.co for v in mesh.vertices]
+        faces = [tuple(f.vertices) for f in mesh.polygons]
+        evaluated.to_mesh_clear()
+        return points, BVHTree.FromPolygons(points, faces) if faces else None
+
+    turning = [soup(ob) for ob in wheel]
+    touching, nearest = [], 1.0
+    for ob in fixed:
+        _points, tree = soup(ob)
+        if tree is None:
+            continue
+        for points, moving in turning:
+            if moving is not None and tree.overlap(moving):
+                touching.append(ob.name)
+            nearest = min([nearest] + [hit[3] for hit in (tree.find_nearest(p) for p in points) if hit[0] is not None])
+    found['recline'], found['wheel_touches'], found['wheel_clearance'] = recline, sorted(set(touching)), nearest
+    inside = spec.interior
+    face = inside.dash_s + 0.062
+    ahead = [(ob.matrix_world.copy(), BVHTree.FromObject(ob, graph)) for ob in car.visible()
+             if ob.type == 'MESH' and not ob.name.split('.', 1)[1].startswith(('pedal', 'seat', 'column', 'steering'))]
+    depths = []
+    for x in (inside.driver_x - 0.12, -inside.driver_x + 0.12):
+        for above in (0.22, 0.36):
+            start = (x, car.y(face + 0.3), inside.floor_z + above)
+            hits = [cast(m, t, start, (0.0, 1.0, 0.0)) for m, t in ahead]
+            reached = max([car.spec.nose_y - h.y for h in hits if h is not None], default=0.0)      # the nearest of them
+            depths.append(face - reached)
+    found['footwell'] = depths
     return found
 
 
@@ -193,4 +241,14 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     check('end panels level', max(found['twist']) < 0.004, [round(t, 4) for t in found['twist']], 'Body.nose_rake and tail_rake')
     check('end panels not folded', max(found['folded']) < 0.003, [round(a, 4) for a in found['folded']],
           'the sections at that end cross: Body.shoulder, fender, crown near the end')
+    check('steering wheel clear of the dash and seats', not found['wheel_touches'] and found['wheel_clearance'] > 0.015,
+          'touches %s; nearest %.3f' % (found['wheel_touches'], found['wheel_clearance']),
+          'Interior.wheel_s further back, or wheel_radius smaller')
+    check('seat backs lean back', all(10.0 <= a <= 32.0 for a in found['recline'].values()),
+          {k: round(a, 1) for k, a in found['recline'].items()}, 'Interior.recline, in degrees rearward from upright')
+    reach = module.SPEC.interior.chest() - module.SPEC.interior.wheel_s
+    check('wheel over the driver\'s lap', 0.25 <= reach <= 0.36, 'hub %.2f m ahead of the chest' % reach,
+          'Interior.wheel_s about 0.21 m ahead of seats[0]')
+    check('feet go under the dash', min(found['footwell']) >= FOOTWELL, 'reaches %s m past the dash face' %
+          [round(d, 2) for d in found['footwell']], 'Interior.span: start it 0.38 m ahead of dash_s')
     return out

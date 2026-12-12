@@ -8,6 +8,7 @@ import os
 import bpy
 from mathutils import Matrix, Vector
 
+from vehicles.parts import tube
 from vehicles.scene import Build
 
 __all__ = ['CLOSEUPS', 'VIEWS', 'render_closeups', 'render_edges', 'render_levels', 'render_views']
@@ -18,7 +19,7 @@ VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24),
 
 
 #: The views a part is judged in: a toy-like grille, tail or seat shows here and not in the views of the whole car.
-CLOSEUPS = ('close_nose', 'close_tail', 'close_dash', 'close_seats')
+CLOSEUPS = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway')
 
 
 def _camera(car: Build, name: str) -> bpy.types.Object:
@@ -125,7 +126,7 @@ def render_closeups(car: Build, directory: str) -> list[str]:
         'close_seats': (Vector((0.35, dash.y - 0.12, inside.dash_z + 0.16)), Vector((-0.2, car.y(inside.seats[0]), 0.6)), 18.0),
     }
     written = []
-    for name in CLOSEUPS:
+    for name in shots:
         position, target, lens = shots[name]
         cam = _camera(car, 'cam.' + name)
         cam.data.lens, cam.data.clip_start = lens, 0.02
@@ -133,6 +134,7 @@ def render_closeups(car: Build, directory: str) -> list[str]:
         scene.camera = cam
         _shoot(os.path.join(directory, name + '.png'))
         written.append(scene.render.filepath)
+    written.append(_cutaway(car, directory))
     return written
 
 
@@ -164,4 +166,42 @@ def render_edges(car: Build, directory: str, references: str) -> str | None:
     path = os.path.join(directory, 'edges.png')
     _shoot(path)
     scene.render.engine = engine
+    return path
+
+
+def _driver(car: Build) -> list[bpy.types.Object]:
+    """A seated figure in tubes, for judging the seat, the wheel and the footwell against a body. Rendered, never exported."""
+    inside = car.spec.interior
+    lean = math.radians(inside.recline)
+    seat = inside.floor_z + inside.seat_height + 0.08
+    x = inside.driver_x
+    at_ = lambda s, z, dx=0.0: (x + dx, car.y(s), z)
+    hip = (inside.chest() + 0.13, seat + 0.09)
+    shoulder = (hip[0] + 0.56 * math.sin(lean), hip[1] + 0.56 * math.cos(lean))
+    knee = (hip[0] - 0.42, hip[1] + 0.07)
+    heel = (inside.dash_s - 0.12, inside.floor_z + 0.1)
+    wheel = (inside.wheel_s + 0.08, inside.wheel_z + 0.08)
+    _eye_x, eye_s, eye_z = inside.eye()
+    limbs = [([at_(*hip), at_(*shoulder)], 0.11), ([at_(*hip), at_(*knee)], 0.075), ([at_(*knee), at_(*heel)], 0.055),
+             ([at_(*heel), at_(heel[0] - 0.13, heel[1] + 0.02)], 0.045),
+             ([at_(*shoulder, -0.08), at_(0.5 * (shoulder[0] + wheel[0]) + 0.08, wheel[1] - 0.04, -0.1), at_(*wheel, -0.1)], 0.04),
+             ([at_(eye_s + 0.07, eye_z - 0.06), at_(eye_s + 0.075, eye_z + 0.02)], 0.1)]
+    return [tube(car, 'dummy.%d' % k, points, radius, car.mat['needle'], profile=True) for k, (points, radius) in enumerate(limbs)]
+
+
+def _cutaway(car: Build, directory: str) -> str:
+    """The car sliced just outboard of the driver and seen square from that side, with the figure in the seat."""
+    scene = bpy.context.scene
+    inside = car.spec.interior
+    figure = _driver(car)
+    cam = _camera(car, 'cam.cutaway')
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.6
+    cam.location = Vector((-10.0, car.y(0.5 * (inside.dash_s + inside.seats[0])), 0.78))
+    cam.rotation_euler = (math.pi / 2, 0.0, -math.pi / 2)
+    cam.data.clip_start = 10.0 + inside.driver_x - 0.13
+    scene.camera = cam
+    path = os.path.join(directory, 'cutaway.png')
+    _shoot(path)
+    for ob in figure:
+        bpy.data.objects.remove(ob, do_unlink=True)
     return path

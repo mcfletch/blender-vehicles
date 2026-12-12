@@ -11,6 +11,7 @@ body side's roll, chrome sizes). The defaults are the coupe's.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -198,13 +199,19 @@ class Interior:
     shifter: str = 'column'             # 'column' or 'floor'
     pedals: int = 2                     # 2 for an automatic, 3 with a clutch
     wheel_radius: float = 0.20
-    wheel_tilt: float = 60.0            # degrees the wheel's plane leans back from upright
+    wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
+    recline: float = 20.0               # degrees the seat backs lean rearward from upright
     gauges: Sequence[tuple[float, float]] = ((0.0, 0.075),)   # each dial's x offset from the column and radius
     gauge_colour: RGBA = (0.62, 1.0, 0.78, 1.0)
 
+    def chest(self) -> float:
+        """``s`` of the front of the driver's chest: ahead of the reclined back by the depth of a body."""
+        return self.seats[0] + 0.175 + 0.4 * math.sin(math.radians(self.recline)) - 0.22
+
     def eye(self) -> tuple[float, float, float]:
         """The driver's eyes, ``(x, s, z)``: over the front seat's hip point, ``eye_height`` above the cushion's top."""
-        return self.driver_x, self.seats[0] + 0.05, self.floor_z + self.seat_height + 0.08 + self.eye_height
+        back = 0.05 + 0.4 * math.sin(math.radians(self.recline))      # the head rests where the reclined back puts it
+        return self.driver_x, self.seats[0] + back, self.floor_z + self.seat_height + 0.08 + self.eye_height
 
 
 @dataclass
