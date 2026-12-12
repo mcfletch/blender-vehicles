@@ -36,6 +36,8 @@ both. A modelling agent's own reading of its pictures is not acceptance.
 - a door or pillar that is not solid: a door stopping short of the foot of its
   window, the pillar between two doors broken anywhere from floor to roof, or a
   pillar that is a sheet;
+- anything but the undercarriage, a wheel or dark underside seen from below,
+  or an undercarriage over 500 triangles (`vehicles/chassis.py`);
 - a surface fault: back window or header out of shape, a kink in the fender
   line, a hole under the windows, an end panel twisted or folded, a trim strip
   buried, bumpers standing off, a cut edge shaded smooth
@@ -110,8 +112,6 @@ In the order they are worth doing:
 ## Faults no check finds yet
 
 - A gap at the foot of the windshield, where the cowl and the glass part.
-- The underside open below a tailgate, where the cabin's cut reaches under a
-  raised sill.
 
 ## Limits of the checks
 

@@ -289,6 +289,12 @@ them. The dash is clipped to the greenhouse's solid
 sides; without the clip it stood out through the cowl once the cowl was
 lowered.
 
+Every car also gets an undercarriage from `vehicles.chassis`, for a car on its
+side or its roof: a flat belly pan, exhaust, muffler, tank, sump, drive shaft,
+axles and rails, under 500 triangles in all. It is placed from the wheels, the
+body's `bottom` line and `Interior.floor_z`, so a car sets nothing for it.
+Nothing of the interior may reach below the floor.
+
 ## 7. Levels of detail and export
 
 `vehicles.lod.export` writes one glB with a node for each group at each level:

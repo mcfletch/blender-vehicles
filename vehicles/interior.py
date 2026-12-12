@@ -123,6 +123,12 @@ def _cushion(car: Build, name: str, centre: Sequence[float], size: Sequence[floa
     return parts
 
 
+def _seat_base(car: Build, label: str, at_: tuple[float, float], width: float, depth: float, top: float) -> bpy.types.Object:
+    """The frame a seat cushion sits on: up to 10 cm tall under ``top``, standing on the floor where that is less."""
+    height = min(0.10, max(top - car.spec.interior.floor_z - 0.01, 0.02))
+    return box(car, car.name('seat', label, 'base'), (*at_, top - 0.5 * height), (width, depth, height), car.mat['dark'], bevel=0.01)
+
+
 def _back(car: Build, name: str, x: float, s: float, foot: float, size: Sequence[float], pleats: int) -> list[bpy.types.Object]:
     """A seat back standing on its foot at ``(x, s, foot)`` and leaning rearward by ``Interior.recline`` about it."""
     lean = math.radians(car.spec.interior.recline)
@@ -147,12 +153,12 @@ def _seats(car: Build) -> None:
                 for side in (-1, 1):
                     _tag(box(car, car.name('seat', label, 'bolster%+d' % side), (x + side * 0.23, y - 0.02, z + 0.08), (0.06, 0.46, 0.10),
                              car.mat['seat'], bevel=0.025, subdivide=1))
-                _tag(box(car, car.name('seat', label, 'base'), (x, y + 0.02, z - 0.12), (0.42, 0.42, 0.10), car.mat['dark'], bevel=0.01))
+                _tag(_seat_base(car, label, (x, y + 0.02), 0.42, 0.42, z - 0.07))
             continue
         label = 'front' if row == 0 else 'rear'
         _tag(_cushion(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), pleats=9))
         _tag(_back(car, car.name('seat', label, 'back'), 0.0, s + 0.24, z, (width, 0.13, back_h), 9))
-        _tag(box(car, car.name('seat', label, 'base'), (0.0, y + 0.02, z - 0.13), (width - 0.06, 0.44, 0.10), car.mat['dark'], bevel=0.01))
+        _tag(_seat_base(car, label, (0.0, y + 0.02), width - 0.06, 0.44, z - 0.08))
         if row > 0:
             for side in (-1, 1):
                 _tag(box(car, car.name('armrest', 'rear%+d' % side), (side * (inside.half_width - 0.05), y - 0.05, z + 0.17),

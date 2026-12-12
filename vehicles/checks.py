@@ -62,6 +62,10 @@ def watching() -> Iterator[list[str]]:
         vehicles.cabin.apply_boolean = real
 
 
+#: The most triangles a car's undercarriage may have: it is seldom in view.
+CHASSIS_BUDGET = 500
+
+
 def _openings(car, tree_of, cast) -> tuple[list, list]:
     """What stands in the way of the left side's door openings, and where a shut line between two doors has no post behind it."""
     from vehicles.doors import leaves
@@ -172,6 +176,27 @@ def _pillar_faults(car, tree_of, cast) -> tuple[list, list, list]:
     return short, missing_at, sheets
 
 
+def _bare_underside(car) -> list:
+    """The points under the car, ``(x, s)``, from which something other than its undercarriage or a wheel is seen: paint,
+    the inside of the cabin, or nothing at all."""
+    import bpy
+    spec, w = car.spec, car.spec.wheels
+    graph = bpy.context.evaluated_depsgraph_get()
+    wide = w.track - 0.5 * w.width - 0.1
+    found = []
+    for s in np.linspace(0.35, spec.body.length - 0.35, 40):
+        for x in np.linspace(-wide, wide, 9):
+            hit, _at, _normal, index, ob, _matrix = bpy.context.scene.ray_cast(graph, (x, car.y(s), -1.0), (0.0, 0.0, 1.0))
+            if hit and ob.name.startswith((car.name('chassis'), car.name('wheel'))):
+                continue
+            if hit:
+                me = ob.evaluated_get(graph).data
+                if getattr(me, 'materials', None) and me.materials[me.polygons[index].material_index].name == car.name('underside'):
+                    continue
+            found.append((round(float(x), 2), round(float(s), 2), ob.name if hit else 'nothing'))
+    return found
+
+
 def measure(car, early: list[str]) -> dict:
     """The built car's shapes, as JSON-ready data. ``early`` is what :func:`watching` gathered."""
     import bmesh
@@ -230,6 +255,9 @@ def measure(car, early: list[str]) -> dict:
                 holes.append((round(s, 2), round(z, 2)))
     found['holes'] = holes
     found['doorway'], found['posts'] = _openings(car, tree_of, cast)
+    found['bare_underside'] = _bare_underside(car)
+    found['chassis_triangles'] = sum(len(p.vertices) - 2 for ob in car.visible() if ob.name.startswith(car.name('chassis'))
+                                     for p in ob.data.polygons)
     found['door_tops'], found['broken_posts'], found['sheets'] = _pillar_faults(car, tree_of, cast)
     found['ledges'] = _ledges(car)
     mesh = car.collection.objects[car.name('tub')].data
@@ -414,6 +442,10 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     check('each door comes up to its window', not found['door_tops'], found['door_tops'][:6], 'vehicles.doors: the rail on the door')
     check('the pillar between the doors is one piece from floor to roof', not found['broken_posts'], found['broken_posts'][:8],
           'vehicles.doors: the post behind the shut line')
+    check('the underside is an undercarriage', not found['bare_underside'],
+          '%d points, such as %s' % (len(found['bare_underside']), found['bare_underside'][:4]), 'vehicles.chassis')
+    check('the undercarriage is very low polygon', found['chassis_triangles'] <= CHASSIS_BUDGET,
+          '%d triangles, budget %d' % (found['chassis_triangles'], CHASSIS_BUDGET), 'vehicles.chassis')
     check('pillars are solid', not found['sheets'], found['sheets'], 'vehicles.solids.loft for every pillar')
     check('each post runs into the window pillar above it', not found['ledges'], found['ledges'],
           'vehicles.doors: the head of the post')

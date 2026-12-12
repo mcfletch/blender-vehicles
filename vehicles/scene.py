@@ -21,6 +21,7 @@ MATERIALS: dict[str, dict[str, Any]] = {
     'well': dict(colour=(0.01, 0.01, 0.01, 1), rough=0.9),
     'rubber': dict(colour=(0.02, 0.02, 0.02, 1), rough=0.8),
     'whitewall': dict(colour=(0.85, 0.83, 0.76, 1), rough=0.6),
+    'underside': dict(colour=(0.012, 0.012, 0.012, 1), rough=0.85),
     'dark': dict(colour=(0.015, 0.015, 0.015, 1), rough=0.7),
     'steel': dict(colour=(0.25, 0.25, 0.26, 1), rough=0.35, metal=1.0),
     'lens_clear': dict(colour=(0.9, 0.92, 0.95, 1), rough=0.02, alpha=0.35, emission=(1.0, 0.92, 0.8, 1)),

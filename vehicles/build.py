@@ -14,6 +14,7 @@ import bpy
 
 from vehicles.body import arches, tub
 from vehicles.cabin import cabin
+from vehicles.chassis import chassis
 from vehicles.doors import doors
 from vehicles.dressing import dressing
 from vehicles.interior import furnish, hollow
@@ -31,7 +32,8 @@ Fittings = Callable[[Build, bpy.types.Object], list[bpy.types.Object]]
 
 def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.types.Object]:
     """Build ``spec``: the body and its wheel openings, the greenhouse and its glass, the interior, the wheels, the car's own
-    fittings, the grille and bumpers, the standard trim, and the doors cut from the body last. Returns the build and the body."""
+    fittings, the grille and bumpers, the standard trim and undercarriage, and the doors cut from the body last. Returns the build
+    and the body."""
     car = Build(spec)
     car.clear()
     studio()
@@ -53,6 +55,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     bumper(car, car.name('bumper', 'rear'), False)
     trim(car, body)
     dressing(car, body)
+    chassis(car, body)
     for door in doors(car, body, carried):
         door['group'] = 'door.' + door.name.rsplit('.', 1)[-1]
     for part in rear_view_mirror(car):
