@@ -190,8 +190,9 @@ def _bare_underside(car) -> list:
             if hit and ob.name.startswith((car.name('chassis'), car.name('wheel'))):
                 continue
             if hit:
+                dark = (car.name('underside'), car.name('well'))
                 me = ob.evaluated_get(graph).data
-                if getattr(me, 'materials', None) and me.materials[me.polygons[index].material_index].name == car.name('underside'):
+                if getattr(me, 'materials', None) and me.materials[me.polygons[index].material_index].name in dark:
                     continue
             found.append((round(float(x), 2), round(float(s), 2), ob.name if hit else 'nothing'))
     return found

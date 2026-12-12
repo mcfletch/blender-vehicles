@@ -28,16 +28,21 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     length = spec.body.length
     between = w.track - 0.5 * w.width - 0.08              # the pan's half-width where a wheel is beside it
 
+    first = w.front_s - w.radius                                  # the pan runs over both wheel openings
+    last = min(max(w.rear_s + w.radius, spec.interior.span[1] + 0.15), length - 0.22)   # and under all the floor
+
     def belly(s: float) -> float:
-        return min(at(spec.body.bottom, s), spec.interior.floor_z - 0.035)
+        """The height things are hung from at ``s``: the body's bottom line, and under the cabin's floor between the wheels."""
+        line = at(spec.body.bottom, s)
+        return min(line, spec.interior.floor_z - 0.035) if first <= s <= last else line
 
     def half(s: float) -> float:
         by_wheel = any(abs(s - axle) < w.radius + 0.08 for axle in (w.front_s, w.rear_s))
         return between if by_wheel else max(between, at(spec.body.half_width, s) - 0.09)
 
     steps = [edge for axle in (w.front_s, w.rear_s) for edge in (axle - w.radius - 0.08, axle + w.radius + 0.08)]
-    stations = sorted({0.22, length - 0.22, 0.5 * (w.front_s + w.rear_s),
-                       *(s + d for s in steps for d in (-0.005, 0.005) if 0.22 < s + d < length - 0.22)})
+    stations = sorted({first, last, 0.5 * (first + last),
+                       *(s + d for s in steps for d in (-0.005, 0.005) if first < s + d < last)})
     rings = [[(x, car.y(s), belly(s) + z) for x, z in
               ((-half(s), 0.0), (half(s), 0.0), (half(s), 0.012), (-half(s), 0.012))] for s in stations]
     parts = [loft(car, car.name('chassis', 'pan'), rings, dark)]
@@ -67,10 +72,11 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     for side, label in ((-1, 'left'), (1, 'right')):
         block('rail.' + label, 0.5 * (w.front_s + w.rear_s), side * (between - 0.06), (0.07, w.rear_s - w.front_s, 0.045))
 
-    sill = spec.interior.floor_z + 0.03
     body.data.materials.append(dark)
     slot = len(body.data.materials) - 1
     for face in body.data.polygons:
-        if face.normal.z < -0.75 and face.center.z < sill:
+        s = min(max(spec.nose_y - face.center.y, 0.0), length)
+        overhang = not first <= s <= last                          # where the body rolls up to meet a bumper
+        if face.normal.z < (-0.4 if overhang else -0.6) and face.center.z < w.axle_z + 0.2:
             face.material_index = slot
     return parts
