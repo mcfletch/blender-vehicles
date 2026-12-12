@@ -92,16 +92,17 @@ WHEELS = Wheels(
 CABIN = Cabin(
     roof_line=P.line([(442, 384), (460, 377.5), (480, 374.5), (520, 372), (580, 371), (650, 372), (700, 374.5), (740, 379),
                       (781, 389)]),
+    header_plan=2.4, foot_plan=2.2,        # the windshield wraps across its whole width
     windshield=(P.point(348, 464), P.point(442, 384)),
-    a_pillar=(P.point(403, 476), P.point(468, 394)),
-    eave=P.line([(468, 394), (490, 389), (540, 387), (620, 387), (700, 390), (776, 397)]),
-    side_window=P.line([(426, 473), (462, 426), (485, 401), (510, 398), (600, 397), (695, 398), (716, 408), (742, 440),
+    a_pillar=(P.point(424, 476), P.point(486, 394)),
+    eave=P.line([(486, 394), (505, 390), (540, 387), (620, 387), (700, 390), (776, 397)]),
+    side_window=P.line([(447, 473), (481, 426), (503, 401), (525, 398), (600, 397), (695, 398), (716, 408), (742, 440),
                         (766, 476)]),
     backlight=(P.point(866, 464), P.point(782, 397)),
     back_corner=P.s(858),
     foot_z=P.z(475),
-    belt_half_width=P.table([(403, 0.725), (500, 0.74), (750, 0.74), (866, 0.70)]),
-    eave_half_width=P.table([(468, 0.61), (600, 0.63), (700, 0.625), (776, 0.59)]),
+    belt_half_width=P.table([(424, 0.725), (500, 0.74), (750, 0.74), (866, 0.70)]),
+    eave_half_width=P.table([(486, 0.61), (600, 0.63), (700, 0.625), (776, 0.59)]),
     # the post between the front and rear windows
     pillars=(((P.s(573), P.s(592)), (P.s(573), P.s(592))),),
     brow=0.09,
@@ -120,8 +121,8 @@ SPEC = Spec(
     wheels=WHEELS,
     cabin=CABIN,
     doors=Doors(
-        front=P.s(405), front_foot=P.s(378), rear=P.s(580), bottom_z=P.z(614), top_z=P.z(393), hinge_s=P.s(378), hinge_z=0.7,
-        handle=P.line([(535, 498), (553, 497), (572, 496)]), mirror_s=P.s(430), corner=0.04,
+        front=P.s(425), front_foot=P.s(378), rear=P.s(580), bottom_z=P.z(614), top_z=P.z(393), hinge_s=P.s(378), hinge_z=0.7,
+        handle=P.line([(535, 498), (553, 497), (572, 496)]), mirror_s=P.s(450), corner=0.04,
         second=RearDoor(
             outline=[P.point(px, py) for px, py in
                      ((581, 393), (712, 393), (770, 474), (769, 512), (758, 528), (739, 543), (723, 561), (713, 585), (708, 614),
@@ -129,7 +130,7 @@ SPEC = Spec(
             hinge_s=P.s(586), handle=P.line([(712, 497), (732, 496), (752, 495)]),
         ),
     ),
-    interior=Interior(seat_style='bucket', upholstery='leather', headrests=True, wheel_style='classic', shifter='floor', pedals=2,
+    interior=Interior(seat_style='bucket', upholstery='leather', headrests=True, wheel_style='padded', shifter='floor', pedals=2,
                       span=(P.s(410) - 0.38, P.s(862)), cut_top=0.99, half_width=0.755, seats=(P.s(525), P.s(700)),
                       dash_s=P.s(410), dash_z=P.z(487), wheel_s=P.s(525) - 0.21, wheel_z=P.z(496), floor_z=0.33,
                       seat_height=0.15, eye_height=0.73, wheel_radius=0.20,

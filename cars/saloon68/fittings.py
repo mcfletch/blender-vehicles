@@ -11,7 +11,7 @@ from mathutils import Vector
 from cars.saloon68 import PICTURE as P
 from cars.saloon68 import SPEC
 from vehicles.greenhouse import Greenhouse
-from vehicles.parts import arch_lip, dome, lamp, lathe, rotation_to, spear, tube
+from vehicles.parts import arch_lip, dome, fuel_flap, lamp, lathe, rotation_to, spear, tube
 from vehicles.scene import Build
 from vehicles.surface import face
 
@@ -52,12 +52,10 @@ def fittings(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
         marker.data.materials[0] = car.mat['lens_amber']
         waist = [P.point(px, py) for px, py in ((106, 528), (200, 520), (300, 516), (372, 515))]
         spear(car, body, car.name('waist', label), side, waist, radius=0.008)
-        flap = [P.point(px, py) for px, py in ((803, 485), (838, 485), (840, 516), (805, 516), (803, 485))]
-        line = spear(car, body, car.name('flap', label), side, flap, radius=0.003)
-        line.data.materials[0] = car.mat['dark']
         for axle, arch in (('front', SPEC.wheels.front_arch), ('rear', SPEC.wheels.rear_arch)):
             arch_lip(car, body, car.name('lip', axle, label), [(s, z_arch + 0.02) for s, z_arch in arch[2:-2]], side, radius=0.012)
             _trim_ring(car, axle, label, side)
+    fuel_flap(car, body, [P.point(px, py) for px, py in ((803, 485), (838, 485), (840, 516), (805, 516), (803, 485))])
     _mascot(car)
     _walnut(car)
     _lid(car)
