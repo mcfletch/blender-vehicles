@@ -13,7 +13,7 @@ SOUND: dict = {
     'broken_posts': [], 'bare_underside': [], 'chassis_triangles': 100, 'sheets': [], 'ledges': [], 'cut_under_smoothing': [],
     'ends': [0.1, 0.1], 'buried': {}, 'twist': [0.0], 'folded': [0.0], 'wheel_touches': [], 'wheel_clearance': 0.1, 'recline': {},
     'lights': [], 'lamps': {}, 'dials': ['speed', 'fuel'], 'footwell': [0.5], 'short_frames': [], 'open_panels': [],
-    'door_clashes': [], 'bay_glass': [],
+    'door_clashes': [], 'bay_glass': [], 'bridged_lines': [], 'handles_off': [], 'uncarried': [], 'window_gaps': [],
 }
 
 
@@ -34,3 +34,7 @@ def test_each_fault_of_a_door_or_a_load_bay_is_found() -> None:
     assert _failed(open_panels=['van.door.left.panel']) == {'door panels are solid'}
     assert _failed(door_clashes=[('slide_right', 1.0, 4)]) == {'a sliding door runs clear of the body'}
     assert _failed(bay_glass=['van.glass.side']) == {'the load bay is blind'}
+    assert _failed(bridged_lines=[('slide_right', 3.0, 1.7)]) == {'every door\'s shut line reads all round'}
+    assert _failed(handles_off=[('slide_right', 0.1)]) == {'the sliding door\'s handle is level with the cab door\'s'}
+    assert _failed(uncarried=[('slide_right', [1.2])]) == {'an open sliding door is carried at two heights or more'}
+    assert _failed(window_gaps=[('left', 1.9, 1.7)]) == {'each framed door is closed round its window'}

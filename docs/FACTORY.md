@@ -54,6 +54,9 @@ and two tail lamps hanging off the sides.
 - a framed door short of the top of its frame, a door panel that is not a closed
   solid, a sliding door that meets the body on its way back, or glass behind the
   bulkhead of a load bay;
+- a shut line bridged anywhere round a door, a sliding door's handle off the
+  height of the cab door's, or an open sliding door not held by its arms on
+  their tracks at two heights or more;
 - a door or pillar that is not solid: a door stopping short of the foot of its
   window, the pillar between two doors broken anywhere from floor to roof, or a
   pillar that is a sheet;

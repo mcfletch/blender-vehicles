@@ -14,6 +14,7 @@ from vehicles.greenhouse import FRONT, MIDDLE, PILLAR_DEPTH, Greenhouse
 from vehicles.openings import barn_outline
 from vehicles.panels import split, thicken
 from vehicles.parts import tube
+from vehicles.profile import inset_polygon
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, apply_modifiers, loft, mesh_object
 
@@ -131,7 +132,11 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
                        and side_glass[-1, k][2] - c.foot_z > 0.004]
             if len(columns) < 2:
                 continue
-            first, last = stations[columns[0]], stations[columns[-1]]
+            # out to the next column with no glass, so that the sliver sloping down to it belongs to the pane
+            low, high = columns[0], columns[-1]
+            low -= bool(low > 0 and side_glass[-1, low - 1][2] - c.foot_z <= 0.004)
+            high += bool(high + 1 < len(stations) and side_glass[-1, high + 1][2] - c.foot_z <= 0.004)
+            first, last = stations[low], stations[high]
             pane = _patch(car, whole, car.name('glass', part + label),
                           lambda f, patch=patch, first=first, last=last: (f.material_index == patch and
                                                                           first - 1e-3 < car.spec.nose_y - f.calc_center_median().y < last),
@@ -162,6 +167,16 @@ def _door_panels(car: Build, shell: bpy.types.Object, door_parts: dict[str, list
             thicken(piece, depth, car.mat[inner])
             door_parts.setdefault(key, []).append(piece)
 
+    def opened(key: str, outline, panel, project, lift, across) -> bpy.types.Object | None:
+        """The door's share of the wall, the ``panel`` outline, out of the whole ``outline`` cut from the shell: what lies
+        between the two is the shut line."""
+        hole = split(car, shell, car.name('cut.opening', key), outline, project, lift, across)
+        if hole is None:
+            return None
+        piece = split(car, hole, car.name('door', key, 'panel'), panel, project, lift, across)
+        bpy.data.objects.remove(hole)
+        return piece
+
     def side_of(sign: int):
         return lambda p: (nose - p.y, p.z) if sign * p.x > 0.4 else None
 
@@ -169,18 +184,18 @@ def _door_panels(car: Build, shell: bpy.types.Object, door_parts: dict[str, list
         for leaf in leaves(car, label):
             if not leaf.frame:
                 continue
-            panel = split(car, shell, car.name('door', leaf.key, 'panel'), leaf.panel, side_of(side),
-                          lambda q, side=side: Vector((side * 0.9, nose - q[0], q[1])), Vector((1.0, 0.0, 0.0)))
+            panel = opened(leaf.key, leaf.outline, leaf.panel, side_of(side),
+                           lambda q, side=side: Vector((side * 0.9, nose - q[0], q[1])), Vector((1.0, 0.0, 0.0)))
             take(leaf.key, panel, *_lining_of(leaf))
     barn = spec.doors.barn
     if barn is None:
         return
     for side, label in ((-1, 'left'), (1, 'right')):
         key = 'barn_' + label
-        outline = barn_outline(barn, side, spec.doors.gap * 2)
-        panel = split(car, shell, car.name('door', key, 'panel'), outline,
-                      lambda p: (p.x, p.z) if nose - p.y > spec.body.length - 0.6 else None,
-                      lambda q: Vector((q[0], nose - spec.body.length, q[1])), Vector((0.0, 1.0, 0.0)))
+        outline = barn_outline(barn, side, 0.0)
+        panel = opened(key, outline, inset_polygon(outline, spec.doors.gap),
+                       lambda p: (p.x, p.z) if nose - p.y > spec.body.length - 0.6 else None,
+                       lambda q: Vector((q[0], nose - spec.body.length, q[1])), Vector((0.0, 1.0, 0.0)))
         take(key, panel, 0.03, 'paint')
 
 

@@ -10,10 +10,10 @@ import pytest
 from cars.coupe50 import SPEC
 from vehicles.bay import LINING, STIFFENER, back_at, bulkhead_outline, roof_at, stiffener_stations
 from vehicles.greenhouse import Greenhouse
-from vehicles.openings import barn_outline, door_keys, door_outline, floor_height, inside, motion, pose, side_openings
+from vehicles.openings import barn_outline, door_keys, door_outline, floor_height, inside, level_handle, motion, pose, side_openings
 from vehicles.spec import BarnDoors, LoadBay, SlidingDoor
 
-SLIDE = SlidingDoor(outline=[(2.0, 0.5), (3.0, 0.5), (3.0, 1.8), (2.0, 1.8)], handle=[(2.1, 1.0), (2.2, 1.0)], travel=0.9,
+SLIDE = SlidingDoor(outline=[(2.0, 0.5), (3.0, 0.5), (3.0, 1.8), (2.0, 1.8)], handle_s=2.15, travel=0.9,
                     out=0.08)
 BARN = BarnDoors(half_width=0.6, bottom_z=0.6, top_z=1.8, corner=0.05, open_degrees=100.0)
 VAN = replace(SPEC, doors=replace(SPEC.doors, slide=SLIDE, barn=BARN))
@@ -112,3 +112,9 @@ def test_the_load_bays_stiffeners_stand_inside_the_back_of_the_shell() -> None:
         z = roof_at(house, float(x), last) - LINING
         assert last + STIFFENER <= back_at(house, float(x), z) - 0.005
     assert back.shape[0] > 1 and back_at(house, 0.0, van.cabin.foot_z) == pytest.approx(back[0, back.shape[1] // 2, 1])
+
+
+def test_a_sliding_doors_handle_is_the_front_doors_moved_along() -> None:
+    line = level_handle(SPEC.doors, 3.0)
+    assert [z for _s, z in line] == [z for _s, z in SPEC.doors.handle]
+    assert 0.5 * (min(s for s, _z in line) + max(s for s, _z in line)) == pytest.approx(3.0)

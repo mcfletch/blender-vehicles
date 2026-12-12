@@ -191,3 +191,13 @@ def test_a_rounded_back_turns_into_the_walls() -> None:
     (inner_x, inner_s, _), (x, s, _) = row[-2], row[-1]
     assert abs(s - inner_s) > 2 * abs(x - inner_x)       # all but running fore and aft where it meets the side
     assert s == pytest.approx(cabin.back_corner)
+
+
+def test_a_window_ending_upright_has_a_column_either_side_of_its_edge() -> None:
+    cabin = importlib.import_module('cars.fullvan75').SPEC.cabin
+    house = Greenhouse(cabin)
+    end = cabin.side_window[-1][0]
+    stations = house.stations()
+    inner, outer = max(s for s in stations if s < end), min(s for s in stations if s > end)
+    assert outer - inner < 0.005
+    assert house.window_top(inner) > cabin.foot_z + 0.3 and house.window_top(outer) == cabin.foot_z

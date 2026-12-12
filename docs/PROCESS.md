@@ -207,14 +207,22 @@ Doors:
 - `Doors.framed=True` makes a door that reaches above the belt: it takes the
   greenhouse's wall inside its outline, with its glass, and the doorway is cut
   to `top_z`.
-- `Doors.slide` is a `SlidingDoor`: its `outline`, its `handle`, the `sides` it
-  is on (`('right',)` by default), how far it runs back (`travel`, 0.8), how far
-  it steps out first (`out`, 0.08) and the height of its track on the body
-  behind it (`track_z`). `out` has to clear the body the door runs past, which
-  the gate checks.
+- `Doors.slide` is a `SlidingDoor`: its `outline`, `handle_s` (the middle of its
+  handle, which has the front door's height and shape), the `sides` it is on
+  (`('right',)` by default), how far it runs back (`travel`, 0.8), how far it
+  steps out first (`out`, 0.08) and the height of its track on the body behind
+  it (`track_z`). `out` has to clear the body the door runs past, which the gate
+  checks. The door hangs from a track at the head of its opening, one at the sill
+  and, with `track_z`, one on the rear quarter, each with a roller arm
+  (`<car>.door.slide_right.arm.top`, `sill`, `middle`) that moves with the door.
+  Where the opening is cut short at its lower rear corner, the sill arm reaches
+  ahead of the door so that its roller stays on the track.
 - `Doors.barn` is a `BarnDoors`, two doors in the tail parted on the centre
   line: `half_width`, `bottom_z`, `top_z`, `corner` (0.06), `open_degrees`
   (100) and `handle_z` (1.1).
+
+Every door has a shut line round its whole outline, `Doors.gap` wide, in the
+greenhouse as in the body.
 
 The nodes are `<car>.door.slide_right`, `barn_left` and `barn_right`.
 

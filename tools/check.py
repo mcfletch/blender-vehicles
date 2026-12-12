@@ -89,7 +89,7 @@ def main(argv: list[str]) -> int:
     sheet.main([args.car, '--out', out])
     with open(os.path.join(out, 'report.json')) as handle:
         shot = [os.path.basename(path)[:-4] for path in json.load(handle)['views']]
-    names = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open', 'doors_open_right',
+    names = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open', 'doors_open_right', 'doors_open_slide',
              'doors_open_rear', 'underside')
     closeups = [(name, sheet.on_white(os.path.join(out, name + '.png'))) for name in names if name in shot]
     sheet.grid(closeups, 2, 720).save(os.path.join(out, 'closeups.jpg'), quality=90)

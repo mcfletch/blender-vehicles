@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from vehicles.greenhouse import PILLAR_DEPTH, Greenhouse
-from vehicles.openings import barn_outline, door_outline, side_openings
+from vehicles.openings import barn_outline, door_outline, level_handle, side_openings
 from vehicles.parts import onto_body, side_mirror, tube
 from vehicles.profile import Point, along, at, inset_polygon
 from vehicles.scene import Build
@@ -45,7 +45,8 @@ def leaves(car: Build, label: str) -> list[Door]:
     out = []
     for key, outline in side_openings(car.spec, label):
         if key.startswith('slide_'):
-            out.append(Door(key, 'slide', outline, inset_polygon(outline, d.gap), min(s for s, _z in outline), d.slide.handle, True))
+            handle = level_handle(d, d.slide.handle_s)
+            out.append(Door(key, 'slide', outline, inset_polygon(outline, d.gap), min(s for s, _z in outline), handle, True))
         elif key.startswith('rear_'):
             out.append(Door(key, 'hinge', outline, inset_polygon(outline, d.gap), d.second.hinge_s, d.second.handle))
         else:
@@ -147,21 +148,62 @@ def _placed(car: Build, door: bpy.types.Object, hinge: Vector) -> bpy.types.Obje
     return door
 
 
+#: How far above the sill's edge or below the head of a sliding door's opening its roller arm runs.
+ARM_INSET = 0.03
+
+
 def _track(car: Build, body: bpy.types.Object, leaf: Door, side: int) -> list[bpy.types.Object]:
-    """The track a sliding door runs in, along the body behind its opening, and returns the door's roller arm in it."""
+    """What a sliding door hangs from, and returns its parts that travel with it: a track along the head of the opening and one
+    along its sill, each with a roller arm to the door's front corner, and, where the spec gives it a height, a track on the
+    body behind the door with an arm from its rear edge. A track is ``track.<key>.<top|sill|middle>``; an arm and its roller
+    are ``door.<key>.arm.<the same>`` and ``door.<key>.roller.<the same>``."""
     slide = car.spec.doors.slide
-    if leaf.kind != 'slide' or slide is None or slide.track_z is None:
+    if leaf.kind != 'slide' or slide is None:
         return []
-    end = max(_crossings(leaf.outline, slide.track_z), default=max(s for s, _z in leaf.outline))
-    run = along([(end + 0.02, slide.track_z), (min(end + slide.travel, car.spec.body.length - 0.25), slide.track_z)], 24)
-    for name, lift, radius in (('track', 0.004, 0.016), ('track.lip', 0.014, 0.006)):
-        points = onto_body(car, body, run, side, lift)
-        points = [(x, y, z + (0.016 if name == 'track.lip' else 0.0)) for x, y, z in points]
-        tube(car, car.name(name, leaf.key), points, radius, car.mat['dark'], profile=True)
-    grip = onto_body(car, body, [(end - 0.05, slide.track_z)], side, 0.012)
-    if not grip:
-        return []
-    return [box(car, car.name('door', leaf.key, 'roller'), grip[0], (0.03, 0.09, 0.035), car.mat['dark'], bevel=0.008)]
+    window = Greenhouse(car.spec.cabin)
+
+    def skin(s: float, z: float) -> float:
+        if z >= car.spec.cabin.foot_z:
+            return float(window.x(s, z))
+        hit = onto_body(car, body, [(s, z)], side, 0.0)
+        return abs(hit[0][0]) if hit else at(car.spec.body.half_width, s)
+
+    low, high = min(z for _s, z in leaf.outline), max(z for _s, z in leaf.outline)
+    carried: list[bpy.types.Object] = []
+
+    def arm(level: str, anchor: tuple[float, float, float], roller: tuple[float, float, float]) -> None:
+        """An arm from ``anchor`` in the door to the ``roller``, each ``(out, s, z)``."""
+        elbow = (roller[0], 0.5 * (anchor[1] + roller[1]), roller[2])
+        points = [(side * x, car.y(s), z) for x, s, z in (anchor, elbow, roller)]
+        carried.append(tube(car, car.name('door', leaf.key, 'arm', level), points, 0.016, car.mat['steel']))
+        x, s, z = roller
+        carried.append(box(car, car.name('door', leaf.key, 'roller', level), (side * x, car.y(s), z), (0.034, 0.07, 0.028),
+                           car.mat['dark'], bevel=0.007))
+
+    for level, z, rise in (('top', high - 0.012, -ARM_INSET + 0.012), ('sill', low + 0.012, ARM_INSET - 0.012)):
+        span = _crossings(leaf.outline, z)
+        front, end = min(span), max(span)
+        corner = front + 0.045
+        # where the opening is cut short behind, the arm reaches forward of the door so that its roller stays on the track
+        roller = min(corner, end - 0.05 - slide.travel)
+        run = np.linspace(min(front, roller) - 0.02, roller + slide.travel + 0.03, 16)
+        inboard = [skin(max(float(s), front + 0.02), z) - 0.05 for s in run]      # ahead of the door the body is cut away
+        tube(car, car.name('track', leaf.key, level), [(side * x, car.y(float(s)), z) for x, s in zip(inboard, run)], 0.012,
+             car.mat['dark'], profile=True)
+        x = skin(corner, z + rise)
+        # shut, the roller is as far inboard of its track as the door has yet to step out
+        arm(level, (x - 0.02, corner + 0.04, z + rise), (skin(max(roller, front + 0.02), z) - 0.05 - slide.out, roller, z + rise))
+    if slide.track_z is None:
+        return carried
+    z = slide.track_z
+    end = max(_crossings(leaf.outline, z), default=max(s for s, _z in leaf.outline))
+    run = along([(end + 0.02, z), (min(end + slide.travel + 0.03, car.spec.body.length - 0.14), z)], 24)
+    for name, lift, radius, rise in (('middle', 0.004, 0.016, 0.0), ('middle.lip', 0.014, 0.006, 0.016)):
+        points = [(x, y, height + rise) for x, y, height in onto_body(car, body, run, side, lift)]
+        tube(car, car.name('track', leaf.key, name), points, radius, car.mat['dark'], profile=True)
+    roller = end - 0.03
+    arm('middle', (skin(end - 0.09, z) - 0.02, end - 0.09, z), (skin(end + 0.03, z) + 0.004 - slide.out, roller, z))
+    return carried
 
 
 def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carried: list[bpy.types.Object]) -> bpy.types.Object:
@@ -201,8 +243,8 @@ def _barn_doors(car: Build, body: bpy.types.Object, carried: dict[str, list[bpy.
     whole = []
     for side, label in ((-1, 'left'), (1, 'right')):
         key = 'barn_' + label
-        outline = barn_outline(barn, side, spec.doors.gap * 2)
-        panel = front_prism(car, 'cut.doorpanel.' + key, inset_polygon(outline, 1e-4), s0, s1, car.mat['paint'])
+        outline = inset_polygon(barn_outline(barn, side, 0.0), spec.doors.gap)
+        panel = front_prism(car, 'cut.doorpanel.' + key, outline, s0, s1, car.mat['paint'])
         door = copy_object(car, body, car.name('door', key))
         apply_boolean(car, door, panel, 'INTERSECT')
         whole.append((key, side, door))

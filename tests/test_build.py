@@ -163,10 +163,11 @@ def test_a_game_recolours_a_car_through_the_materials_the_manifest_names(exporte
     assert painted == [vehicle['paint']['body']]
 
 
-def test_a_van_ships_its_sliding_and_barn_doors_with_how_each_moves(tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize('van', ['cargovan75', 'fullvan75'])
+def test_a_van_ships_its_sliding_and_barn_doors_with_how_each_moves(van: str, tmp_path: pathlib.Path) -> None:
     subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
-                    'cargovan75', '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
-    document, _binary = glb.read(str(tmp_path / 'cargovan75.glb'))
+                    van, '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
+    document, _binary = glb.read(str(tmp_path / (van + '.glb')))
     nodes = document['nodes']
     vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
     doors = {door['node'].split('.', 2)[2]: door for door in vehicle['doors']}

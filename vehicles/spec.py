@@ -207,11 +207,11 @@ class Rack:
 @dataclass
 class SlidingDoor:
     """A door that steps ``out`` from the side and runs ``travel`` metres rearward along it: its opening's outline on the side view,
-    ``(s, z)``, the line of its handle, and the side or sides of the car that have one. ``track_z`` is the height of the track
+    ``(s, z)``, where its handle is, and the side or sides of the car that have one. ``track_z`` is the height of the track
     it runs in along the body behind it; None for no track to be seen."""
 
     outline: Sequence[Point]
-    handle: Sequence[Point]
+    handle_s: float                     # the middle of its handle, which is level with and like the front door's
     sides: Sequence[str] = ('right',)
     travel: float = 0.8
     out: float = 0.08

@@ -146,11 +146,16 @@ class Greenhouse:
         """The s of each wall column."""
         # the columns under the eave crowd towards its ends, where the brows turn the roof down
         ease = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, MIDDLE))
-        ease = 0.5 * (ease + np.linspace(0, 1, MIDDLE))
+        if self.c.back_plan is None:        # a rounded back turns further under its brow, and takes the columns closer still
+            ease = 0.5 * (ease + np.linspace(0, 1, MIDDLE))
         middle = self.a_top + (self.eave_end - self.a_top) * ease
         if self.c.snap_window:
+            points = [s for s, _z in self.c.side_window]
+            for k in range(1, len(points)):             # an upright edge takes a column each side of it
+                if abs(points[k] - points[k - 1]) < 1e-3:
+                    points[k - 1], points[k] = points[k] - 0.001, points[k] + 0.001
             taken: set[int] = set()
-            for s, _z in self.c.side_window:
+            for s in points:
                 if not self.a_top < s < self.eave_end:
                     continue
                 k = min((k for k in range(1, MIDDLE - 1) if k not in taken), key=lambda k: abs(middle[k] - s))

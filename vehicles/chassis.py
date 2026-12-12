@@ -28,8 +28,9 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     length = spec.body.length
     between = w.track - 0.5 * w.width - 0.08              # the pan's half-width where a wheel is beside it
 
-    first = w.front_s - w.radius                                  # the pan runs over both wheel openings
-    last = min(max(w.rear_s + w.radius, spec.interior.span[1] + 0.15), length - 0.22)   # and under all the floor
+    openings = [s for arch in (w.front_arch, w.rear_arch) for s, _z in arch]
+    first = min(w.front_s - w.radius, *openings)                  # the pan runs over both wheel openings
+    last = min(max(w.rear_s + w.radius, *openings, spec.interior.span[1] + 0.15), length - 0.22)    # and under all the floor
 
     def belly(s: float) -> float:
         """The height things are hung from at ``s``: the body's bottom line, and under the cabin's floor between the wheels."""

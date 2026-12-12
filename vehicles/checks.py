@@ -176,6 +176,131 @@ def _door_faults(car, graph) -> tuple[list, list, list, list]:
     return short, open_panels, clashes, glass
 
 
+def _shut_lines(car) -> list:
+    """The places round a door at which its shut line is bridged: where a ray at the middle of the gap meets the body, the
+    greenhouse or a door no deeper than the skin beside it, as ``(key, across, z)``. Side doors are seen from their own side and
+    ``across`` is ``s``; barn doors from behind, and it is ``x``."""
+    import bpy
+    from mathutils import Vector
+
+    from vehicles.doors import leaves
+    from vehicles.openings import barn_outline
+    from vehicles.profile import inset_polygon
+    spec, gap = car.spec, car.spec.doors.gap
+    graph = bpy.context.evaluated_depsgraph_get()
+    skin = tuple(car.name(n) for n in ('tub', 'cabin', 'headliner', 'door', 'post'))
+
+    def cast(origin, direction):
+        hit, at_, _normal, _index, ob, _matrix = bpy.context.scene.ray_cast(graph, Vector(origin), Vector(direction))
+        return (at_, ob.name) if hit else (None, '')
+
+    doors = [(leaf.key, side, leaf.outline) for side, label in ((-1, 'left'), (1, 'right')) for leaf in leaves(car, label)]
+    if spec.doors.barn is not None:
+        doors += [('barn_' + label, 0, barn_outline(spec.doors.barn, side, 0.0)) for side, label in ((-1, 'left'), (1, 'right'))]
+    found = []
+    for key, side, outline in doors:
+        rings = [inset_polygon(outline, d) for d in (-0.008, gap / 2, gap + 0.008)]      # beside, in the gap, on the door
+        for k, (a, b) in enumerate(zip(outline, [*outline[1:], outline[0]])):
+            steps = int(np.hypot(b[0] - a[0], b[1] - a[1]) / 0.04)
+            for j in range(1, steps):
+                share = j / steps
+                points = [(np.asarray(r[k]) * (1 - share) + np.asarray(r[(k + 1) % len(r)]) * share) for r in rings]
+                depths, name = [], ''
+                for i, (across, z) in enumerate(points):
+                    if side:
+                        hit, met = cast((2.0 * side, car.y(float(across)), float(z)), (-side, 0.0, 0.0))
+                        depths.append(None if hit is None else side * hit.x)
+                    else:
+                        hit, met = cast((float(across), car.y(spec.body.length + 1.0), float(z)), (0.0, 1.0, 0.0))
+                        depths.append(None if hit is None else car.spec.nose_y - hit.y)
+                    name = met if i == 1 else name
+                beside, inner, door = depths
+                middle = k == len(outline) - 1 and not side              # the two barn doors part on the last edge
+                if inner is None or not name.startswith(skin) or door is None or (beside is None and not middle):
+                    continue
+                surface = door if middle else 0.5 * (beside + door)     # the skin across the gap, on a leaning wall too
+                if abs((door if middle else beside) - door) < 0.03 and inner > surface - 0.004:
+                    found.append((key, round(float(points[1][0]), 2), round(float(points[1][1]), 2)))
+    return found
+
+
+def _handles_off(car) -> list:
+    """Sliding doors whose handle stands higher or lower than the cab door's on the same side, and by how much."""
+    from mathutils import Vector
+
+    heights = {ob.name.split('.')[-2]: np.mean([(ob.matrix_world @ Vector(c)).z for c in ob.bound_box])
+               for ob in car.visible() if ob.name.startswith(car.name('door')) and ob.name.endswith('.handle')}
+    return [(key, round(float(z - heights[key[6:]]), 3)) for key, z in heights.items()
+            if key.startswith('slide_') and abs(z - heights[key[6:]]) > 0.01]
+
+
+def _uncarried(car, graph) -> list:
+    """Sliding doors that, wide open, are not held at two heights or have an arm off its track: each with the heights of the
+    roller arms that do reach from the door to a track."""
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
+
+    from vehicles.openings import door_keys, motion, pose
+
+    def points(ob, moved):
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        out = [moved @ (ob.matrix_world @ v.co) for v in mesh.vertices]
+        faces = [tuple(f.vertices) for f in mesh.polygons]
+        evaluated.to_mesh_clear()
+        return out, faces
+
+    by_name = {ob.name: ob for ob in car.collection.objects}
+    found = []
+    for key in (k for k in door_keys(car.spec) if k.startswith('slide_')):
+        _degrees, (x, y, z) = pose(motion(car.spec, key), 1.0)
+        opened = Matrix.Translation(Vector((x, -z, y)))
+        door = [by_name[n] for n in (car.name('door', key), car.name('door', key, 'panel')) if n in by_name]
+        heights, arms = [], 0
+        for name, ob in by_name.items():
+            if not name.startswith(car.name('door', key, 'arm') + '.'):
+                continue
+            arms += 1
+            track = by_name.get(car.name('track', key, name.rsplit('.', 1)[1]))
+            if track is None:
+                continue
+            arm, _faces = points(ob, opened)
+            reach = [BVHTree.FromPolygons(*points(other, matrix)) for other, matrix in
+                     [(track, Matrix.Identity(4)), *((d, opened) for d in door)]]
+            on_track = min(reach[0].find_nearest(p)[3] for p in arm) < 0.03
+            if on_track and min(tree.find_nearest(p)[3] for tree in reach[1:] for p in arm) < 0.03:
+                heights.append(round(float(sum(p.z for p in arm) / len(arm)), 2))
+        if len(heights) < max(arms, 2) or max(heights) - min(heights) < 0.3:     # and no arm left hanging
+            found.append((key, sorted(heights)))
+    return found
+
+
+def _window_gaps(car) -> list:
+    """The places above the belt inside a framed door's panel where a ray from its side passes through nothing: neither wall
+    nor glass, as ``(key, s, z)``."""
+    import bpy
+    from mathutils import Vector
+
+    from vehicles.doors import leaves
+    from vehicles.profile import inset_polygon
+    graph = bpy.context.evaluated_depsgraph_get()
+    found = []
+    for side, label in ((-1, 'left'), (1, 'right')):
+        for leaf in leaves(car, label):
+            if not leaf.frame:
+                continue
+            outline = inset_polygon(leaf.panel, 0.02)
+            for z in np.arange(car.spec.cabin.foot_z + 0.02, max(z for _s, z in outline), 0.03):
+                crossings = _crossings(outline, z)
+                for start, end in zip(crossings[::2], crossings[1::2]):
+                    for s in np.arange(start, end, 0.015):
+                        origin = Vector((2.0 * side, car.y(float(s)), float(z)))
+                        hit, at_ = bpy.context.scene.ray_cast(graph, origin, Vector((-side, 0.0, 0.0)))[:2]
+                        if not hit or side * at_.x < 0.3:
+                            found.append((leaf.key, round(float(s), 2), round(float(z), 2)))
+    return found
+
+
 def _ledges(car) -> list:
     """Each post between doors whose top stands further out than the foot of the side window above it, and by how much."""
     from vehicles.greenhouse import Greenhouse
@@ -343,6 +468,9 @@ def measure(car, early: list[str]) -> dict:
     found['door_tops'], found['broken_posts'], found['sheets'] = _pillar_faults(car, tree_of, cast)
     found['short_frames'], found['open_panels'], found['door_clashes'], found['bay_glass'] = _door_faults(car, graph)
     found['ledges'] = _ledges(car)
+    found['bridged_lines'], found['handles_off'] = _shut_lines(car), _handles_off(car)
+    found['uncarried'] = _uncarried(car, graph)
+    found['window_gaps'] = _window_gaps(car)
     mesh = car.collection.objects[car.name('tub')].data
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -537,6 +665,16 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     check('door panels are solid', not found['open_panels'], found['open_panels'], 'vehicles.panels: the door\'s share of the wall')
     check('a sliding door runs clear of the body', not found['door_clashes'], found['door_clashes'],
           'SlidingDoor.out further, or the panel shallower')
+    check('every door\'s shut line reads all round', not found['bridged_lines'],
+          '%d places, such as %s' % (len(found['bridged_lines']), found['bridged_lines'][:6]),
+          'vehicles.cabin and vehicles.doors: the gap cut round the door, in the greenhouse as in the body')
+    check('the sliding door\'s handle is level with the cab door\'s', not found['handles_off'], found['handles_off'],
+          'SlidingDoor.handle_s: the height comes from the front door\'s handle')
+    check('an open sliding door is carried at two heights or more', not found['uncarried'], found['uncarried'],
+          'vehicles.doors: the tracks and roller arms')
+    check('each framed door is closed round its window', not found['window_gaps'],
+          '%d places, such as %s' % (len(found['window_gaps']), found['window_gaps'][:6]),
+          'vehicles.cabin: the pane out to the wall beside it')
     check('the load bay is blind', not found['bay_glass'], found['bay_glass'], 'Cabin.side_window ahead of the bulkhead')
     check('each door comes up to its window', not found['door_tops'], found['door_tops'][:6], 'vehicles.doors: the rail on the door')
     check('the pillar between the doors is one piece from floor to roof', not found['broken_posts'], found['broken_posts'][:8],

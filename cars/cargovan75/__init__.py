@@ -127,7 +127,7 @@ SPEC = Spec(
         slide=SlidingDoor(
             outline=[P.point(px, py) for px, py in ((548, 322), (768, 322), (768, 574), (745, 586), (718, 610), (706, 640),
                                                     (698, 662), (548, 662))],
-            handle=P.line([(560, 505), (575, 505), (592, 505)]), travel=0.76, out=0.09, track_z=P.z(509),
+            handle_s=P.s(575), travel=0.76, out=0.09, track_z=P.z(509),
         ),
         barn=BarnDoors(half_width=0.70, bottom_z=0.70, top_z=1.96, corner=0.09, open_degrees=100.0, handle_z=1.16),
     ),

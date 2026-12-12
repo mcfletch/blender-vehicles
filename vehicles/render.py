@@ -184,7 +184,8 @@ def door_views(spec) -> list[str]:
     quarter; ``doors_open_right`` where the right side has a door of its own kind; and ``doors_open_rear`` for barn doors."""
     d = spec.doors
     right = d.slide is not None and 'right' in d.slide.sides
-    return ['doors_open', *(['doors_open_right'] if right else []), *(['doors_open_rear'] if d.barn is not None else [])]
+    return ['doors_open', *(['doors_open_right', 'doors_open_slide'] if right else []),
+            *(['doors_open_rear'] if d.barn is not None else [])]
 
 
 def _doors_open(car: Build, directory: str) -> list[str]:
@@ -205,8 +206,17 @@ def _doors_open(car: Build, directory: str) -> list[str]:
         'doors_open_rear': (lambda key: key.startswith('barn'), Vector((-2.4 * tall, tail - 4.6 * tall, 2.0 * tall)),
                             Vector((0.0, tail, 0.7 * tall))),
     }
+    lenses = {}
+    if spec.doors.slide is not None:
+        # from ahead of the open sliding door's leading edge, back into the gap behind it: what carries the door
+        outline = spec.doors.slide.outline
+        lead = min(s for s, _z in outline) + spec.doors.slide.travel
+        half = 0.5 * (min(z for _s, z in outline) + max(z for _s, z in outline))
+        shots['doors_open_slide'] = (lambda key: key == 'slide_right',
+                                     Vector((max(x for _s, x in spec.body.half_width) + 1.25, car.y(lead - 2.1), half + 0.35)),
+                                     Vector((0.9, car.y(lead - 0.15), half)))
+        lenses['doors_open_slide'] = 34.0
     cam = _camera(car, 'cam.doors')
-    cam.data.lens = 55.0
     bpy.context.scene.camera = cam
     written = []
     for name in door_views(spec):
@@ -225,6 +235,7 @@ def _doors_open(car: Build, directory: str) -> list[str]:
             for ob in roots:
                 moved.append((ob, ob.matrix_world.copy()))
                 ob.matrix_world = swing @ ob.matrix_world
+        cam.data.lens = lenses.get(name, 55.0)
         _aim(cam, position, target)
         path = os.path.join(directory, name + '.png')
         with _fill(Vector((position.x * 0.5, position.y * 0.5 + target.y * 0.5, 1.6)), 40.0 if spec.bay is not None else 0.0, 1.5):

@@ -16,7 +16,8 @@ import numpy as np
 from vehicles.profile import Point, inset_polygon
 from vehicles.spec import BarnDoors, Doors, Spec
 
-__all__ = ['SIDES', 'barn_outline', 'door_keys', 'door_outline', 'floor_height', 'inside', 'motion', 'pose', 'side_openings',
+__all__ = ['SIDES', 'barn_outline', 'door_keys', 'door_outline', 'floor_height', 'inside', 'level_handle', 'motion', 'pose',
+           'side_openings',
            'wheel_box']
 
 SIDES = ('left', 'right')
@@ -46,6 +47,13 @@ def barn_outline(barn: BarnDoors, side: int, gap: float) -> list[Point]:
     arc = lambda cx, cz, a0: [(cx + c * math.cos(a), cz + c * math.sin(a)) for a in np.linspace(a0, a0 + math.pi / 2, 5)]
     right = [(near, low), *arc(far - c, low + c, math.pi * 1.5), *arc(far - c, high - c, 0.0), (near, high)]
     return [(side * x, z) for x, z in right]
+
+
+def level_handle(doors: Doors, s: float) -> list[Point]:
+    """The front door's handle line moved along the car to be centred on ``s``."""
+    ends = [p for p, _z in doors.handle]
+    shift = s - 0.5 * (min(ends) + max(ends))
+    return [(p + shift, z) for p, z in doors.handle]
 
 
 def inside(outline: Sequence[Point], a: float, b: float) -> bool:
