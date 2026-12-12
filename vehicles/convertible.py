@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 from vehicles.greenhouse import Greenhouse
 from vehicles.parts import tube
@@ -17,6 +18,10 @@ from vehicles.softtop import POSES, SoftTopShape, frame_mesh, weights
 from vehicles.solids import box, cut, mesh_object, outward, side_prism
 
 __all__ = ['convertible', 'set_top', 'soft_top', 'windshield_frame']
+
+
+#: The thickness of the lid over a soft top's well.
+LID = 0.006
 
 
 def windshield_frame(car: Build, g: Greenhouse) -> bpy.types.Object:
@@ -55,6 +60,25 @@ def _bulkhead(car: Build) -> None:
     wall['group'] = 'interior'
 
 
+def _deck(car: Build, front: float, back: float, half: float) -> np.ndarray:
+    """The deck's surface over ``front`` to ``back`` and ``half`` each side, ``[row, column, (x, s, z)]``, read off the body."""
+    tub = car.collection.objects[car.name('tub')]
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    rows = []
+    for s in np.linspace(front, back, 9):
+        row = []
+        for x in np.linspace(-half, half, 17):
+            start = Vector((float(x), car.y(float(s)), 3.0))
+            into = tub.matrix_world.inverted()
+            hit, at_, _normal, _index = tub.ray_cast(into @ start, into.to_3x3() @ Vector((0.0, 0.0, -1.0)), depsgraph=graph)
+            if not hit:
+                raise ValueError('the soft top\'s well runs off the body at s %.2f, x %.2f' % (s, x))
+            row.append((float(x), float(s), (tub.matrix_world @ at_).z))
+        rows.append(row)
+    return np.array(rows)
+
+
 def _well(car: Build, g: Greenhouse) -> None:
     """The well a lowered top lies in: cut down into the deck behind the cockpit's padded edge, sized to the folded stack
     and lined with carpet."""
@@ -65,10 +89,42 @@ def _well(car: Build, g: Greenhouse) -> None:
     back = float(stowed[..., 1].max()) + 0.02
     floor = float(stowed[:, stowed.shape[1] // 2, 2].min()) - shape.top.thickness - 0.01
     half = float(np.abs(stowed[..., 0]).max()) + 0.015
+    car.deck = _deck(car, front, back, half)
     top = car.spec.cabin.foot_z + 0.2
     well = box(car, car.name('cut', 'topwell'), (0.0, car.y(0.5 * (front + back)), 0.5 * (floor + top)),
                (2 * half, back - front, top - floor), car.mat['carpet'], bevel=0.02, hidden=True)
     cut(car, car.collection.objects[car.name('tub')], well)
+
+
+def _lid(car: Build, level: int, floor: float) -> tuple[list, list, list]:
+    """The lid over the well, a thin slab the shape of the deck it was cut from: its vertices shut, its vertices dropped
+    under the well's ``floor`` for the lowered top to lie over it, its faces and how many of the first of them are its upper
+    side. Coarser ``level``s take fewer points."""
+    step = 2 ** min(level, 3)
+    deck = car.deck[::step, ::step]
+    rows, columns = deck.shape[:2]
+    upper = deck.reshape(-1, 3)
+    shut = np.concatenate([upper, upper - (0.0, 0.0, LID)])
+    dropped = shut.copy()
+    # under the floor, and under the deck where the body's side lies lower than that
+    dropped[:, 2] = np.minimum(floor, np.tile(upper[:, 2], 2)) - 0.03 - LID * (np.arange(len(shut)) >= len(upper))
+
+    def at_(layer: int, r: int, c: int) -> int:
+        return layer * rows * columns + r * columns + c
+
+    faces, under = [], []
+    for r in range(rows - 1):
+        for c in range(columns - 1):
+            quad = [at_(0, r, c), at_(0, r, c + 1), at_(0, r + 1, c + 1), at_(0, r + 1, c)]
+            faces.append(quad)
+            under.append([i + rows * columns for i in quad[::-1]])
+    upper_faces = len(faces)
+    faces += under
+    rim = ([(0, c) for c in range(columns)] + [(r, columns - 1) for r in range(1, rows)]
+           + [(rows - 1, c) for c in range(columns - 2, -1, -1)] + [(r, 0) for r in range(rows - 2, 0, -1)])
+    for (r0, c0), (r1, c1) in zip(rim, rim[1:] + rim[:1]):
+        faces.append([at_(0, r1, c1), at_(0, r0, c0), at_(1, r0, c0), at_(1, r1, c1)])
+    return [tuple(v) for v in shut], [tuple(v) for v in dropped], faces, upper_faces
 
 
 def soft_top(car: Build, level: int = 0, name: str | None = None) -> bpy.types.Object:
@@ -80,15 +136,31 @@ def soft_top(car: Build, level: int = 0, name: str | None = None) -> bpy.types.O
         return [(x, car.y(s), z) for x, s, z in points]
 
     canvas = car.mat[shape.top.material]
-    top = mesh_object(car, name or car.name('top'), place(verts), faces, canvas)
+    poses = {pose: shape.mesh(pose, level)[0] for pose in POSES}
+    # the well's lid is part of the top: dropped out of sight while the top lies over it, shut in every other pose
+    shut_faces: list = []
+    upper = 0                                           # the lid's upper faces, smooth over the deck's curve
+    if car.deck is not None:
+        floor = float(shape.pose(POSES[0])[0][:, shape.pose(POSES[0])[0].shape[1] // 2, 2].min()) - shape.top.thickness - 0.01
+        shut, dropped, shut_faces, upper = _lid(car, level, floor)
+        for pose in POSES:
+            poses[pose] = poses[pose] + (dropped if pose == POSES[0] else shut)
+        shut_faces = [[i + len(verts) for i in f] for f in shut_faces]
+    top = mesh_object(car, name or car.name('top'), place(poses[POSES[0]]), faces + shut_faces, canvas)
     top.data.materials.append(car.mat['glass'])
-    for poly, pane in zip(top.data.polygons, glazed, strict=True):
-        poly.material_index = int(pane)
-        poly.use_smooth = True
+    top.data.materials.append(car.mat['paint'])
+    slots = [int(pane) for pane in glazed] + [2] * len(shut_faces)
+    smooth = [True] * len(faces) + [False] * len(shut_faces)
+    smooth[len(faces):len(faces) + upper] = [True] * upper
+    for poly, slot, flowing in zip(top.data.polygons, slots, smooth, strict=True):
+        poly.material_index = slot
+        poly.use_smooth = flowing
+    if shut_faces:
+        outward(top)
     top.shape_key_add(name=POSES[0])
     for pose in POSES[1:]:
         key = top.shape_key_add(name=pose, from_mix=False)
-        key.data.foreach_set('co', np.array(place(shape.mesh(pose, level)[0]), 'f').ravel())
+        key.data.foreach_set('co', np.array(place(poses[pose]), 'f').ravel())
         key.value = 0.0                                 # the top rests down until it is posed
     top['group'] = 'top'
     return top

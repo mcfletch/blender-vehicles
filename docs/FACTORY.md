@@ -67,8 +67,9 @@ and two tail lamps hanging off the sides.
   edges, is under 25 mm thick or stands off the body; a look rearward from the
   seats that leaves the cockpit; door glass running past its door; a seat
   standing through the side of where the top is; and, with a soft top, a raised
-  top that stops short of the header or lets the sky in, or a stowed top that is
-  not 10 cm behind the seat backs, down at the belt and below the header.
+  top that stops short of the header, lets the sky in or has a headrest through
+  it, a stowage well left open with the top up, or a stowed top that is not 10 cm
+  behind the seat backs, down at the belt and below the header.
 
 The end panels of a low nose or tail are checked for twist only below the roll
 at their top.
@@ -90,6 +91,8 @@ at their top.
 | Open slot behind a convertible's seats, into the wheel arch | the cabin's cut was closed by the fixed roof and shelf | the closed-cockpit check |
 | A folded top against the driver's head and the seat tops | the stack reached forward from the back window's foot | the head and stowed-top checks |
 | A tank hanging under the tail | the floor's height was carried aft of the floor | the hanging check |
+| Headrests through the raised top | seat backs sized for a closed cabin | the headrest check |
+| An open recess in the deck with the top up, or its lid showing with the top down | a stowage well with nothing over it, or a lid dropped no lower than the well's floor | the well and lid checks |
 | Seat corners standing out through a soft top | bucket seats sized for a closed cabin | the seats check |
 | A game opens the file with the soft top up | new shape keys start at full weight | `tests/test_build.py` |
 | Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
@@ -149,9 +152,8 @@ In the order they are worth doing:
    close up.
 3. A parts library for grilles: flat-bladed slats, billet bars and mesh with a
    sectioned surround, chosen and sized per car.
-4. A parts library for interiors: seats lofted with bolsters, piping and sewn
-   pleats in place of slabs with strips on top; dashboards from a section swept
-   across the car; steering wheels by period.
+4. More of the interior as shaped surfaces: dashboards from a section swept
+   across the car; door cards with their own contours.
 5. Textures and baked ambient occlusion: dial faces drawn as images, leather and
    cloth grain, shading in creases. Flat colour is most of what reads as toy.
 6. Contour lines on the front and rear views, as the side has.

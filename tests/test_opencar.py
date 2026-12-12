@@ -14,7 +14,7 @@ GOOD = {
     'open_behind': [],
     'glass_past_door': 0.0,
     'seats_out': -0.03,
-    'top': {'header_gap': 0.01, 'leaks': [],
+    'top': {'header_gap': 0.01, 'leaks': [], 'well': [], 'headrests_out': 0, 'lid_seen': 0,
             'stowed': {'behind_seats': 0.15, 'above_deck': 0.05, 'below_header': 0.15, 'wide': -0.05}},
 }
 
@@ -36,6 +36,9 @@ def test_each_fault_of_an_open_car_is_found() -> None:
         ('frame', 'foot_gap', 0.06, 'the windshield frame is solid and stands on the body'),
         ('top', 'header_gap', 0.08, 'the raised top meets the windshield frame'),
         ('top', 'leaks', [(0.0, 2.0)], 'the raised top covers the cockpit'),
+        ('top', 'well', [(0.0, 3.0)], 'the stowage well is shut with the top up'),
+        ('top', 'headrests_out', 12, 'the headrests stay under the raised top'),
+        ('top', 'lid_seen', 4, "the well's lid is out of sight with the top down"),
     ]
     for part, key, value, check in faults:
         found = copy.deepcopy(GOOD)

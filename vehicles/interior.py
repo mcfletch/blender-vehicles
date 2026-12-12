@@ -14,7 +14,7 @@ from collections.abc import Sequence
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 from vehicles.cabin import solid
 from vehicles.dials import KINDS, atlas
@@ -23,7 +23,8 @@ from vehicles.greenhouse import Greenhouse
 from vehicles.parts import lathe, rotation_to, tube
 from vehicles.profile import inset_polygon, smooth
 from vehicles.scene import Build
-from vehicles.solids import apply_boolean, box, cut, mesh_object, side_prism
+from vehicles.solids import apply_boolean, box, cut, loft, mesh_object, side_prism
+from vehicles.upholstery import padding
 
 __all__ = ['driver_eye', 'furnish', 'hollow', 'steering_axis']
 
@@ -102,25 +103,18 @@ def _floor(car: Build) -> None:
     _tag(box(car, car.name('firewall'), (0.0, car.y(s0 + 0.02), f + 0.32), (2 * w, 0.03, 0.40), car.mat['dark'], bevel=0.0))
 
 
-def _cushion(car: Build, name: str, centre: Sequence[float], size: Sequence[float], tilt: float = 0.0,
-             pleats: int = 0, along: str = 'y') -> list[bpy.types.Object]:
-    """A padded cushion: a rounded box with ivory piping round its face and ``pleats`` piped channels across it."""
-    cx, cy, cz = centre
-    sx, sy, sz = size
-    pad = box(car, name, centre, size, car.mat['seat'], bevel=min(0.05, 0.3 * min(sx, sy, sz)), subdivide=1)
+def _pad(car: Build, name: str, centre: Sequence[float], size: Sequence[float], upright: bool = False, tilt: float = 0.0,
+         bolster: float = 0.0, channels: int = 0, taper: float = 0.0) -> bpy.types.Object:
+    """A leather pad of ``size``, (width, length, thickness), one surface shaped by :func:`~vehicles.upholstery.padding`: lying
+    flat, or ``upright`` with its face forward and leaning rearward by ``tilt`` degrees."""
+    rings = padding(*size, bolster=bolster, channels=channels, taper=taper)
+    local = [[(x, z, v) if upright else (x, v, z) for x, v, z in ring] for ring in rings.tolist()]
+    pad = loft(car, name, local, car.mat['seat'])
+    for face in pad.data.polygons:
+        face.use_smooth = True
+    pad.location = centre
     pad.rotation_euler = (math.radians(tilt), 0, 0)
-    parts = [pad]
-    if pleats:
-        rot = Matrix.Rotation(math.radians(tilt), 4, 'X')
-        for k in range(pleats):
-            x = cx - 0.5 * sx + (k + 1) * sx / (pleats + 1)
-            if along == 'y':          # across the top of a cushion, front to back
-                pts = [(x, cy + dy, cz + 0.5 * sz + 0.002) for dy in np.linspace(-0.45 * sy, 0.45 * sy, 5)]
-            else:                     # up the face of a back, bottom to top
-                pts = [(x, cy - 0.5 * sy - 0.002, cz + dz) for dz in np.linspace(-0.42 * sz, 0.42 * sz, 5)]
-            pts = [tuple(Vector(centre) + rot @ (Vector(p) - Vector(centre))) for p in pts]
-            parts.append(tube(car, '%s.pleat%d' % (name, k), pts, 0.006, car.mat['piping']))
-    return parts
+    return pad
 
 
 def _seat_base(car: Build, label: str, at_: tuple[float, float], width: float, depth: float, top: float) -> bpy.types.Object:
@@ -129,38 +123,51 @@ def _seat_base(car: Build, label: str, at_: tuple[float, float], width: float, d
     return box(car, car.name('seat', label, 'base'), (*at_, top - 0.5 * height), (width, depth, height), car.mat['dark'], bevel=0.01)
 
 
-def _back(car: Build, name: str, x: float, s: float, foot: float, size: Sequence[float], pleats: int) -> list[bpy.types.Object]:
-    """A seat back standing on its foot at ``(x, s, foot)`` and leaning rearward by ``Interior.recline`` about it."""
+def _on_back(car: Build, x: float, s: float, foot: float, up: float) -> tuple[float, float, float]:
+    """The point ``up`` metres along a seat back standing on its foot at ``(x, s, foot)`` and leaning by ``Interior.recline``."""
     lean = math.radians(car.spec.interior.recline)
-    half = 0.5 * size[2]
-    centre = (x, car.y(s) - half * math.sin(lean), foot + half * math.cos(lean))
-    return _cushion(car, name, centre, size, tilt=car.spec.interior.recline, pleats=pleats, along='z')
+    return x, car.y(s) - up * math.sin(lean), foot + up * math.cos(lean)
+
+
+def _headrest(car: Build, label: str, x: float, s: float, foot: float, back: float) -> list[bpy.types.Object]:
+    """A headrest on two posts above a back ``back`` metres tall, on the back's own line."""
+    recline = car.spec.interior.recline
+    pad = _pad(car, car.name('seat', label, 'headrest'), _on_back(car, x, s, foot, back + 0.11), (0.28, 0.17, 0.09),
+               upright=True, tilt=recline, bolster=0.012)
+    posts = [tube(car, car.name('seat', label, 'headrest', 'post%+d' % side),
+                  [_on_back(car, x + side * 0.07, s, foot, back - 0.04), _on_back(car, x + side * 0.07, s, foot, back + 0.06)],
+                  0.008, car.mat['steel'], profile=True) for side in (-1, 1)]
+    return [pad, *posts]
 
 
 def _seats(car: Build) -> None:
-    """The front seat, a bench or two buckets, and the rear bench, each a cushion and a reclined back on a dark base."""
+    """The front seat, a bench or two buckets, and the rear bench, each a cushion and a reclined back on a dark base, with a
+    headrest for the driver and the front passenger."""
     inside = car.spec.interior
     width = 2 * inside.half_width - 0.1
     for row, s in enumerate(inside.seats):
         y = car.y(s)
-        back_h = 0.62 if row == 0 else 0.55
+        back_h = inside.back_height if row == 0 else 0.55
         z = inside.floor_z + inside.seat_height
         if row == 0 and inside.seat_style == 'bucket':
             for x in (inside.driver_x, -inside.driver_x):
                 label = 'front.%s' % ('left' if x < 0 else 'right')
                 wide = inside.bucket_width
-                _tag(_cushion(car, car.name('seat', label, 'cushion'), (x, y, z), (wide, 0.50, 0.14), pleats=5))
-                _tag(_back(car, car.name('seat', label, 'back'), x, s + 0.26, z + 0.06, (wide, 0.12, back_h), 5))
-                for side in (-1, 1):
-                    at_side = x + side * (0.5 * wide - 0.02)
-                    _tag(box(car, car.name('seat', label, 'bolster%+d' % side), (at_side, y - 0.02, z + 0.08), (0.06, 0.46, 0.10),
-                             car.mat['seat'], bevel=0.025, subdivide=1))
+                _tag(_pad(car, car.name('seat', label, 'cushion'), (x, y, z), (wide + 0.04, 0.50, 0.14), bolster=0.05, channels=5))
+                _tag(_pad(car, car.name('seat', label, 'back'), _on_back(car, x, s + 0.26, z + 0.06, 0.5 * back_h),
+                          (wide + 0.02, back_h, 0.12), upright=True, tilt=inside.recline, bolster=0.05, channels=5, taper=0.18))
                 _tag(_seat_base(car, label, (x, y + 0.02), wide - 0.08, 0.42, z - 0.07))
+                if inside.headrests:
+                    _tag(_headrest(car, label, x, s + 0.26, z + 0.06, back_h))
             continue
         label = 'front' if row == 0 else 'rear'
-        _tag(_cushion(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), pleats=9))
-        _tag(_back(car, car.name('seat', label, 'back'), 0.0, s + 0.24, z, (width, 0.13, back_h), 9))
+        _tag(_pad(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), bolster=0.02, channels=11))
+        _tag(_pad(car, car.name('seat', label, 'back'), _on_back(car, 0.0, s + 0.24, z, 0.5 * back_h), (width, back_h, 0.13),
+                  upright=True, tilt=inside.recline, bolster=0.02, channels=11, taper=0.04))
         _tag(_seat_base(car, label, (0.0, y + 0.02), width - 0.06, 0.44, z - 0.08))
+        if row == 0 and inside.headrests:
+            for x in (inside.driver_x, -inside.driver_x):
+                _tag(_headrest(car, 'front.%s' % ('left' if x < 0 else 'right'), x, s + 0.24, z, back_h))
         if row > 0:
             for side in (-1, 1):
                 _tag(box(car, car.name('armrest', 'rear%+d' % side), (side * (inside.half_width - 0.05), y - 0.05, z + 0.17),
@@ -207,11 +214,12 @@ def _dash(car: Build) -> None:
         centre = Vector((x0 + dx, car.y(face_s + 0.014 + 0.2 * r), dz - 0.035))
         _dial(car, car.name('gauge%d' % k), centre, r, rot, kind, rect)
     # the passenger side: the glovebox door and the clock, the radio in the middle, knobs along the lower edge
-    glove_x = -x0
-    _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.36, 0.012, 0.13), car.mat['paint'], bevel=0.006))
+    far = -math.copysign(1.0, x0)
+    glove_x = far * max(abs(x0) + 0.04, 0.42)
+    _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.28, 0.012, 0.13), car.mat['paint'], bevel=0.006))
     _tag(lathe(car, car.name('glovebox', 'button'), [(0.0, 0.012), (0.01, 0.011), (0.012, 0.0)], car.mat['chrome'], 16,
                location=(glove_x, car.y(face_s + 0.01), dz + 0.0), rotation=rot))
-    _gauge(car, car.name('clock'), Vector((glove_x, car.y(face_s + 0.012), dz + 0.035)), 0.045, rot, out, ticks=12)
+    _gauge(car, car.name('clock'), Vector((far * 0.205, car.y(face_s + 0.012), dz - 0.055)), 0.042, rot, out, ticks=12)
     _tag(box(car, car.name('radio'), (0.0, car.y(face_s + 0.01), dz - 0.07), (0.26, 0.02, 0.07), car.mat['chrome'], bevel=0.006))
     _tag(box(car, car.name('radio', 'dial'), (0.0, car.y(face_s + 0.021), dz - 0.07), (0.14, 0.004, 0.03), car.mat['gauge'], bevel=0.0))
     for k, x in enumerate((-0.1, 0.1)):
@@ -307,25 +315,70 @@ def _gauge(car: Build, name: str, centre: Vector, r: float, rot, out: Vector, ti
     _tag(tube(car, name + '.needle', [tuple(hub), tuple(tip)], 0.0025, car.mat['needle']))
 
 
-def _steering(car: Build) -> None:
-    """The steering wheel, which turns (group ``steering``): a rim, three spokes, a chrome horn ring and a hub; and fixed to the
-    body, the column into the dash, the turn-signal stalk and, for a column shift, the shift lever and its gear quadrant."""
-    inside = car.spec.interior
-    hub, d = steering_axis(car)
-    rot = rotation_to(-d)                    # the wheel's own +Z faces the driver
-    m = Matrix.Translation(hub) @ rot.to_matrix().to_4x4()
-    R = inside.wheel_radius
-    t = 0.012
-    rim = [(R + t * math.cos(a), t * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 13)]
-    _tag(lathe(car, car.name('steering', 'rim'), rim, car.mat['ivory'], 64, location=tuple(hub), rotation=rot), 'steering')
+def _rim(car: Build, hub: Vector, rot: Euler, R: float, section: float, material: bpy.types.Material) -> None:
+    ring = [(R + section * math.cos(a), section * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 13)]
+    _tag(lathe(car, car.name('steering', 'rim'), ring, material, 64, location=tuple(hub), rotation=rot), 'steering')
+
+
+def _blade(car: Build, name: str, m: Matrix, angle: float, R: float, widths: tuple[float, float], thick: float,
+           material: bpy.types.Material) -> None:
+    """A flat spoke from the hub to the rim at ``angle`` on the wheel's face, ``widths`` across at its root and its tip, dished
+    from the hub's height down to the rim."""
+    along, across = Vector((math.cos(angle), math.sin(angle), 0.0)), Vector((-math.sin(angle), math.cos(angle), 0.0))
+    rings = []
+    for f, width in zip((0.1, 0.55, 0.98), (widths[0], 0.5 * sum(widths), widths[1])):
+        middle = along * (f * R) + Vector((0.0, 0.0, 0.035 * (1.0 - f)))
+        rings.append([m @ (middle + across * (0.5 * width * side) + Vector((0.0, 0.0, up)))
+                      for side, up in ((-1, 0.0), (1, 0.0), (1, thick), (-1, thick))])
+    _tag(loft(car, name, rings, material), 'steering')
+
+
+def _wheel_classic(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
+    """A thin ivory rim, three wire spokes, a chrome horn ring and a domed chrome hub: the 1950s and before."""
+    _rim(car, hub, rot, R, 0.012, car.mat['ivory'])
     ring = [(0.62 * R + 0.005 * math.cos(a), 0.03 + 0.005 * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 9)]
     _tag(lathe(car, car.name('steering', 'horn'), ring, car.mat['chrome'], 48, location=tuple(hub), rotation=rot), 'steering')
     for k, a in enumerate((math.radians(-90), math.radians(30), math.radians(150))):
         spoke = [tuple(m @ Vector((f * R * math.cos(a), f * R * math.sin(a), 0.04 * (1 - f)))) for f in (0.12, 0.5, 0.97)]
         _tag(tube(car, car.name('steering', 'spoke%d' % k), spoke, 0.007, car.mat['chrome']), 'steering')
     _tag(lathe(car, car.name('steering', 'hub'), [(0.0, 0.055), (0.03, 0.052), (0.045, 0.04), (0.05, 0.01), (0.04, -0.02)],
-               car.mat['chrome'],
-               32, location=tuple(hub), rotation=rot), 'steering')
+               car.mat['chrome'], 32, location=tuple(hub), rotation=rot), 'steering')
+
+
+def _wheel_sport(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
+    """A thick black rim on three flat metal spokes and a small round boss: sporting cars from the later 1960s."""
+    _rim(car, hub, rot, R, 0.018, car.mat['plastic'])
+    for k, a in enumerate((math.radians(180), math.radians(0), math.radians(-90))):
+        _blade(car, car.name('steering', 'spoke%d' % k), m, a, R, (0.055, 0.032), 0.007, car.mat['steel'])
+    _tag(lathe(car, car.name('steering', 'hub'), [(0.0, 0.058), (0.048, 0.056), (0.058, 0.044), (0.062, 0.015), (0.05, -0.02)],
+               car.mat['plastic'], 32, location=tuple(hub), rotation=rot), 'steering')
+    ring = [(0.04 + 0.003 * math.cos(a), 0.059 + 0.003 * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 9)]
+    _tag(lathe(car, car.name('steering', 'horn'), ring, car.mat['chrome'], 32, location=tuple(hub), rotation=rot), 'steering')
+
+
+def _wheel_padded(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
+    """A black rim on two broad spokes and a wide padded centre: ordinary cars and vans from the 1970s."""
+    _rim(car, hub, rot, R, 0.016, car.mat['plastic'])
+    for k, a in enumerate((math.radians(192), math.radians(-12))):
+        _blade(car, car.name('steering', 'spoke%d' % k), m, a, R, (0.085, 0.05), 0.012, car.mat['plastic'])
+    pad = box(car, car.name('steering', 'hub'), tuple(m @ Vector((0.0, -0.01, 0.038))), (1.05 * R, 0.55 * R, 0.035),
+              car.mat['plastic'], bevel=0.016, subdivide=1)
+    pad.rotation_euler = rot
+    _tag(pad, 'steering')
+
+
+#: How each ``Interior.wheel_style`` builds the turning wheel.
+_WHEELS = {'classic': _wheel_classic, 'sport': _wheel_sport, 'padded': _wheel_padded}
+
+
+def _steering(car: Build) -> None:
+    """The steering wheel in ``Interior.wheel_style``, which turns (group ``steering``); and fixed to the body, the column into
+    the dash, the turn-signal stalk and, for a column shift, the shift lever and its gear quadrant."""
+    inside = car.spec.interior
+    hub, d = steering_axis(car)
+    rot = rotation_to(-d)                    # the wheel's own +Z faces the driver
+    m = Matrix.Translation(hub) @ rot.to_matrix().to_4x4()
+    _WHEELS[inside.wheel_style](car, hub, rot, m, inside.wheel_radius)
     # fixed: the column from behind the hub forward and down into the dash, a shroud where it meets the wheel
     base = hub + d * 0.06
     firewall = car.y(inside.span[0] + 0.02)

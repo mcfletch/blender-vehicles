@@ -211,8 +211,12 @@ raised top, and the windshield's lines place its frame.
   `layer` their spacing (30 mm), `squash` the share of the arch a stowed layer
   keeps (0.2), `thickness` (12 mm), `material` (`canvas`) and `stow`, how far
   behind and below the back window's foot the lowered stack lies, `(aft, down)`
-  in metres. With a `down`, a carpeted well for the stack is cut into the deck
-  behind the padded roll.
+  in metres. With a `down`, a well for the stack is cut into the deck behind
+  the padded roll. A painted lid, the shape of the deck it replaces, is part of
+  the top's mesh: it is shut in the `half` and `raised` shapes and dropped under
+  the well's floor with the top stowed. The well has to stay within the body's
+  width. The raised top also has to pass over the seats' headrests;
+  `Interior.back_height` (0.62 m) lowers them with the seat backs.
 
 A lowered top lies behind the seat backs by at least 10 cm, which a headrest
 takes, no more than 12 cm above the belt and clear of the driver's head.
@@ -357,6 +361,15 @@ Where there is cabin floor above (`Interior.span`), the parts hang under
 `Interior.floor_z`; ahead of it and behind it they follow the body's `bottom`
 line, so that an end shows nothing under it but the exhaust. Nothing of the
 interior may reach below the floor.
+
+Seats are built by `vehicles.upholstery`: each cushion and back is one
+contoured surface with a bolster down each side and sewn channels pressed into
+it. `Interior.seat_style` is a front `bench` or two `bucket` seats,
+`Interior.upholstery` is `vinyl` (the default), `cloth` or `leather`, and
+`Interior.headrests` puts a headrest above each front seat (off for cars older
+than headrests). `Interior.wheel_style` is `classic` (thin rim, horn ring),
+`sport` (thick rim, three flat spokes) or `padded` (two broad spokes, wide
+centre), chosen for the car's decade and kind.
 
 ## 7. Levels of detail and export
 

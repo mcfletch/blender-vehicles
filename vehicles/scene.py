@@ -7,7 +7,7 @@ import bpy
 
 from vehicles.spec import RGBA, Spec
 
-__all__ = ['Build', 'LIT', 'MATERIALS', 'studio']
+__all__ = ['Build', 'LIT', 'MATERIALS', 'UPHOLSTERY', 'studio']
 
 #: The emission strength a game gives each function when it switches it on.
 LIT = {'headlamp': 6.0, 'tail': 1.5, 'turn': 4.0, 'reverse': 3.0, 'brake': 4.0}
@@ -28,8 +28,7 @@ MATERIALS: dict[str, dict[str, Any]] = {
     'lens_red': dict(colour=(0.55, 0.02, 0.02, 1), rough=0.08, alpha=0.85, emission=(1.0, 0.05, 0.02, 1)),
     'lens_amber': dict(colour=(0.9, 0.45, 0.05, 1), rough=0.08, alpha=0.85, emission=(1.0, 0.5, 0.05, 1)),
     'reflector': dict(colour=(0.9, 0.9, 0.9, 1), rough=0.12, metal=1.0),
-    'seat': dict(colour=(0.62, 0.52, 0.38, 1), rough=0.55),
-    'piping': dict(colour=(0.85, 0.82, 0.74, 1), rough=0.45),
+    'seat': dict(colour=(0.62, 0.52, 0.38, 1), rough=0.5),                  # its surface is UPHOLSTERY's
     'interior': dict(colour=(0.16, 0.24, 0.20, 1), rough=0.65),
     'headliner': dict(colour=(0.72, 0.68, 0.58, 1), rough=0.9),
     'carpet': dict(colour=(0.05, 0.06, 0.055, 1), rough=0.95),
@@ -40,6 +39,14 @@ MATERIALS: dict[str, dict[str, Any]] = {
     # the gauges' faces glow: their colour comes from the car's interior.gauge_colour
     'gauge': dict(colour=(0.08, 0.1, 0.09, 1), rough=0.3, emission=(0.62, 1.0, 0.78, 1), strength=3.0),
     'needle': dict(colour=(0.9, 0.25, 0.05, 1), rough=0.3, emission=(1.0, 0.3, 0.05, 1), strength=2.0),
+}
+
+
+#: How each kind of seat covering takes the light: ``Interior.upholstery``.
+UPHOLSTERY: dict[str, dict[str, float]] = {
+    'vinyl': dict(rough=0.3),
+    'cloth': dict(rough=0.92),
+    'leather': dict(rough=0.42, coat=0.15),
 }
 
 
@@ -56,6 +63,8 @@ class Build:
         self.instruments: dict[str, Any] = {}
         #: The origin of each moving group that is not placed by the spec alone.
         self.pivots: dict[str, Any] = {}
+        #: The deck over a soft top's well, rows along the car of points across it, ``(x, s, z)``, taken before the well was cut.
+        self.deck: Any = None
 
     def y(self, s: float) -> float:
         return self.spec.y(s)
@@ -99,6 +108,8 @@ class Build:
             kw = dict(kw)
             if key in colours:
                 kw['colour'] = colours[key]
+            if key == 'seat':
+                kw.update(UPHOLSTERY[self.spec.interior.upholstery])
             kw.update(self.spec.finishes.get(key, {}))
             if key == 'gauge':
                 kw['emission'] = colours['gauge_glow']

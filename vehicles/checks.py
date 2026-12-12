@@ -392,6 +392,10 @@ def measure(car, early: list[str]) -> dict:
         evaluated.to_mesh_clear()
         return points, BVHTree.FromPolygons(points, faces) if faces else None
 
+    pads = [soup(ob)[1] for ob in car.visible() if ob.name == car.name('dash', 'pad')]
+    found['pad_cut'] = sorted(ob.name.split('.', 1)[1] for ob in car.visible()
+                              if ob.name.split('.', 1)[1].startswith(('clock', 'radio', 'glovebox', 'knob', 'heater'))
+                              and (tree := soup(ob)[1]) is not None and any(pad and pad.overlap(tree) for pad in pads))
     turning = [soup(ob) for ob in wheel]
     touching, nearest = [], 1.0
     for ob in fixed:
@@ -471,6 +475,63 @@ def _seat_backs(car, graph) -> float:
     return rearmost
 
 
+def _well_open(car, top) -> list:
+    """The points over a soft top's well, ``(x, s)``, at which something under the raised top's lid is seen from above."""
+    import bpy
+    if car.deck is None:
+        return []
+    graph = bpy.context.evaluated_depsgraph_get()
+    seen = []
+    cells = 0.25 * (car.deck[1:, 1:] + car.deck[:-1, 1:] + car.deck[1:, :-1] + car.deck[:-1, :-1])
+    for x, s, z in cells.reshape(-1, 3):
+        _hit, at_, _n, _i, ob, _m = bpy.context.scene.ray_cast(graph, (float(x), car.y(float(s)), 3.0), (0.0, 0.0, -1.0))
+        if ob is None or at_.z < z - 0.02:
+            seen.append((round(float(x), 2), round(float(s), 2)))
+    return seen
+
+
+def _headrests_out(car, top) -> int:
+    """How many points of the headrests are not under the whole thickness of the raised ``top``."""
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    graph = bpy.context.evaluated_depsgraph_get()
+    canvas = BVHTree.FromObject(top, graph)
+    into = top.matrix_world.inverted()
+    up = Vector((0.0, 0.0, 1.0))
+    out = 0
+    for ob in car.collection.all_objects:
+        if ob.type != 'MESH' or not ob.name.endswith('.headrest'):
+            continue
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        for v in mesh.vertices:
+            inner = canvas.ray_cast(into @ (evaluated.matrix_world @ v.co), up)[0]
+            # its inner face and then its outer one have to lie over the point
+            out += inner is None or canvas.ray_cast(inner + 1e-4 * up, up)[0] is None
+        evaluated.to_mesh_clear()
+    return out
+
+
+def _lid_seen(car, top) -> int:
+    """How many points of the well's lid show from above, the top as it is posed."""
+    import bpy
+    if car.deck is None:
+        return 0
+    graph = bpy.context.evaluated_depsgraph_get()
+    paint = car.mat['paint'].name
+    seen = 0
+    for x, s, _z in car.deck.reshape(-1, 3):
+        # a hair inside the lid's edge, which the ray would otherwise miss
+        at_x, at_y = float(x) * 0.995, car.y(float(s))
+        hit, _at, _n, index, ob, _m = bpy.context.scene.ray_cast(graph, (at_x, at_y, 3.0), (0.0, 0.0, -1.0))
+        if hit and ob.name == top.name:
+            data = ob.evaluated_get(graph).data
+            seen += data.materials[data.polygons[index].material_index].name == paint
+    return seen
+
+
 def _open_car(car, graph) -> dict:
     """What an open car's windshield frame and soft top measure, in the top's poses. The car is left stowed."""
     import bmesh
@@ -527,12 +588,15 @@ def _open_car(car, graph) -> dict:
             if not hit or ob.name not in (top.name, frame.name) and not ob.name.startswith(car.name('mirror')):
                 leaks.append((round(float(x_), 2), round(float(s_), 2)))
     set_top(car, 0.0)
-    found['top'] = {'header_gap': nearest, 'leaks': leaks,
+    set_top(car, 1.0)
+    found['top'] = {'well': _well_open(car, top), 'headrests_out': _headrests_out(car, top), 'header_gap': nearest, 'leaks': leaks,
                     'stowed': {'behind_seats': min(spec.nose_y - p.y for p in resting) - _seat_backs(car, graph),
                                'above_deck': max(p.z for p in resting) - c.foot_z,
                                'below_header': header_z - max(p.z for p in resting),
                                'wide': max(abs(p.x) for p in resting) - max(at(spec.body.half_width, s_)
                                                                              for s_ in (c.backlight[0][0], c.back_corner))}}
+    set_top(car, 0.0)
+    found['top']['lid_seen'] = _lid_seen(car, top)
     return found
 
 
@@ -610,6 +674,12 @@ def judge_open(found: dict) -> list[Finding]:
           'Cabin.roof_line and eave against the windshield\'s header')
     check('the raised top covers the cockpit', not top['leaks'], '%d points open to the sky, such as %s' %
           (len(top['leaks']), top['leaks'][:4]), 'Cabin.roof_line, eave and backlight')
+    check('the stowage well is shut with the top up', not top['well'], '%d points see into it, such as %s' %
+          (len(top['well']), top['well'][:4]), 'vehicles.convertible: the lid over the well')
+    check('the headrests stay under the raised top', not top['headrests_out'], '%d points through it' % top['headrests_out'],
+          'Cabin.roof_line higher, or Interior.seats or seat_height to bring the headrests down and forward')
+    check("the well's lid is out of sight with the top down", not top['lid_seen'], '%d points of it show' % top['lid_seen'],
+          'vehicles.convertible: the lid drops under the deck')
     stowed = top['stowed']
     check('the stowed top lies behind the seats',
           stowed['behind_seats'] >= HEADREST and stowed['above_deck'] <= 0.12 and stowed['below_header'] >= 0.1
@@ -694,6 +764,7 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     check('steering wheel clear of the dash and seats', not found['wheel_touches'] and found['wheel_clearance'] > 0.015,
           'touches %s; nearest %.3f' % (found['wheel_touches'], found['wheel_clearance']),
           'Interior.wheel_s further back, or wheel_radius smaller')
+    check('nothing on the dash face cuts its pad', not found['pad_cut'], found['pad_cut'][:6], 'vehicles.interior._dash')
     check('seat backs lean back', all(10.0 <= a <= 32.0 for a in found['recline'].values()),
           {k: round(a, 1) for k, a in found['recline'].items()}, 'Interior.recline, in degrees rearward from upright')
     reach = module.SPEC.interior.chest() - module.SPEC.interior.wheel_s
