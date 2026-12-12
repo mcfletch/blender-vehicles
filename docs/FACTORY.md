@@ -67,15 +67,21 @@ to gain first: a lead adds that, then an agent builds the car.
 | --- | --- | --- | --- |
 | `saloon68` | grand touring saloon | long bonnet, upright dignity, four doors | nothing |
 | `sport63` | sports coupe, 1960s | small, tight, rounded haunches | faired-in headlamps in the fenders |
+| `roadster66` | two-seat convertible, 1960s | low, long bonnet, short tail, open to the sky | an open body, a windshield frame that stands alone, a folding soft top a game can raise and lower, stowed behind the seats |
 | `tourer32` | luxury car of the 1930s | a land yacht: separate fenders, running boards, tall radiator | separate fenders and running boards, side-mounted spare, upright windshield on a scuttle |
 | `citycar` | two-seat electric city car | tiny, tall, cheerful, nimble | a body with almost no overhangs or bonnet, a hatch, a digital cluster |
-| `scooter60` | classic Italian scooter | organic curves, espresso-machine chrome | its own builder: two wheels, one steering fork, pressed-steel shell, no cabin |
 | `ev_sedan` | modern electric saloon | smooth, slippery, futuristic | flush glass and handles, light bars, screens in place of dials |
 | `ev_super` | modern electric supercar | low, angular, wide, mid-cabin | creased flat facets (an exception to the rounding minimums), scissor or butterfly doors, air intakes |
+| `hatch79` | small hatchback | plain, upright, economical, two doors and a hatch | a tailgate that opens |
+| `compact84` | small four-door saloon | the ordinary family car, square-shouldered, modest chrome or black trim | plastic bumpers and trim |
+| `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | a tailgate that opens, wheel-arch cladding |
+| `minivan88` | minivan | one-box, tall glass, three rows of seats | a sliding rear door, a tailgate that opens |
+| `cargovan75` | cargo van | slab sided, cab forward, blind load bay | a cab-forward body, sliding and barn doors, a bulkhead |
+| `trail70` | off-road, open top | flat panels, separate fenders, spare on the back | separate fenders, an open body with a roll bar, a folding windshield |
 
-Two seats, one door a side, four doors and a tailgate are covered. A screen in
-place of dials still has to keep the manifest's `instruments`, with speed in
-km/h and charge as the `fuel` dial.
+Two seats, one door a side and four doors are covered. A tailgate is shut
+bodywork and does not open. A screen in place of dials still has to keep the
+manifest's `instruments`, with speed in km/h and charge as the `fuel` dial.
 
 ## Not yet covered
 
