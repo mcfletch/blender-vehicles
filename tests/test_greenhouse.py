@@ -150,3 +150,14 @@ def test_a_pillar_is_a_solid_section_from_the_belt_into_the_roof() -> None:
         assert front_out[1] < back_out[1]
         assert front_out[0] - front_in[0] == pytest.approx(0.05)
         assert back_out[0] - back_in[0] == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize('car', CARS)
+def test_side_glass_is_curved_from_the_belt_to_its_top(car: str) -> None:
+    cabin = importlib.import_module('cars.' + car).SPEC.cabin
+    house = Greenhouse(cabin)
+    start, end = house.window_span()
+    s = 0.5 * (start + end)
+    foot, top = cabin.foot_z, house.window_top(s)
+    chord = 0.5 * (house.x(s, foot) + house.x(s, top))
+    assert house.x(s, 0.5 * (foot + top)) - chord > 0.015

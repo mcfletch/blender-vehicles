@@ -144,6 +144,23 @@ def _principled(name: str, colour: RGBA, rough: float, metal: float = 0.0, coat:
     return m
 
 
+def _on_the_gpu(scene: bpy.types.Scene) -> None:
+    """Render ``scene`` on the first kind of graphics device this machine offers Cycles, or on the processor."""
+    preferences = bpy.context.preferences.addons['cycles'].preferences
+    for kind in ('OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI'):
+        try:
+            preferences.compute_device_type = kind
+        except TypeError:
+            continue
+        preferences.get_devices()
+        devices = [d for d in preferences.devices if d.type == kind]
+        if devices:
+            for device in preferences.devices:
+                device.use = device.type == kind
+            scene.cycles.device = 'GPU'
+            return
+
+
 def studio() -> None:
     """A studio for the comparison renders: three soft boxes, and a world of a pale floor, a dark band at the horizon, bright
     bands above it and a dark ring overhead, so chrome shows the light and dark it reflects. The view transform is Khronos PBR
@@ -181,14 +198,11 @@ def studio() -> None:
             break
         except TypeError:
             continue
-    for engine in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'):
-        try:
-            scene.render.engine = engine
-            break
-        except TypeError:
-            continue
-    scene.eevee.taa_render_samples = 64
-    scene.eevee.use_raytracing = True
+    # path traced: a rasteriser draws the glass without what it reflects, which is what shows a window's curve
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 64
+    scene.cycles.use_denoising = True
+    _on_the_gpu(scene)
     # three soft boxes: a key over the front left, a fill from the rear right and one overhead (watts, metres)
     for name, energy, location, rotation, size in (('key', 900.0, (-3.0, 3.0, 4.0), (0.873, 0.0, -2.356), 3.0),
                                                    ('fill', 300.0, (4.0, -2.0, 2.5), (1.134, 0.0, 1.047), 4.0),

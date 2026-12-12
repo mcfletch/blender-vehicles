@@ -149,7 +149,7 @@ class Cabin:
     foot_z: float                       # the belt: where the side windows stand
     belt_half_width: Table              # by s, the half-width along the belt
     eave_half_width: Table              # by s, and along the eave
-    bulge: float = 0.012                # how far the side glass swells out between belt and eave
+    bulge: float = 0.022                # how far the side glass swells out between belt and eave
     crown: float = 3.0                  # how flat the roof is across: higher holds its height further out
     shoulder: float = 0.7               # how round the roof's edge is: lower rounds it more
     header_plan: float = 4.0            # how square the headers are seen from above

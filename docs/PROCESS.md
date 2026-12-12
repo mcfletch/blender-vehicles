@@ -233,7 +233,7 @@ the cockpit) and `levels.jpg` (the levels of detail side by side).
 `python tools/batch.py --all --render --export`.
 
 The studio in `vehicles.scene.studio()` (three area lights, a banded world,
-Khronos PBR Neutral, EEVEE) is part of the run. Renders made without it are
+Khronos PBR Neutral, Cycles) is part of the run. Renders made without it are
 darker and flatter, and judging shapes from them misleads.
 
 ## 5. Sections against the generated mesh
