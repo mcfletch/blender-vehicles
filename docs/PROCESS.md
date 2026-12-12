@@ -316,6 +316,12 @@ each wheel's node, steering node, position, radius and axes; each door's node,
 hinge axis and opening angle; the steering wheel's node and axis; the driver's
 eye; length, wheelbase and track. It also names the lamps and instruments:
 
+Paint - `paint` names the materials to change to recolour or refinish the car:
+`body`, which every painted part shares at every level of detail, and `roof` on
+a two-tone car. A game changes the material's base colour, roughness, metalness
+or clearcoat. Two cars of one model in a scene need a copy of the material each.
+Woodgrain, chrome, glass and the interior are materials of their own.
+
 Lamps - `lights` maps each lamp to `{material, color, strength}`. Every car has
 `headlamp`, `tail`, `turn.front` and `turn.rear`, each `.left` and `.right`;
 a car may add `reverse`. Each has a material of its own, exported unlit. A game

@@ -245,9 +245,18 @@ def manifest(car: Build, found: dict[str, Group]) -> dict:
         'driver_eye': _gl(driver_eye(car)),
         'lights': car.lights,
         'instruments': car.instruments,
+        'paint': _paint(car),
         'levels': {'coverage': list(spec.coverage)},
     }
 
+
+
+def _paint(car: Build) -> dict[str, str]:
+    """The materials a game changes to recolour the car: ``body``, and ``roof`` where the roof is a colour of its own."""
+    named = {'body': car.mat['paint'].name}
+    if car.spec.cabin.roof != 'paint':
+        named['roof'] = car.mat[car.spec.cabin.roof].name
+    return named
 
 
 def show_level(car: Build, level: int) -> None:

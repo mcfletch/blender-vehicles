@@ -151,3 +151,13 @@ def test_a_four_door_estate_ships_four_doors_and_its_woodgrain(tmp_path: pathlib
     for door in doors:                                          # each door takes its share of the woodgrain with it
         used = {p.get('material') for p in document['meshes'][by_name[door]['mesh']]['primitives']}
         assert wood in used, door
+
+
+def test_a_game_recolours_a_car_through_the_materials_the_manifest_names(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    vehicle = next(node['extras']['vehicle'] for node in document['nodes'] if 'vehicle' in node.get('extras', {}))
+    materials = {m['name']: m for m in document['materials']}
+    assert set(vehicle['paint']) == {'body', 'roof'}
+    body = materials[vehicle['paint']['body']]['pbrMetallicRoughness']['baseColorFactor']
+    painted = [name for name, m in materials.items() if m.get('pbrMetallicRoughness', {}).get('baseColorFactor') == body]
+    assert painted == [vehicle['paint']['body']]
