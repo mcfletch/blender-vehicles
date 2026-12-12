@@ -131,9 +131,8 @@ In the order they are worth doing:
    close up.
 3. A parts library for grilles: flat-bladed slats, billet bars and mesh with a
    sectioned surround, chosen and sized per car.
-4. A parts library for interiors: seats lofted with bolsters, piping and sewn
-   pleats in place of slabs with strips on top; dashboards from a section swept
-   across the car; steering wheels by period.
+4. More of the interior as shaped surfaces: dashboards from a section swept
+   across the car; door cards with their own contours; steering wheels by period.
 5. Textures and baked ambient occlusion: dial faces drawn as images, leather and
    cloth grain, shading in creases. Flat colour is most of what reads as toy.
 6. Contour lines on the front and rear views, as the side has.

@@ -238,6 +238,8 @@ class Interior:
     wheel_radius: float = 0.20
     wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
     recline: float = 20.0               # degrees the seat backs lean rearward from upright
+    headrests: bool = True              # on the front seats
+    upholstery: str = 'vinyl'           # the seats' surface: 'vinyl', 'cloth' or 'leather'
     #: Each dial's x offset from the column, radius and kind (``vehicles.dials.KINDS``). Speed and fuel are required.
     gauges: Sequence[tuple[float, float, str]] = ((0.0, 0.075, 'speed'), (0.14, 0.04, 'fuel'))
     gauge_colour: RGBA = (0.62, 1.0, 0.78, 1.0)

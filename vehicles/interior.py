@@ -23,7 +23,8 @@ from vehicles.greenhouse import Greenhouse
 from vehicles.parts import lathe, rotation_to, tube
 from vehicles.profile import inset_polygon, smooth
 from vehicles.scene import Build
-from vehicles.solids import apply_boolean, box, cut, mesh_object, side_prism
+from vehicles.solids import apply_boolean, box, cut, loft, mesh_object, side_prism
+from vehicles.upholstery import padding
 
 __all__ = ['driver_eye', 'furnish', 'hollow', 'steering_axis']
 
@@ -102,25 +103,18 @@ def _floor(car: Build) -> None:
     _tag(box(car, car.name('firewall'), (0.0, car.y(s0 + 0.02), f + 0.32), (2 * w, 0.03, 0.40), car.mat['dark'], bevel=0.0))
 
 
-def _cushion(car: Build, name: str, centre: Sequence[float], size: Sequence[float], tilt: float = 0.0,
-             pleats: int = 0, along: str = 'y') -> list[bpy.types.Object]:
-    """A padded cushion: a rounded box with ivory piping round its face and ``pleats`` piped channels across it."""
-    cx, cy, cz = centre
-    sx, sy, sz = size
-    pad = box(car, name, centre, size, car.mat['seat'], bevel=min(0.05, 0.3 * min(sx, sy, sz)), subdivide=1)
+def _pad(car: Build, name: str, centre: Sequence[float], size: Sequence[float], upright: bool = False, tilt: float = 0.0,
+         bolster: float = 0.0, channels: int = 0, taper: float = 0.0) -> bpy.types.Object:
+    """A leather pad of ``size``, (width, length, thickness), one surface shaped by :func:`~vehicles.upholstery.padding`: lying
+    flat, or ``upright`` with its face forward and leaning rearward by ``tilt`` degrees."""
+    rings = padding(*size, bolster=bolster, channels=channels, taper=taper)
+    local = [[(x, z, v) if upright else (x, v, z) for x, v, z in ring] for ring in rings.tolist()]
+    pad = loft(car, name, local, car.mat['seat'])
+    for face in pad.data.polygons:
+        face.use_smooth = True
+    pad.location = centre
     pad.rotation_euler = (math.radians(tilt), 0, 0)
-    parts = [pad]
-    if pleats:
-        rot = Matrix.Rotation(math.radians(tilt), 4, 'X')
-        for k in range(pleats):
-            x = cx - 0.5 * sx + (k + 1) * sx / (pleats + 1)
-            if along == 'y':          # across the top of a cushion, front to back
-                pts = [(x, cy + dy, cz + 0.5 * sz + 0.002) for dy in np.linspace(-0.45 * sy, 0.45 * sy, 5)]
-            else:                     # up the face of a back, bottom to top
-                pts = [(x, cy - 0.5 * sy - 0.002, cz + dz) for dz in np.linspace(-0.42 * sz, 0.42 * sz, 5)]
-            pts = [tuple(Vector(centre) + rot @ (Vector(p) - Vector(centre))) for p in pts]
-            parts.append(tube(car, '%s.pleat%d' % (name, k), pts, 0.006, car.mat['piping']))
-    return parts
+    return pad
 
 
 def _seat_base(car: Build, label: str, at_: tuple[float, float], width: float, depth: float, top: float) -> bpy.types.Object:
@@ -129,16 +123,26 @@ def _seat_base(car: Build, label: str, at_: tuple[float, float], width: float, d
     return box(car, car.name('seat', label, 'base'), (*at_, top - 0.5 * height), (width, depth, height), car.mat['dark'], bevel=0.01)
 
 
-def _back(car: Build, name: str, x: float, s: float, foot: float, size: Sequence[float], pleats: int) -> list[bpy.types.Object]:
-    """A seat back standing on its foot at ``(x, s, foot)`` and leaning rearward by ``Interior.recline`` about it."""
+def _on_back(car: Build, x: float, s: float, foot: float, up: float) -> tuple[float, float, float]:
+    """The point ``up`` metres along a seat back standing on its foot at ``(x, s, foot)`` and leaning by ``Interior.recline``."""
     lean = math.radians(car.spec.interior.recline)
-    half = 0.5 * size[2]
-    centre = (x, car.y(s) - half * math.sin(lean), foot + half * math.cos(lean))
-    return _cushion(car, name, centre, size, tilt=car.spec.interior.recline, pleats=pleats, along='z')
+    return x, car.y(s) - up * math.sin(lean), foot + up * math.cos(lean)
+
+
+def _headrest(car: Build, label: str, x: float, s: float, foot: float, back: float) -> list[bpy.types.Object]:
+    """A headrest on two posts above a back ``back`` metres tall, on the back's own line."""
+    recline = car.spec.interior.recline
+    pad = _pad(car, car.name('seat', label, 'headrest'), _on_back(car, x, s, foot, back + 0.11), (0.28, 0.17, 0.09),
+               upright=True, tilt=recline, bolster=0.012)
+    posts = [tube(car, car.name('seat', label, 'headrest', 'post%+d' % side),
+                  [_on_back(car, x + side * 0.07, s, foot, back - 0.04), _on_back(car, x + side * 0.07, s, foot, back + 0.06)],
+                  0.008, car.mat['steel'], profile=True) for side in (-1, 1)]
+    return [pad, *posts]
 
 
 def _seats(car: Build) -> None:
-    """The front seat, a bench or two buckets, and the rear bench, each a cushion and a reclined back on a dark base."""
+    """The front seat, a bench or two buckets, and the rear bench, each a cushion and a reclined back on a dark base, with a
+    headrest for the driver and the front passenger."""
     inside = car.spec.interior
     width = 2 * inside.half_width - 0.1
     for row, s in enumerate(inside.seats):
@@ -148,17 +152,21 @@ def _seats(car: Build) -> None:
         if row == 0 and inside.seat_style == 'bucket':
             for x in (inside.driver_x, -inside.driver_x):
                 label = 'front.%s' % ('left' if x < 0 else 'right')
-                _tag(_cushion(car, car.name('seat', label, 'cushion'), (x, y, z), (0.50, 0.50, 0.14), pleats=5))
-                _tag(_back(car, car.name('seat', label, 'back'), x, s + 0.26, z + 0.06, (0.50, 0.12, back_h), 5))
-                for side in (-1, 1):
-                    _tag(box(car, car.name('seat', label, 'bolster%+d' % side), (x + side * 0.23, y - 0.02, z + 0.08), (0.06, 0.46, 0.10),
-                             car.mat['seat'], bevel=0.025, subdivide=1))
+                _tag(_pad(car, car.name('seat', label, 'cushion'), (x, y, z), (0.54, 0.50, 0.14), bolster=0.05, channels=5))
+                _tag(_pad(car, car.name('seat', label, 'back'), _on_back(car, x, s + 0.26, z + 0.06, 0.5 * back_h),
+                          (0.52, back_h, 0.12), upright=True, tilt=inside.recline, bolster=0.05, channels=5, taper=0.18))
                 _tag(_seat_base(car, label, (x, y + 0.02), 0.42, 0.42, z - 0.07))
+                if inside.headrests:
+                    _tag(_headrest(car, label, x, s + 0.26, z + 0.06, back_h))
             continue
         label = 'front' if row == 0 else 'rear'
-        _tag(_cushion(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), pleats=9))
-        _tag(_back(car, car.name('seat', label, 'back'), 0.0, s + 0.24, z, (width, 0.13, back_h), 9))
+        _tag(_pad(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), bolster=0.02, channels=11))
+        _tag(_pad(car, car.name('seat', label, 'back'), _on_back(car, 0.0, s + 0.24, z, 0.5 * back_h), (width, back_h, 0.13),
+                  upright=True, tilt=inside.recline, bolster=0.02, channels=11, taper=0.04))
         _tag(_seat_base(car, label, (0.0, y + 0.02), width - 0.06, 0.44, z - 0.08))
+        if row == 0 and inside.headrests:
+            for x in (inside.driver_x, -inside.driver_x):
+                _tag(_headrest(car, 'front.%s' % ('left' if x < 0 else 'right'), x, s + 0.24, z, back_h))
         if row > 0:
             for side in (-1, 1):
                 _tag(box(car, car.name('armrest', 'rear%+d' % side), (side * (inside.half_width - 0.05), y - 0.05, z + 0.17),

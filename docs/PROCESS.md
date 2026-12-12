@@ -296,6 +296,13 @@ axles and rails, under 500 triangles in all. It is placed from the wheels, the
 body's `bottom` line and `Interior.floor_z`, so a car sets nothing for it.
 Nothing of the interior may reach below the floor.
 
+Seats are built by `vehicles.upholstery`: each cushion and back is one
+contoured surface with a bolster down each side and sewn channels pressed into
+it. `Interior.seat_style` is a front `bench` or two `bucket` seats,
+`Interior.upholstery` is `vinyl` (the default), `cloth` or `leather`, and
+`Interior.headrests` puts a headrest above each front seat (off for cars older
+than headrests).
+
 ## 7. Levels of detail and export
 
 `vehicles.lod.export` writes one glB with a node for each group at each level:
