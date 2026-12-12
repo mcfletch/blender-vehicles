@@ -47,12 +47,11 @@ def split(car: Build, skin: bpy.types.Object, name: str, outline: Sequence[Point
         point = project(f.calc_center_median())
         return point is not None and inside(outline, *point)
 
+    bm.faces.index_update()             # the cuts leave new faces without an index
     taken = {f.index for f in bm.faces if within(f)}
     if not taken:
         bm.free()
         return None
-    bm.faces.index_update()
-    taken = {f.index for f in bm.faces if within(f)}
     piece = bm.copy()
     for mesh, drop in ((piece, lambda f: f.index not in taken), (bm, lambda f: f.index in taken)):
         mesh.faces.index_update()
