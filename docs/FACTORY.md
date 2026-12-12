@@ -30,14 +30,17 @@ and two tail lamps hanging off the sides.
   one tree.
 - The image service is reached only through `tools/refs.py`, which holds a lock
   for each request so that the service answers one build at a time.
-- Each check renders on the graphics card for about a minute. Two or three at
-  once fit; more contend.
+- Each full check renders on the graphics card for a minute or more. Two or
+  three at once fit; more contend.
 - A wait loop must not look for its own command with `pgrep`: it matches itself
   and never ends.
 
 ## The gate
 
-`python tools/check.py <name>` builds the car, renders it, and fails it on:
+`python tools/check.py <name>` builds the car, renders it, and fails it on the
+list below. `--quick` judges the same list without rendering the pictures, in
+about 10 seconds against 80; `--view <picture>` renders one picture and judges
+nothing; `--all` takes every car, three at once.
 
 - a required part that is missing (`vehicles/inventory.py`);
 - a lamp that does not switch by itself, cannot be seen, or hangs off the

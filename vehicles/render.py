@@ -16,7 +16,7 @@ from vehicles.openings import motion, pose
 from vehicles.parts import tube
 from vehicles.scene import Build
 
-__all__ = ['CLOSEUPS', 'TOPS', 'VIEWS', 'door_views', 'render_closeups', 'render_edges', 'render_levels', 'render_views']
+__all__ = ['CLOSEUPS', 'TOPS', 'VIEWS', 'door_views', 'render_closeups', 'render_edges', 'render_levels', 'render_views', 'wanted']
 
 #: The standard views: name, direction from the car to the camera, and the lens, mm.
 VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24), 70.0), ('front', (0.0, 1.0, 0.08), 85.0),
@@ -46,9 +46,25 @@ def _aim(ob: bpy.types.Object, eye: Vector, target: Vector) -> None:
     ob.rotation_euler = (target - eye).to_track_quat('-Z', 'Y').to_euler()
 
 
+#: The names of the pictures being rendered; every picture when None.
+_WANTED: set[str] | None = None
+
+
+@contextlib.contextmanager
+def wanted(names: list[str] | None) -> Iterator[None]:
+    """Render only the pictures called ``names`` while the block runs, or every one when ``names`` is None."""
+    global _WANTED
+    was, _WANTED = _WANTED, None if names is None else set(names)
+    try:
+        yield
+    finally:
+        _WANTED = was
+
+
 def _shoot(path: str) -> None:
     bpy.context.scene.render.filepath = path
-    bpy.ops.render.render(write_still=True)
+    if _WANTED is None or os.path.basename(path)[:-4] in _WANTED:
+        bpy.ops.render.render(write_still=True)
 
 
 @contextlib.contextmanager
@@ -314,6 +330,7 @@ def _edges(car: Build, path: str, references: str, d: dict) -> str:
     mpp = d['mpp']
     scene = bpy.context.scene
     scene.render.resolution_x, scene.render.resolution_y = width, height
+    scene.render.film_transparent = True            # a picture is the same whether or not others were rendered before it
     cam = _camera(car, 'cam.side')
     cam.data.type, cam.data.ortho_scale = 'ORTHO', max(width, height) * mpp
     cam.data.sensor_fit = 'AUTO'

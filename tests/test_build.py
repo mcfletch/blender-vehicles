@@ -10,6 +10,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -210,3 +211,12 @@ def test_a_game_raises_a_convertibles_top_through_its_morph_targets(tmp_path: pa
         assert not any(node.get('weights', mesh.get('weights', []))), node['name']
     # the convertible's glass still comes down and its doors still open
     assert len(vehicle['doors']) == 2
+
+
+def test_the_quick_gate_judges_a_car_without_rendering_its_pictures(tmp_path: pathlib.Path) -> None:
+    _blender()
+    ran = subprocess.run([sys.executable, str(HERE / 'tools' / 'check.py'), 'coupe50', '--quick', '--out', str(tmp_path)],
+                         capture_output=True, text=True, timeout=600)
+    assert ran.returncode == 0, ran.stdout          # the traced lines are measured as they are with the pictures
+    assert (tmp_path / 'check.md').exists() and (tmp_path / 'edges.png').exists()
+    assert not (tmp_path / 'front34.png').exists() and not (tmp_path / 'closeups.jpg').exists()

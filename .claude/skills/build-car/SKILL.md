@@ -69,11 +69,15 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    so read section 2c, leave `Body`'s rounding at its defaults unless the
    reference is rounder, and crown the hood, lid and roof. Never set
    `end_round`, `plan_round`, `end_bow` or `shoulder_radius` to 0.
-6. Run the gate: `$PY tools/check.py <name>`. It takes about a minute.
+6. While fixing numbers, run the quick gate: `$PY tools/check.py <name>
+   --quick`. It takes under 15 seconds, judges everything the full gate judges
+   and renders no pictures.
 7. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
    required parts, contour lines, then the surface checks. Each line of the file
-   says what to change.
-8. Look at the pictures, every time the gate passes: `sheet.jpg` and
+   says what to change. To look at one thing while fixing it, render that
+   picture alone: `$PY tools/check.py <name> --view close_seats`.
+8. When the quick gate passes, run the full one, `$PY tools/check.py <name>`
+   (about 90 seconds), and look at its pictures: `sheet.jpg` and
    `closeups.jpg` (which includes `doors_open` and `underside`), and with
    references `contours.jpg` and `compare.jpg`. Without
    references, judge against what a real car of the kind has. For each

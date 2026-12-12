@@ -1,6 +1,9 @@
 """The gate a car passes before it is done: build it, render it, and say what is wrong, outside Blender.
 
-    python tools/check.py coupe50        # exit 0 only when every check passes
+    python tools/check.py coupe50                    # exit 0 only when every check passes
+    python tools/check.py coupe50 --quick            # the checks without the pictures, in seconds
+    python tools/check.py coupe50 --view close_seats # only that picture, judging nothing
+    python tools/check.py --all --quick              # every car in cars/, several at once
 
 Writes into ``out/<car>/``: ``check.md`` (each check, what was measured and what
 to change), ``closeups.jpg`` (nose, tail, dash, seats, and
@@ -20,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -29,6 +33,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from tools import sheet  # noqa: E402  the repository root has to be on the path first
+from tools.batch import cars  # noqa: E402
 from vehicles.checks import Finding, judge  # noqa: E402
 from vehicles.contours import TOP_LINES, lines_for, measure  # noqa: E402
 from vehicles.roundness import has_lid  # noqa: E402
@@ -96,48 +101,93 @@ def _traced(car: str, out: str, traced: dict, render: str, names: tuple[str, ...
     return findings, _stacked(*drawn)
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog='check.py', description=__doc__.splitlines()[0])
-    parser.add_argument('car')
-    parser.add_argument('--out', default=None, help='the output directory; out/<car> by default')
-    args = parser.parse_args(argv)
-    out = os.path.abspath(args.out or os.path.join(HERE, 'out', args.car))
-    blender = os.environ.get('BLENDER') or shutil.which('blender')
-    if not blender:
-        parser.error('set $BLENDER to the Blender executable, or put blender on the PATH')
-    command = [blender, '-b', '--factory-startup', '--python-exit-code', '1', '-P', os.path.join(HERE, 'tools', 'run.py'), '--',
-               args.car, '--render', '--check', '--out', out]
-    ran = subprocess.run(command, capture_output=True, text=True)
-    if ran.returncode:
-        print(ran.stdout[-4000:], ran.stderr[-4000:], sep='\n')
-        print('check.py: the build failed')
-        return 2
-    sheet.main([args.car, '--out', out])
+def command(blender: str, car: str, out: str, quick: bool = False, views: list[str] | None = None) -> list[str]:
+    """The Blender command that builds ``car`` for the gate: with every picture, or with ``quick`` only the outlines the traced
+    lines are measured on, or with ``views`` only those pictures."""
+    drawn = ['--render', '--only', *views] if views else ['--edges'] if quick else ['--render']
+    return [blender, '-b', '--factory-startup', '--python-exit-code', '1', '-P', os.path.join(HERE, 'tools', 'run.py'), '--',
+            car, '--check', '--out', out, *drawn]
+
+
+def _sheets(car: str, out: str) -> None:
+    """The car's pictures gathered into ``sheet.jpg``, ``closeups.jpg`` and, for a convertible, ``top.jpg``."""
+    sheet.main([car, '--out', out])
     with open(os.path.join(out, 'report.json')) as handle:
         shot = [os.path.basename(path)[:-4] for path in json.load(handle)['views']]
     names = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open', 'doors_open_right', 'doors_open_slide',
              'doors_open_rear', 'underside')
     closeups = [(name, sheet.on_white(os.path.join(out, name + '.png'))) for name in names if name in shot]
     sheet.grid(closeups, 2, 720).save(os.path.join(out, 'closeups.jpg'), quality=90)
-    if importlib.import_module('cars.' + args.car).SPEC.cabin.open_top is not None:
+    if importlib.import_module('cars.' + car).SPEC.cabin.open_top is not None:
         tops = [(name, sheet.on_white(os.path.join(out, name + '.png'))) for name in TOPS
                 if os.path.exists(os.path.join(out, name + '.png'))]
         if tops:
             sheet.grid(tops, 3, 720).save(os.path.join(out, 'top.jpg'), quality=90)
+
+
+def _judge(car: str, out: str) -> tuple[int, str]:
+    """Judge what the build measured and write ``check.md``. Returns the exit status and what to print."""
     with open(os.path.join(out, 'measure.json')) as handle:
         found = json.load(handle)
-    findings = judge(found, importlib.import_module('cars.' + args.car)) + contours(args.car, out)
+    findings = judge(found, importlib.import_module('cars.' + car)) + contours(car, out)
     failed = [f for f in findings if not f.ok]
     with open(os.path.join(out, 'check.md'), 'w') as handle:
-        handle.write('# %s: %d of %d checks fail\n\n' % (args.car, len(failed), len(findings)))
+        handle.write('# %s: %d of %d checks fail\n\n' % (car, len(failed), len(findings)))
         for f in findings:
             handle.write('- %s %s: %s%s\n' % ('ok  ' if f.ok else 'FAIL', f.check, f.measured or '-',
                                               '' if f.ok else ' -> ' + f.fix))
-    for f in failed:
-        print('FAIL %s: %s -> %s' % (f.check, f.measured, f.fix))
+    said = ['FAIL %s: %s -> %s' % (f.check, f.measured, f.fix) for f in failed]
     unseen = '; shape NOT compared with any reference' if any('NOT COMPARED' in f.measured for f in findings) else ''
-    print('check.py: %s: %d of %d checks fail%s; %s' % (args.car, len(failed), len(findings), unseen, os.path.join(out, 'check.md')))
-    return 1 if failed else 0
+    said.append('check.py: %s: %d of %d checks fail%s; %s' % (car, len(failed), len(findings), unseen, os.path.join(out, 'check.md')))
+    return (1 if failed else 0), '\n'.join(said)
+
+
+def gate(blender: str, car: str, out: str, quick: bool, views: list[str]) -> tuple[int, str]:
+    """Build ``car`` and judge it, or with ``views`` render only those pictures. Returns the exit status and what to print."""
+    if quick:                   # pictures of an earlier build would be taken for this one's
+        for stale in ('sheet.jpg', 'closeups.jpg', 'top.jpg', 'compare.jpg'):
+            if os.path.exists(os.path.join(out, stale)):
+                os.remove(os.path.join(out, stale))
+    ran = subprocess.run(command(blender, car, out, quick, views), capture_output=True, text=True)
+    if ran.returncode:
+        return 2, '\n'.join((ran.stdout[-4000:], ran.stderr[-4000:], 'check.py: %s: the build failed' % car))
+    if views:
+        missing = [name for name in views if not os.path.exists(os.path.join(out, name + '.png'))]
+        if missing:
+            return 2, 'check.py: %s: no such picture: %s' % (car, ', '.join(missing))
+        return 0, 'check.py: %s: %s' % (car, ' '.join(os.path.join(out, name + '.png') for name in views))
+    if not quick:
+        _sheets(car, out)
+    return _judge(car, out)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog='check.py', description=__doc__.splitlines()[0])
+    parser.add_argument('car', nargs='*')
+    parser.add_argument('--all', action='store_true', help='every car in cars/')
+    parser.add_argument('--quick', action='store_true', help='judge without rendering the pictures')
+    parser.add_argument('--view', nargs='+', default=[], metavar='NAME', help='only render these pictures, such as close_seats')
+    parser.add_argument('--jobs', type=int, default=3, help='cars built at once')
+    parser.add_argument('--out', default=None, help='the output directory of the one car; out/<car> by default')
+    args = parser.parse_args(argv)
+    names = cars() if args.all else args.car
+    if not names:
+        parser.error('name the cars to check, or give --all')
+    if args.out and len(names) > 1:
+        parser.error('--out is for one car')
+    blender = os.environ.get('BLENDER') or shutil.which('blender')
+    if not blender:
+        parser.error('set $BLENDER to the Blender executable, or put blender on the PATH')
+
+    def one(car: str) -> tuple[int, str]:
+        return gate(blender, car, os.path.abspath(args.out or os.path.join(HERE, 'out', car)), args.quick, args.view)
+
+    status = 0
+    with ThreadPoolExecutor(args.jobs) as pool:
+        for result, said in pool.map(one, names):
+            status = max(status, result)
+            print(said, flush=True)
+    return status
 
 
 if __name__ == '__main__':
