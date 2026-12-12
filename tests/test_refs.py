@@ -4,6 +4,8 @@ from __future__ import annotations
 import base64
 import json
 import pathlib
+import threading
+import time
 
 from tools.refs import VIEWS, make
 
@@ -37,3 +39,22 @@ def test_views_already_made_are_kept_and_the_side_reused(tmp_path: pathlib.Path)
 
     make('wagon64', 'a wagon', tmp_path, post, only=['rear'])
     assert asked == ['/v1/images/edits']
+
+
+def test_two_builders_take_turns_at_the_image_service(tmp_path: pathlib.Path) -> None:
+    busy, most = [], []
+
+    def post(path: str, body: dict) -> dict:
+        busy.append(path)
+        most.append(len(busy))
+        time.sleep(0.02)
+        busy.pop()
+        return {'data': [{'b64_json': base64.b64encode(PNG).decode()}]}
+
+    builders = [threading.Thread(target=make, args=(car, 'a car', tmp_path / car, post),
+                                 kwargs={'lock': tmp_path / 'service.lock'}) for car in ('van', 'roadster')]
+    for builder in builders:
+        builder.start()
+    for builder in builders:
+        builder.join()
+    assert len(most) == 2 * len(VIEWS) and max(most) == 1

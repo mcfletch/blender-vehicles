@@ -21,7 +21,8 @@ Each car starts from pictures of the same car, in `references/<car>/`:
 - optionally a generated mesh of the same car, `generated.ply`.
 
 `tools/refs.py` makes these from a description, using an image service that
-answers in the form of OpenAI's images API:
+answers in the form of OpenAI's images API, one request at a time across
+every build on the machine:
 
 ```bash
 export IMAGE_SERVICE=http://<host>:8000

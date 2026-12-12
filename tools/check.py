@@ -87,7 +87,8 @@ def main(argv: list[str]) -> int:
         return 2
     sheet.main([args.car, '--out', out])
     closeups = [(name, sheet.on_white(os.path.join(out, name + '.png')))
-                for name in ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway')]
+                for name in ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open',
+                             'underside')]
     sheet.grid(closeups, 2, 720).save(os.path.join(out, 'closeups.jpg'), quality=90)
     with open(os.path.join(out, 'measure.json')) as handle:
         found = json.load(handle)

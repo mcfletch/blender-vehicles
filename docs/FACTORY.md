@@ -5,18 +5,35 @@ first two cars got wrong and what catches it now, and what is still missing.
 
 ## Roles
 
-A modelling agent takes one car (`.claude/agents/car-modeller.md`, following
-`.claude/skills/build-car/SKILL.md`). It writes only `cars/<name>/` and
-`references/<name>/`, so several run at once without touching each other.
+A modeller takes one car, following `.claude/skills/build-car/SKILL.md`. There
+are two kinds of job, by what the roster says the car needs.
 
-A lead owns `vehicles/`, `tools/` and `tests/`: looks at each car's pictures,
-whatever its report says, and turns each new fault into a check or a library
-part.
+A car the library can already build - the modeller writes only `cars/<name>/`
+and `references/<name>/` (`.claude/agents/car-modeller.md`). Several run at once
+without touching each other.
 
-In the first trial a Haiku agent took a two-door wagon from scratch to a passing
-gate in seven minutes and reported no failing item. The car had both headlamps
-buried in the nose and two tail lamps hanging off the sides. The gate now checks
-both. A modelling agent's own reading of its pictures is not acceptance.
+A car that needs new library parts - a modeller that may also change
+`vehicles/`, `tools/`, `tests/` and `docs/`, writing each part's test first. Each
+works in a git worktree on a branch of its own, `factory/<name>`, and commits
+there. The lead merges the branches one at a time, building every car after each.
+
+A lead looks at each car's pictures whatever its report says, turns each new
+fault into a check or a library part, and merges.
+
+A modeller's own reading of its pictures is not acceptance. In one trial a small
+model reported nothing failing on a car with both headlamps buried in the nose
+and two tail lamps hanging off the sides.
+
+## Running several at once
+
+- One worktree for each modeller that changes the library; never two writers in
+  one tree.
+- The image service is reached only through `tools/refs.py`, which holds a lock
+  for each request so that the service answers one build at a time.
+- Each check renders on the graphics card for about a minute. Two or three at
+  once fit; more contend.
+- A wait loop must not look for its own command with `pgrep`: it matches itself
+  and never ends.
 
 ## The gate
 
@@ -43,26 +60,38 @@ both. A modelling agent's own reading of its pictures is not acceptance.
   buried, bumpers standing off, a cut edge shaded smooth
   (`vehicles/checks.py`).
 
-## Faults of the first two cars
+## Faults found in review, and what catches each
 
-Rear ends like a toy's - nothing said what a tail must carry, and each car's
-fittings were written by hand. Plates, badges, exhaust and wipers are now
-standard trim on every car (`Spec.trim`), the inventory fails a car without
-them, and `closeups.jpg` shows the tail at a size where a bare panel is plain.
+| Fault | Cause | Caught by |
+| --- | --- | --- |
+| Box-shaped bodies | the side trace gives no curve across the car | roundness limits; `docs/PROCESS.md` 2c |
+| Wrong windows and roof, found one at a time | controlling lines never listed | the traced lines |
+| Lamps buried or hanging off the body | placed by numbers, never looked at | lamp visibility check |
+| Upright seats, wheel in the dash, no room for feet | no figure in the cabin | cockpit checks; `cutaway` |
+| Bar across the doorway, no post behind a door, pillars as sheets, glass above its door | the body was only seen with its doors shut | doorway, door-top and pillar checks; `doors_open` |
+| Trim showing through the skin, a blade of body in a shut line | the same | `doors_open` |
+| Flat-looking glass | little swell, and a renderer that draws no reflections | curve test; Cycles studio |
+| Open or painted underside | nobody turned a car over | underside check; `underside` |
+| Instruments in miles an hour | not stated | the dials are km/h |
+| A reference that is not the car people picture | the generated picture was taken as given | the hallmarks below |
+| Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
 
-Boxy bodies, on all three cars - the outline was traced from the side and
-nothing set the curves across the car, whose defaults were square. The defaults
-are now rounded, each curve has a least (`docs/PROCESS.md`, section 2c), and the
-gate fails a car under it.
+## What only eyes find
 
-Contour faults found by the reviewer, one at a time - the lines that control
-the shape were never listed, and renders were compared side by side by eye,
-white roof on white paper. The lines are now a fixed list traced per car and
-measured against a flat-colour render in which every part has its own edge.
+The gate measures what has already gone wrong once. Before a car is offered:
 
-Grilles and interiors like a toy's - they are built from round tubes, rounded
-boxes and discs, in flat colours, and were only seen small. The close-ups show
-them; nothing in the gate measures them yet.
+1. Write five or more hallmarks of its type and decade before drawing a
+   reference: proportions, glass, trim, wheels, lamps. Reject a reference that
+   misses one, however well it renders.
+2. In every picture, look for gaps you can see through, parts that end in mid
+   air, edges with no thickness, anything passing through anything else, and
+   flat surfaces where the real part curves.
+3. Look at `doors_open` edge by edge: the post, the top of each door, its glass,
+   the sill and the shut line.
+4. Look at `underside`.
+
+A fault found this way goes into the table above, with a check where one can
+measure it.
 
 ## Roster
 
@@ -89,6 +118,8 @@ to gain first: a lead adds that, then an agent builds the car.
 Two seats, one door a side and four doors are covered. A tailgate is shut
 bodywork and does not open. A screen in place of dials still has to keep the
 manifest's `instruments`, with speed in km/h and charge as the `fuel` dial.
+Every painted part uses the car's `paint` material (or `roof`), so that a game
+recolours a car by changing what the manifest's `paint` names.
 
 ## Not yet covered
 

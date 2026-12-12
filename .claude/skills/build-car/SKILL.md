@@ -18,9 +18,14 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
 ## What you may change
 
 - `cars/<name>/` and `references/<name>/`.
-- Nothing in `vehicles/`, `tools/`, `tests/` or another car. When the car needs
-  geometry the library cannot make, or a check looks wrong, finish what you can
-  and say so in your report: what you needed, on which car, with the picture.
+- `vehicles/`, `tools/`, `tests/` and `docs/` only when your brief says the car
+  needs new library parts, and then only in the worktree the brief names. Write
+  each part's test first and see it fail. A new part is general: sized by the
+  spec, named for what it is, with nothing of your car written into it. Every
+  other car must still pass the gate.
+- Without that, when the car needs geometry the library cannot make, or a check
+  looks wrong, finish what you can and say so in your report: what you needed,
+  on which car, with the picture.
 - Never loosen a limit, add to `WAIVED` for a part the real car has, or move a
   traced line so a check passes. A traced line moves only when the overlay on
   the reference shows the trace itself is off.
@@ -31,7 +36,11 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    `$PY tools/new_car.py <name> --from <car>`. Names are what it is and its
    year: `wagon64`, `cab58`. The car is an original design; do not name or badge
    it for a real maker.
-2. References. Put a side picture, square to the car, in `references/<name>/`.
+2. References. First write five or more hallmarks of the type and decade
+   (proportions, glass, trim, wheels, lamps) into the car module's docstring,
+   and reject any picture that misses one. Reach the image service only through
+   `tools/refs.py`, which makes builds take turns. Put a side picture, square
+   to the car, in `references/<name>/`.
    `$PY tools/refs.py <name> "<kind, year, doors, paint, trim>" --only side`
    draws one where `$IMAGE_SERVICE` is set; look at it, try another `--seed`
    until it shows the car asked for (count the doors), then run it without
@@ -64,7 +73,8 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    required parts, contour lines, then the surface checks. Each line of the file
    says what to change.
 8. Look at the pictures, every time the gate passes: `sheet.jpg` and
-   `closeups.jpg`, and with references `contours.jpg` and `compare.jpg`. Without
+   `closeups.jpg` (which includes `doors_open` and `underside`), and with
+   references `contours.jpg` and `compare.jpg`. Without
    references, judge against what a real car of the kind has. For each
    checklist item write what you see in the picture, then pass or fail; "nothing
    wrong" is not an answer. Count the headlamps and tail lamps in the pictures
@@ -91,6 +101,18 @@ reference is a bad trace. A green line can still be wrong where another edge
 happens to run near it, so follow each line by eye too.
 
 ## Checklist the gate cannot judge
+
+Doors and underside (`closeups.jpg`):
+
+- With the doors open, nothing crosses the way in; the post runs unbroken from
+  sill to roof; each door's glass stands on the door; every edge has thickness;
+  no trim card or strip shows through a skin.
+- From below, only undercarriage, wheels and dark underside show.
+
+Paint:
+
+- Every painted part uses `car.mat['paint']` or `car.mat['roof']`; none has a
+  material of its own in the body's colour.
 
 Nose and tail (`closeups.jpg`, `sheet.jpg`):
 

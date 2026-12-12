@@ -6,6 +6,10 @@ it, so that all of them show one car. They go in ``references/<car>/`` with
 ``/v1/images/generations`` and ``/v1/images/edits`` in the form of OpenAI's;
 ``$IMAGE_SERVICE`` or ``--url`` gives its address.
 
+One request at a time is made of the service, however many cars are being built:
+each holds :data:`LOCK` while it is answered. This script is the only way a
+builder should reach the service.
+
 A generated picture is not a drawing: views of one car disagree in detail, and
 lengths are not to scale. Trace from the side view and take the others for
 what a part looks like.
@@ -14,12 +18,14 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import json
 import os
 import pathlib
 import sys
+import tempfile
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 
@@ -39,9 +45,37 @@ VIEWS = {
 
 Post = Callable[[str, dict], dict]
 
+#: Held for each request, by every build on this machine.
+LOCK = pathlib.Path(tempfile.gettempdir()) / 'blender-vehicles-image-service.lock'
+
+
+@contextlib.contextmanager
+def turn(lock: pathlib.Path) -> Iterator[None]:
+    """Wait for, then hold, the service's ``lock``."""
+    with open(lock, 'a') as handle:
+        try:
+            import fcntl
+        except ImportError:         # Windows: its own locking call, which gives up after ten seconds and so is retried
+            import msvcrt
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    continue
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield                   # closing the file releases it
+
 
 def make(car: str, description: str, directory: pathlib.Path, post: Post, seed: int = 1, size: str = '1024x1024',
-         only: Sequence[str] | None = None) -> list[pathlib.Path]:
+         only: Sequence[str] | None = None,
+         lock: pathlib.Path = LOCK) -> list[pathlib.Path]:
     """Ask ``post`` for ``car``'s views and write them into ``directory``: all of them, or those named by ``only``. A side view
     already there is edited from rather than drawn again. Returns the files written."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -61,7 +95,8 @@ def make(car: str, description: str, directory: pathlib.Path, post: Post, seed: 
         else:
             path = '/v1/images/edits'
             body['image'] = 'data:image/png;base64,' + base64.b64encode(side.read_bytes()).decode()
-        reply = post(path, body)
+        with turn(lock):
+            reply = post(path, body)
         target = directory / ('%s.%s.png' % (car, name))
         target.write_bytes(base64.b64decode(reply['data'][0]['b64_json']))
         prompts[view] = prompt

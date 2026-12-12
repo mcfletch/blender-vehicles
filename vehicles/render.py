@@ -1,13 +1,16 @@
 """The views a car is checked in: the reference cameras where a car was traced from pictures, and a standard set for every car."""
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
+from collections.abc import Iterator
 
 import bpy
 from mathutils import Matrix, Vector
 
+from vehicles.lod import groups
 from vehicles.parts import tube
 from vehicles.scene import Build
 
@@ -19,7 +22,7 @@ VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24),
 
 
 #: The views a part is judged in: a toy-like grille, tail or seat shows here and not in the views of the whole car.
-CLOSEUPS = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway')
+CLOSEUPS = ('close_nose', 'close_tail', 'close_dash', 'close_seats', 'cutaway', 'doors_open', 'underside')
 
 
 def _camera(car: Build, name: str) -> bpy.types.Object:
@@ -39,6 +42,25 @@ def _aim(ob: bpy.types.Object, eye: Vector, target: Vector) -> None:
 def _shoot(path: str) -> None:
     bpy.context.scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
+
+
+@contextlib.contextmanager
+def _fill(at_: Vector, watts: float, size: float) -> Iterator[None]:
+    """A soft light at ``at_``, facing the middle of the car's floor, for as long as the block runs: for the places the studio's
+    lights do not reach. No light for 0 watts."""
+    if not watts:
+        yield
+        return
+    data = bpy.data.lights.new('fill', 'AREA')
+    data.energy, data.size = watts, size
+    ob = bpy.data.objects.new('fill', data)
+    bpy.context.scene.collection.objects.link(ob)
+    _aim(ob, at_, Vector((0.0, at_.y, 0.45)))
+    try:
+        yield
+    finally:
+        bpy.data.objects.remove(ob)
+        bpy.data.lights.remove(data)
 
 
 def render_views(car: Build, directory: str, references: str | None = None, size: int = 1024) -> list[str]:
@@ -132,10 +154,56 @@ def render_closeups(car: Build, directory: str) -> list[str]:
         cam.data.lens, cam.data.clip_start = lens, 0.02
         _aim(cam, position, target)
         scene.camera = cam
-        _shoot(os.path.join(directory, name + '.png'))
+        inside_view = name in ('close_dash', 'close_seats')
+        with _fill(Vector((0.0, car.y(inside.seats[0]), inside.dash_z + 0.28)), 12.0 if inside_view else 0.0, 0.5):
+            _shoot(os.path.join(directory, name + '.png'))
         written.append(scene.render.filepath)
-    written.append(_cutaway(car, directory))
+    with _fill(Vector((-3.0, car.y(inside.seats[0]), 1.6)), 90.0, 1.5):
+        written.append(_cutaway(car, directory))
+    written.append(_doors_open(car, directory))
+    written.append(_underside(car, directory))
     return written
+
+
+def _doors_open(car: Build, directory: str) -> str:
+    """The left side with every door swung open, from the front quarter: what stands in the way in, how thick each edge is and
+    what the doors leave behind show only here."""
+    found = groups(car)
+    moved = []
+    for key, group in found.items():
+        if group.kind != 'door' or not key.endswith('left'):
+            continue
+        hinge = group.pivot.translation
+        swing = Matrix.Translation(hinge) @ Matrix.Rotation(math.radians(-55.0), 4, 'Z') @ Matrix.Translation(-hinge)
+        # a part parented to another of the group follows it
+        roots = [ob for ob in group.parts if ob.parent not in group.parts]
+        bpy.context.view_layer.update()
+        for ob in roots:
+            moved.append((ob, ob.matrix_world.copy()))
+            ob.matrix_world = swing @ ob.matrix_world
+    middle = car.y(0.5 * (car.spec.wheels.front_s + car.spec.wheels.rear_s))
+    cam = _camera(car, 'cam.doors')
+    cam.data.lens = 55.0
+    _aim(cam, Vector((-5.0, middle + 2.6, 2.1)), Vector((-0.6, middle, 0.7)))
+    bpy.context.scene.camera = cam
+    path = os.path.join(directory, 'doors_open.png')
+    _shoot(path)
+    for ob, was in moved:
+        ob.matrix_world = was
+    return path
+
+
+def _underside(car: Build, directory: str) -> str:
+    """The car from straight below, nose to the left: what a car on its side or its roof shows."""
+    cam = _camera(car, 'cam.underside')
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', 1.08 * car.spec.body.length
+    cam.location = Vector((0.0, car.y(0.5 * car.spec.body.length), -10.0))
+    cam.rotation_euler = (math.pi, 0.0, math.pi / 2)
+    bpy.context.scene.camera = cam
+    path = os.path.join(directory, 'underside.png')
+    with _fill(Vector((-1.2, car.y(0.5 * car.spec.body.length), -1.6)), 250.0, 3.0):
+        _shoot(path)
+    return path
 
 
 def render_edges(car: Build, directory: str, references: str) -> str | None:
