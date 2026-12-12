@@ -4,7 +4,9 @@ from __future__ import annotations
 from typing import Any
 
 import bpy
+import numpy as np
 
+from vehicles.grain import TILE, box_uv, normal_map
 from vehicles.spec import RGBA, Spec
 
 __all__ = ['Build', 'LIT', 'MATERIALS', 'UPHOLSTERY', 'studio']
@@ -111,6 +113,23 @@ class Build:
             if key == 'gauge':
                 kw['emission'] = colours['gauge_glow']
             self.mat[key] = _principled(self.name(key), **kw)
+        _relief(self.mat['seat'], self.spec.interior.upholstery)
+
+    def lay_grain(self) -> None:
+        """Give every face covered in the seat's material its place on the grain, one repeat per :data:`~vehicles.grain.TILE`."""
+        seat = self.mat['seat']
+        for ob in self.collection.objects:
+            if ob.type != 'MESH':
+                continue
+            covered = [f for f in ob.data.polygons if f.material_index < len(ob.data.materials)
+                       and ob.data.materials[f.material_index] == seat]
+            if not covered:
+                continue
+            uv = ob.data.uv_layers.get('UVMap') or ob.data.uv_layers.new(name='UVMap')
+            for face in covered:
+                for loop in face.loop_indices:
+                    u, v = box_uv(ob.data.vertices[ob.data.loops[loop].vertex_index].co, face.normal)
+                    uv.data[loop].uv = (u / TILE, v / TILE)
 
     def light(self, ident: str, lens: str) -> str:
         """The key in ``mat`` of the material of lamp ``ident``, such as ``turn.front.left``: a ``lens`` of its own, unlit until
@@ -126,6 +145,25 @@ class Build:
 
     def visible(self) -> list[bpy.types.Object]:
         return [ob for ob in self.collection.objects if not ob.hide_render]
+
+
+def _relief(material: bpy.types.Material, kind: str) -> None:
+    """Put the grain of covering ``kind`` on ``material`` as its normal map."""
+    name = 'grain.' + kind
+    image = bpy.data.images.get(name)
+    if image is None:
+        normals = normal_map(kind)
+        image = bpy.data.images.new(name, normals.shape[1], normals.shape[0])
+        image.colorspace_settings.name = 'Non-Color'
+        image.pixels.foreach_set(np.dstack([normals, np.ones(normals.shape[:2])]).astype(np.float32).ravel())
+        image.pack()
+    nodes = material.node_tree.nodes
+    shader = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    bend = next((n for n in nodes if n.type == 'NORMAL_MAP'), None) or nodes.new('ShaderNodeNormalMap')
+    picture = next((n for n in nodes if n.type == 'TEX_IMAGE'), None) or nodes.new('ShaderNodeTexImage')
+    picture.image = image
+    material.node_tree.links.new(picture.outputs['Color'], bend.inputs['Color'])
+    material.node_tree.links.new(bend.outputs['Normal'], shader.inputs['Normal'])
 
 
 def _principled(name: str, colour: RGBA, rough: float, metal: float = 0.0, coat: float = 0.0, alpha: float = 1.0,

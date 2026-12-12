@@ -60,6 +60,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
         door['group'] = 'door.' + door.name.rsplit('.', 1)[-1]
     for part in rear_view_mirror(car):
         part['group'] = 'interior'
+    car.lay_grain()
     return car, body
 
 

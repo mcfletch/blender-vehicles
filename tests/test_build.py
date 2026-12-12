@@ -161,3 +161,14 @@ def test_a_game_recolours_a_car_through_the_materials_the_manifest_names(exporte
     body = materials[vehicle['paint']['body']]['pbrMetallicRoughness']['baseColorFactor']
     painted = [name for name, m in materials.items() if m.get('pbrMetallicRoughness', {}).get('baseColorFactor') == body]
     assert painted == [vehicle['paint']['body']]
+
+
+def test_the_seats_ship_with_a_grain_a_game_can_recolour(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    seat = next(i for i, m in enumerate(document['materials']) if m['name'].endswith('.seat'))
+    material = document['materials'][seat]
+    assert 'normalTexture' in material
+    assert 'baseColorTexture' not in material['pbrMetallicRoughness']          # its colour stays one factor
+    primitives = [p for mesh in document['meshes'] for p in mesh['primitives'] if p.get('material') == seat]
+    assert primitives
+    assert all('TEXCOORD_0' in p['attributes'] for p in primitives)

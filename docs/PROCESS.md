@@ -305,6 +305,13 @@ than headrests). `Interior.wheel_style` is `classic` (thin rim, horn ring),
 `sport` (thick rim, three flat spokes) or `padded` (two broad spokes, wide
 centre), chosen for the car's decade and kind.
 
+Each covering has a grain, a normal map `vehicles.grain` generates: pebbles for
+leather, finer and shallower for vinyl, a weave for cloth. One repeat is 0.12 m
+and every face in the seat material is projected onto it, so armrests and
+headrests carry it too. The exported material keeps its colour as one factor
+with the grain as `normalTexture`, so a game recolours a seat by changing the
+factor.
+
 ## 7. Levels of detail and export
 
 `vehicles.lod.export` writes one glB with a node for each group at each level:
