@@ -121,7 +121,9 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
     rim = car.mat['dark' if w.hubcap == 'bowl' else 'steel']
     parts = [tyre, lathe(car, name + '.rim', [(0.0, 0.07), (0.5 * r, 0.07), (0.56 * r, 0.06), (0.56 * r, -0.06)], rim, 48,
                          location=loc, rotation=rot)]
-    if w.hubcap == 'bowl':
+    if w.hubcap == 'wire':
+        parts += _wires(car, name, r, loc, rot)
+    elif w.hubcap == 'bowl':
         # a bowl: a shallow cone with rounded flanks, rising from the rim to a small rounded point
         k = 0.5 * r / 0.177
         cap = [(rr * k, z) for rr, z in [(0.0, 0.178), (0.008, 0.1775), (0.02, 0.175), (0.045, 0.165), (0.075, 0.151), (0.105, 0.135),
@@ -142,6 +144,28 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
                                12, location=loc, rotation=rot))
             parts[-1].data.transform(_offset(0.28 * r * math.cos(a), 0.28 * r * math.sin(a)))
     return parts
+
+
+def _wires(car: Build, name: str, r: float, loc: tuple, rot: tuple) -> list[bpy.types.Object]:
+    """A wire wheel cover: a chrome ring at the rim, two crossed rows of spokes from a hub standing out from it, and a cap."""
+    ring = [(0.56 * r, 0.062), (0.6 * r, 0.078), (0.67 * r, 0.08), (0.71 * r, 0.068), (0.72 * r, 0.055)]
+    hub = [(0.0, 0.125), (0.07 * r, 0.124), (0.14 * r, 0.116), (0.19 * r, 0.1), (0.2 * r, 0.07)]
+    parts = [lathe(car, name + '.ring', ring, car.mat['chrome'], 64, location=loc, rotation=rot),
+             lathe(car, name + '.dish', [(0.0, 0.05), (0.56 * r, 0.06)], car.mat['dark'], 48, location=loc, rotation=rot),
+             lathe(car, name + '.cap', hub, car.mat['chrome'], 40, location=loc, rotation=rot)]
+    verts, faces = [], []
+    for row, (count, inner, outer, lead) in enumerate(((36, 0.108, 0.07, 0.55), (36, 0.088, 0.062, -0.55))):
+        for k in range(count):
+            a = 2 * math.pi * (k + 0.5 * row) / count
+            ends = [(0.17 * r * math.cos(a), 0.17 * r * math.sin(a), inner),
+                    (0.58 * r * math.cos(a + lead), 0.58 * r * math.sin(a + lead), outer)]
+            start = len(verts)
+            for x, y, z in ends:
+                verts += [(x + 0.0032 * math.cos(t), y + 0.0032 * math.sin(t), z) for t in (0.0, 2.1, 4.2)]
+            faces += [[start + i, start + (i + 1) % 3, start + 3 + (i + 1) % 3, start + 3 + i] for i in range(3)]
+    spokes = mesh_object(car, name + '.spokes', verts, faces, car.mat['chrome'])
+    spokes.location, spokes.rotation_euler = loc, rot
+    return [*parts, spokes]
 
 
 def _offset(x: float, y: float):

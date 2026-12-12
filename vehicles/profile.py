@@ -17,7 +17,8 @@ import numpy as np
 Point = tuple[float, float]
 Table = Sequence[Point]
 
-__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'at', 'catmull', 'line_at', 'smooth', 'superellipse']
+__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'at', 'catmull', 'inset_polygon', 'line_at', 'parted', 'smooth',
+           'superellipse']
 
 
 def smooth(t: float) -> float:
@@ -85,6 +86,36 @@ def line_at(line: tuple[Point, Point], z: float) -> float:
     """``s`` where the straight line through the two ``(s, z)`` points of ``line`` is at height ``z``."""
     (s0, z0), (s1, z1) = line
     return s0 + (s1 - s0) * (z - z0) / (z1 - z0)
+
+
+def inset_polygon(outline: Sequence[Point], d: float) -> list[Point]:
+    """``outline``, a closed polygon either way round, with every edge moved ``d`` inwards and the corners mitred."""
+    n = len(outline)
+    area = sum(outline[i][0] * outline[(i + 1) % n][1] - outline[(i + 1) % n][0] * outline[i][1] for i in range(n))
+    inward = 1.0 if area > 0 else -1.0
+    edges = []
+    for i in range(n):
+        (x0, y0), (x1, y1) = outline[i], outline[(i + 1) % n]
+        length = math.hypot(x1 - x0, y1 - y0)
+        edges.append((-inward * (y1 - y0) / length, inward * (x1 - x0) / length))
+    out = []
+    for i, (x, y) in enumerate(outline):
+        (ax, ay), (bx, by) = edges[i - 1], edges[i]
+        k = d / max(1.0 + ax * bx + ay * by, 0.25)           # a very sharp corner is not carried out to a spike
+        out.append((x + k * (ax + bx), y + k * (ay + by)))
+    return out
+
+
+def parted(line: Sequence[Point], cuts: Sequence[float], gap: float) -> list[list[Point]]:
+    """``line``, ``(s, z)`` with ``s`` ascending, in the pieces between the ``s`` of each of ``cuts``, ``gap`` left at each."""
+    ss, zs = [s for s, _z in line], [z for _s, z in line]
+    edges = [ss[0]] + [c + side * 0.5 * gap for c in cuts for side in (-1, 1)] + [ss[-1]]
+    pieces = []
+    for start, end in zip(edges[::2], edges[1::2]):
+        if end - start > 1e-6:
+            inner = [(s, z) for s, z in line if start < s < end]
+            pieces.append([(start, float(np.interp(start, ss, zs))), *inner, (end, float(np.interp(end, ss, zs)))])
+    return pieces
 
 
 def superellipse(t: float, exponent: float) -> Point:

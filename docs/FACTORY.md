@@ -57,12 +57,31 @@ Grilles and interiors like a toy's - they are built from round tubes, rounded
 boxes and discs, in flat colours, and were only seen small. The close-ups show
 them; nothing in the gate measures them yet.
 
+## Roster
+
+Cars for modelling agents to take, one each. Every one is an original design of
+its type, with no maker's name or badge. The last column is what the library has
+to gain first: a lead adds that, then an agent builds the car.
+
+| Name | Type | Character | Needs first |
+| --- | --- | --- | --- |
+| `saloon68` | grand touring saloon | long bonnet, upright dignity, four doors | nothing |
+| `sport63` | sports coupe, 1960s | small, tight, rounded haunches | faired-in headlamps in the fenders |
+| `tourer32` | luxury car of the 1930s | a land yacht: separate fenders, running boards, tall radiator | separate fenders and running boards, side-mounted spare, upright windshield on a scuttle |
+| `citycar` | two-seat electric city car | tiny, tall, cheerful, nimble | a body with almost no overhangs or bonnet, a hatch, a digital cluster |
+| `scooter60` | classic Italian scooter | organic curves, espresso-machine chrome | its own builder: two wheels, one steering fork, pressed-steel shell, no cabin |
+| `ev_sedan` | modern electric saloon | smooth, slippery, futuristic | flush glass and handles, light bars, screens in place of dials |
+| `ev_super` | modern electric supercar | low, angular, wide, mid-cabin | creased flat facets (an exception to the rounding minimums), scissor or butterfly doors, air intakes |
+
+Two seats, one door a side, four doors and a tailgate are covered. A screen in
+place of dials still has to keep the manifest's `instruments`, with speed in
+km/h and charge as the `fuel` dial.
+
 ## Not yet covered
 
 In the order they are worth doing:
 
-1. Four-door bodies. `Doors` cuts one door a side, so sedans, wagons with rear
-   doors and cabs wait for a second pair.
+1. The parts the roster above waits for.
 2. Close-up reference pictures. `tools/refs.py` draws a car's side,
    three-quarter, end and dashboard views; it does not draw a grille or a tail
    close up.

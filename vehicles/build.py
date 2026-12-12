@@ -15,6 +15,7 @@ import bpy
 from vehicles.body import arches, tub
 from vehicles.cabin import cabin
 from vehicles.doors import doors
+from vehicles.dressing import dressing
 from vehicles.interior import furnish, hollow
 from vehicles.parts import bumper, grille, rear_view_mirror, wheel
 from vehicles.scene import Build, studio
@@ -51,6 +52,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     bumper(car, car.name('bumper', 'front'), True)
     bumper(car, car.name('bumper', 'rear'), False)
     trim(car, body)
+    dressing(car, body)
     for door in doors(car, body, carried):
         door['group'] = 'door.' + door.name.rsplit('.', 1)[-1]
     for part in rear_view_mirror(car):

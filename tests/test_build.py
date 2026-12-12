@@ -134,3 +134,20 @@ def test_a_game_can_redraw_the_dials_and_turn_their_needles(exported: tuple[dict
         assert 0 <= x and x + w <= width and 0 <= y and y + h <= height
         assert dial['needle'] in by_name and 'mesh' in by_name[dial['needle']]
         assert dial['sweep_degrees'] and dial['range'][0] < dial['range'][1]
+
+
+def test_a_four_door_estate_ships_four_doors_and_its_woodgrain(tmp_path: pathlib.Path) -> None:
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
+                    'wagon79', '--export', '--out', str(tmp_path)], check=True, capture_output=True, timeout=600)
+    document, _binary = glb.read(str(tmp_path / 'wagon79.glb'))
+    nodes = document['nodes']
+    vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
+    doors = sorted(door['node'] for door in vehicle['doors'])
+    assert doors == ['estate.door.left', 'estate.door.rear_left', 'estate.door.rear_right', 'estate.door.right']
+    by_name = {node.get('name'): node for node in nodes}
+    materials = [m.get('name') for m in document['materials']]
+    wood = materials.index('estate.wood')
+    assert 'baseColorTexture' in document['materials'][wood]['pbrMetallicRoughness']
+    for door in doors:                                          # each door takes its share of the woodgrain with it
+        used = {p.get('material') for p in document['meshes'][by_name[door]['mesh']]['primitives']}
+        assert wood in used, door

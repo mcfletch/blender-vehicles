@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 from vehicles.profile import Point, Table
 
 __all__ = [
-    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'RearFender', 'Scoop', 'Spec', 'Trim',
-    'Wheels',
+    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'Rack', 'RearDoor', 'RearFender',
+    'Scoop', 'Spec', 'Trim', 'Wheels', 'Woodgrain',
 ]
 
 RGBA = tuple[float, float, float, float]
@@ -122,7 +122,7 @@ class Wheels:
     rear_arch: Sequence[Point]
     width: float = 0.21
     whitewall: tuple[float, float] | None = (0.58, 0.84)   # the white band's inner and outer radius, as shares of ``radius``
-    hubcap: str = 'bowl'                # 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap
+    hubcap: str = 'bowl'                # 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap; 'wire': spokes
     wheelhouse_lift: float = 0.0166
     steer_degrees: float = 35.0
 
@@ -162,6 +162,38 @@ class Cabin:
     gasket: dict[str, float] = field(default_factory=lambda: {'windshield': 0.018, 'backlight': 0.016})
     a_pillar_radius: float | None = 0.016
     roof: str = 'roof'                  # the material of the roof and pillars: 'roof' for a two-tone car, 'paint' for one colour
+    #: Painted posts across the side window, front to back, each ``((s, s), (s, s))``: its front and back edge at the belt, then
+    #: at the window's top. With none, one window is split at the door's rear edge.
+    pillars: Sequence[tuple[Point, Point]] = ()
+
+
+@dataclass
+class RearDoor:
+    """A second door each side: its opening's outline on the side view, ``(s, z)``, its hinge and its handle."""
+
+    outline: Sequence[Point]
+    hinge_s: float
+    handle: Sequence[Point]
+
+
+@dataclass
+class Woodgrain:
+    """A band of woodgrain along each side and across the tail, framed in chrome: its top and bottom edges on the side view."""
+
+    top: Sequence[Point]
+    bottom: Sequence[Point]
+    tail: bool = True
+
+
+@dataclass
+class Rack:
+    """A roof rack: two rails from ``front`` to ``back`` (s) at ``half_width`` either side, and crossbars at each of ``bars``."""
+
+    front: float
+    back: float
+    half_width: float
+    bars: Sequence[float] = ()
+    height: float = 0.07
 
 
 @dataclass
@@ -181,6 +213,7 @@ class Doors:
     corner: float = 0.0747
     gap: float = 0.00415
     open_degrees: float = 65.0
+    second: RearDoor | None = None       # the rear doors of a four-door car
 
 
 @dataclass
@@ -310,6 +343,10 @@ class Spec:
     grille: Grille | None
     belt_z: float
     trim: Trim = field(default_factory=Trim)
+    woodgrain: Woodgrain | None = None
+    #: Chrome strips along each side, each a line on the side view, parted at the doors' shut lines.
+    mouldings: Sequence[Sequence[Point]] = ()
+    rack: Rack | None = None
     colours: dict[str, RGBA] = field(default_factory=dict)
     #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.
     finishes: dict[str, dict[str, float]] = field(default_factory=dict)

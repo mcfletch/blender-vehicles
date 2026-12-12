@@ -109,7 +109,11 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
     side_glass, _paint = g.wall()
     stations = g.stations()
     rear = car.spec.doors.rear
-    for side, label, patch in ((-1, 'left', SIDE_LEFT), (1, 'right', SIDE_RIGHT)):
+    if c.pillars:
+        for side, label in ((-1, 'left'), (1, 'right')):
+            _glazed(car, g, whole, side, label, door_parts)
+            _trim(car, g, side)
+    for side, label, patch in () if c.pillars else ((-1, 'left', SIDE_LEFT), (1, 'right', SIDE_RIGHT)):
         for part, ahead in (('side', True), ('quarter', False)):
             columns = [k for k, s in enumerate(stations) if (s <= rear if ahead else s >= rear - 0.03)
                        and side_glass[-1, k][2] - c.foot_z > 0.004]
@@ -132,6 +136,42 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
             door_parts[label].append(tube(car, car.name('vent', label), points, 0.006, car.mat['chrome'], profile=True))
     bpy.data.objects.remove(whole)
     return door_parts
+
+
+def _glazed(car: Build, g: Greenhouse, whole: bpy.types.Object, side: int, label: str,
+            door_parts: dict[str, list[bpy.types.Object]]) -> None:
+    """A car with pillars: the pane and the chrome frame of each bay of one side window, and the posts between them. The first
+    bay goes with the front door, the second with the rear door where there is one, and the rest stay with the body."""
+    c = g.c
+    patch = SIDE_LEFT if side < 0 else SIDE_RIGHT
+    bays = g.bays()
+    start, end = g.window_span()
+    middles = [sum(g.pillar_edge(p, back, c.foot_z + 0.2) for back in (False, True)) / 2 for p in c.pillars]
+    edges = [start - 1.0, *middles, end + 1.0]
+    owners = [label, 'rear_' + label] if car.spec.doors.second is not None else [label]
+    for k, (bay, first, last) in enumerate(zip(bays, edges, edges[1:])):
+        pane = _patch(car, whole, car.name('glass', 'bay%d' % k, label),
+                      lambda f, first=first, last=last: (f.material_index == patch and
+                                                         first < car.spec.nose_y - f.calc_center_median().y <= last),
+                      {patch: car.mat['glass']})
+        outline = [(side * (g.x(s, z) + 0.002), s, z) for s, z in bay]
+        frame = _framed(car, car.name('frame', 'bay%d' % k, label), outline, 0.008, None)
+        if k < len(owners):
+            door_parts.setdefault(owners[k], []).extend([pane, *frame])
+    paint = car.mat[c.roof]
+    for k, pillar in enumerate(c.pillars):
+        rows = []
+        for t in np.linspace(0.0, 1.0, 10):
+            row = []
+            for back in (False, True):
+                head = g.pillar_edge(pillar, back, g.window_top(pillar[1][int(back)]))
+                z = c.foot_z - 0.004 + t * (g.window_top(head) + 0.012 - c.foot_z)
+                row.append((side * (g.x(g.pillar_edge(pillar, back, z), z) + 0.004), car.y(g.pillar_edge(pillar, back, z)), z))
+            rows.append(row)
+        faces = [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2][::side] for i in range(len(rows) - 1)]
+        post = mesh_object(car, car.name('pillar', '%d' % k, label), [v for row in rows for v in row], faces, paint)
+        for poly in post.data.polygons:
+            poly.use_smooth = True
 
 
 def _framed(car: Build, name: str, outline: list, chrome: float, seal: float | None) -> list[bpy.types.Object]:

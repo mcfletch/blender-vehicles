@@ -163,6 +163,26 @@ nose for the grille. A hood scoop is a `Scoop`, lofted onto whatever hood it
 stands on (`vehicles.parts.hood_scoop`), and `vehicles.parts.arch_lip` rolls
 the edge of a wheel opening.
 
+## 2d. Four doors, estates and trim
+
+`cars/wagon79` uses all of these.
+
+- `Doors.second` is a `RearDoor`: its outline on the side view (it usually
+  curves round the rear arch), its hinge and its handle. It ships as
+  `<car>.door.rear_left` and `rear_right`.
+- `Cabin.pillars` are painted posts across the side window, each its front and
+  back edge at the belt and again at the window's top, so a post can lean. The
+  first window goes with the front door and the second with the rear door.
+  Without pillars one window is split at the door's rear edge.
+- `Spec.woodgrain` is a band by its top and bottom lines, framed in chrome,
+  lifted over the wheel arches and carried across the tail.
+- `Spec.mouldings` are chrome strips by their lines on the side view. Woodgrain
+  and mouldings are parted at the doors' shut lines and swing with the doors.
+- `Spec.rack` is a roof rack; `Wheels.hubcap='wire'` a wire wheel.
+
+An estate's back window reaches the tail, so it is held to no lid crown, and
+the walls of its load space near the tail are not counted as a folded end.
+
 ## 3. Fitting the three-quarter cameras
 
 `tools/camfit.py` fits a pinhole camera to each three-quarter picture from

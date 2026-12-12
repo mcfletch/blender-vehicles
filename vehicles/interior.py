@@ -18,10 +18,10 @@ from mathutils import Matrix, Vector
 
 from vehicles.cabin import solid
 from vehicles.dials import KINDS, atlas
-from vehicles.doors import door_outline
+from vehicles.doors import Door, leaves
 from vehicles.greenhouse import Greenhouse
 from vehicles.parts import lathe, rotation_to, tube
-from vehicles.profile import smooth
+from vehicles.profile import inset_polygon, smooth
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, box, cut, mesh_object, side_prism
 
@@ -395,30 +395,38 @@ def _door_cards(car: Build) -> None:
     inner = spec.interior.half_width
     # the card runs from the floor to just under the belt, where the door's top rail meets the glass
     top = spec.belt_z - 0.025
-    outline = [(s, min(z, top)) for s, z in door_outline(car, 0.03) if z >= spec.interior.floor_z + 0.02]
-    s_mid = 0.5 * (spec.doors.front + spec.doors.rear)
-    for side, label in ((-1, 'left'), (1, 'right')):
-        group = 'door.' + label
-        x = side * (inner - 0.005)
-        card = side_prism(car, car.name('doorcard', label), outline, x, side * (inner + 0.03), car.mat['interior'])
-        card.hide_viewport = card.hide_render = False
-        _tag(card, group)
-        trim = [(x - side * 0.004, car.y(s), top - 0.02) for s in np.linspace(spec.doors.front + 0.06, spec.doors.rear - 0.06, 6)]
-        _tag(tube(car, car.name('doorcard', label, 'trim'), trim, 0.006, car.mat['chrome']), group)
-        armrest_at = (x - side * 0.04, car.y(s_mid + 0.12), spec.belt_z - 0.22)
-        _tag(box(car, car.name('doorcard', label, 'armrest'), armrest_at, (0.07, 0.34, 0.06), car.mat['seat'], bevel=0.025, subdivide=1),
-             group)
-        crank_at = Vector((x - side * 0.01, car.y(s_mid - 0.05), spec.belt_z - 0.16))
-        arm_end = crank_at + Vector((-side * 0.02, 0.0, -0.08))
-        _tag(tube(car, car.name('doorcard', label, 'crank'), [tuple(crank_at), tuple(crank_at + Vector((-side * 0.015, 0, -0.01))),
-                                                             tuple(arm_end)], 0.005, car.mat['chrome']), group)
-        _tag(lathe(car, car.name('doorcard', label, 'crank', 'knob'), [(0.0, 0.03), (0.01, 0.028), (0.011, 0.0), (0.0, -0.002)],
-                   car.mat['ivory'],
-                   12, location=tuple(arm_end), rotation=rotation_to((-side, 0, 0))), group)
-        handle_at = Vector((x - side * 0.01, car.y(spec.doors.front + 0.12), spec.belt_z - 0.12))
-        _tag(tube(car, car.name('doorcard', label, 'handle'), [tuple(handle_at), tuple(handle_at + Vector((-side * 0.02, -0.06, 0.0)))],
-                  0.007,
-                  car.mat['chrome']), group)
+    for leaf in leaves(car):
+        for side, label in ((-1, 'left'), (1, 'right')):
+            _door_card(car, leaf, side, leaf.suffix + label, inner, top)
+
+
+def _door_card(car: Build, leaf: Door, side: int, label: str, inner: float, top: float) -> None:
+    spec = car.spec
+    floor = spec.interior.floor_z + 0.02
+    outline = [(s, min(max(z, floor), top)) for s, z in inset_polygon(leaf.outline, 0.03)]
+    ahead, behind = min(s for s, _z in outline), max(s for s, _z in outline)
+    s_mid = 0.5 * (ahead + behind)
+    group = 'door.' + label
+    x = side * (inner - 0.005)
+    card = side_prism(car, car.name('doorcard', label), outline, x, side * (inner + 0.03), car.mat['interior'])
+    card.hide_viewport = card.hide_render = False
+    _tag(card, group)
+    trim = [(x - side * 0.004, car.y(s), top - 0.02) for s in np.linspace(ahead + 0.04, behind - 0.06, 6)]
+    _tag(tube(car, car.name('doorcard', label, 'trim'), trim, 0.006, car.mat['chrome']), group)
+    armrest_at = (x - side * 0.04, car.y(s_mid + 0.12), spec.belt_z - 0.22)
+    _tag(box(car, car.name('doorcard', label, 'armrest'), armrest_at, (0.07, 0.34, 0.06), car.mat['seat'], bevel=0.025, subdivide=1),
+         group)
+    crank_at = Vector((x - side * 0.01, car.y(s_mid - 0.05), spec.belt_z - 0.16))
+    arm_end = crank_at + Vector((-side * 0.02, 0.0, -0.08))
+    _tag(tube(car, car.name('doorcard', label, 'crank'), [tuple(crank_at), tuple(crank_at + Vector((-side * 0.015, 0, -0.01))),
+                                                         tuple(arm_end)], 0.005, car.mat['chrome']), group)
+    _tag(lathe(car, car.name('doorcard', label, 'crank', 'knob'), [(0.0, 0.03), (0.01, 0.028), (0.011, 0.0), (0.0, -0.002)],
+               car.mat['ivory'],
+               12, location=tuple(arm_end), rotation=rotation_to((-side, 0, 0))), group)
+    handle_at = Vector((x - side * 0.01, car.y(ahead + 0.09), spec.belt_z - 0.12))
+    _tag(tube(car, car.name('doorcard', label, 'handle'), [tuple(handle_at), tuple(handle_at + Vector((-side * 0.02, -0.06, 0.0)))],
+              0.007,
+              car.mat['chrome']), group)
 
 
 def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Object:

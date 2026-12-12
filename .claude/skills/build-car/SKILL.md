@@ -76,10 +76,12 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
 
 ## Body kinds
 
-`Doors` cuts one door a side. An estate or wagon is a two-door one, its door
-long, its load area glazed by the quarter windows. A tailgate has no shut line
-of its own; give the tail a break with the lamp panel, a strip or a recess. Do
-not build a car that needs four doors: report it.
+`cars/wagon79` is the worked example of a four-door estate. `docs/PROCESS.md`,
+section 2d, has the parts: rear doors (`Doors.second`), painted posts between
+the side windows (`Cabin.pillars`), woodgrain, chrome mouldings, a roof rack
+and wire wheels. A tailgate has no shut line of its own in the library; draw it
+in the car's fittings, as the wagon does. `docs/FACTORY.md` lists the roster of
+cars wanted and what each needs from the library first.
 
 ## Reading contours.jpg
 

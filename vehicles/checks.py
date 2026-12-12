@@ -94,7 +94,9 @@ def measure(car, early: list[str]) -> dict:
         evaluated.to_mesh_clear()
         return out
 
-    shells = [tree_of(car.name('tub')), tree_of(car.name('door', 'left'))]
+    doors_left = sorted(ob.name for ob in car.collection.objects
+                        if ob.name in (car.name('door', 'left'), car.name('door', 'rear_left')))
+    shells = [tree_of(car.name('tub')), *map(tree_of, doors_left)]
     tub = shells[0]
     crest = []
     for k in range(int((body.length - 0.9) / 0.05) + 1):
@@ -155,7 +157,11 @@ def measure(car, early: list[str]) -> dict:
             if ys:          # level as it stands, such as the floor of a recess, or level once the end's bow is taken out
                 worst = max(worst, min(max(ys) - min(ys), max(unbowed) - min(unbowed)))
         twist.append(worst)
-        folded.append(sum(f.area for f in mesh.polygons if abs(car.y(end) - f.center.y) < 0.12 and sign * f.normal.y < -0.6))
+        glazed = spec.cabin.backlight[0]                      # an estate's load space is cut close to its tail
+        folded.append(sum(f.area for f in mesh.polygons
+                          if abs(car.y(end) - f.center.y) < 0.12 and sign * f.normal.y < -0.6
+                          and not (f.center.z > spec.cabin.foot_z - spec.cabin.skirt - 0.01
+                                   and car.y(0.0) - f.center.y < glazed[0] + 0.01)))
     shell.to_mesh_clear()
     found['twist'], found['folded'] = twist, folded
     recline, wheel, fixed = {}, [], []

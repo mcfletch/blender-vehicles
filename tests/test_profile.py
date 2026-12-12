@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from vehicles.profile import Picture, along, arch, at, catmull, line_at, smooth, superellipse
+from vehicles.profile import Picture, along, arch, at, catmull, inset_polygon, line_at, parted, smooth, superellipse
 
 
 def test_smooth_is_clamped_and_eased() -> None:
@@ -77,3 +77,18 @@ def test_arch_runs_from_its_front_foot_over_the_wheel_to_its_rear_foot() -> None
     assert [s for s, _z in outline] == sorted(s for s, _z in outline)
     for s, z in outline[1:-1]:
         assert math.hypot(s - 1.0, z - 0.34) == pytest.approx(0.42)
+
+
+def test_a_polygon_inset_stands_in_from_every_edge_either_way_round() -> None:
+    square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for outline in (square, square[::-1]):
+        inner = inset_polygon(outline, 0.1)
+        assert sorted((round(s, 6), round(z, 6)) for s, z in inner) == [(0.1, 0.1), (0.1, 0.9), (0.9, 0.1), (0.9, 0.9)]
+
+
+def test_a_line_is_parted_at_the_shut_lines_with_their_gap() -> None:
+    line = [(0.0, 1.0), (1.0, 1.0), (3.0, 3.0)]
+    parts = parted(line, [0.5, 2.0], gap=0.1)
+    assert [(part[0][0], part[-1][0]) for part in parts] == [(0.0, 0.45), (0.55, 1.95), (2.05, 3.0)]
+    assert parts[1][1] == (1.0, 1.0)                    # the line's own points are kept
+    assert parts[2][0] == (2.05, 2.05)

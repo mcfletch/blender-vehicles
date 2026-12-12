@@ -83,6 +83,44 @@ class Greenhouse:
         foot = at(c.belt_half_width, max(s, self.a_top))
         return float(foot + (at(c.eave_half_width, held) - foot) * t + c.bulge * np.sin(np.pi * t))
 
+    def window_span(self) -> tuple[float, float]:
+        """The s the side window starts and ends at."""
+        return self.a_foot + self.c.pillar_gap, float(self.window[-1][0])
+
+    def pillar_edge(self, pillar: tuple, back: bool, z: float) -> float:
+        """``s`` of a pillar's front edge, or its ``back`` edge, at height ``z``."""
+        foot, head = pillar[0][int(back)], pillar[1][int(back)]
+        rise = self.window_top(head) - self.c.foot_z
+        return float(foot + (head - foot) * (z - self.c.foot_z) / rise)
+
+    def bays(self) -> list[list[tuple[float, float]]]:
+        """The outline, ``(s, z)``, of each opening of the side window, front to back, between its pillars: along the belt, up
+        the edge behind, back along the window's top and down the edge ahead."""
+        belt = self.c.foot_z
+        start, end = self.window_span()
+        sides = [None, *self.c.pillars, None]
+        out = []
+        for ahead, behind in zip(sides, sides[1:]):
+            def left(z: float, pillar: tuple | None = ahead) -> float:
+                return start if pillar is None else self.pillar_edge(pillar, True, z)
+
+            def right(z: float, pillar: tuple | None = behind) -> float:
+                return end if pillar is None else self.pillar_edge(pillar, False, z)
+
+            def meets(edge) -> float:
+                """Where the slanted ``edge`` comes up to the window's top."""
+                s = edge(belt)
+                for _ in range(12):
+                    s = edge(self.window_top(s))
+                return s
+
+            first = start if ahead is None else meets(left)
+            last = end if behind is None else meets(right)
+            sill = [(s, belt) for s in np.linspace(left(belt), right(belt), 12)]
+            top = [(s, self.window_top(s)) for s in np.linspace(last, first, 32)]
+            out.append([(float(s), float(z)) for s, z in [*sill, *top]])
+        return out
+
     # -- the grids --------------------------------------------------------
 
     def stations(self) -> np.ndarray:

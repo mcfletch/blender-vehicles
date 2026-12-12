@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import pathlib
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -118,3 +119,21 @@ def test_the_end_windows_stand_above_the_metal_at_their_foot(spec: Spec) -> None
             if over > 0.004:
                 through.append((name, round(float(x), 2), round(float(s), 2), round(float(over), 3)))
     assert not through
+
+
+def test_pillars_part_the_side_window_into_bays() -> None:
+    cabin = next(importlib.import_module('cars.' + car).SPEC.cabin for car in CARS)
+    house = Greenhouse(cabin)
+    start, end = house.window_span()
+    middle = 0.5 * (start + end)
+    slanted = ((middle - 0.02, middle + 0.06), (middle - 0.12, middle - 0.04))      # at the belt, and at the window's top
+    bays = Greenhouse(replace(cabin, pillars=(slanted,))).bays()
+    assert len(bays) == 2
+    front, rear = bays
+    foot = cabin.foot_z
+    assert max(s for s, z in front if z == foot) == pytest.approx(middle - 0.02)
+    assert min(s for s, z in rear if z == foot) == pytest.approx(middle + 0.06)
+    top = max(z for _s, z in front)
+    assert max(s for s, z in front if z > top - 0.02) < middle - 0.06        # leaning forward as it rises
+    for bay in bays:
+        assert all(foot <= z <= house.window_top(s) + 1e-9 for s, z in bay)
