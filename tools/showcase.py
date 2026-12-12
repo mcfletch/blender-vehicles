@@ -23,9 +23,9 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from tools.batch import cars  # noqa: E402  the repository root has to be on the path first
-from vehicles import glb  # noqa: E402
+from vehicles import glb, levels  # noqa: E402
 
-__all__ = ['BEGIN', 'END', 'picture', 'splice', 'stl', 'table', 'triangles']
+__all__ = ['BEGIN', 'END', 'facts', 'picture', 'row', 'splice', 'stl', 'table', 'triangles']
 
 #: The marks in README.md between which the table is written.
 BEGIN, END = '<!-- cars: written by tools/showcase.py -->', '<!-- cars: end -->'
@@ -118,17 +118,63 @@ def splice(text: str, made: str) -> str:
     return head + BEGIN + '\n' + made + '\n' + END + rest.split(END, 1)[1]
 
 
+def facts(path: pathlib.Path) -> dict:
+    """What the model at ``path`` says of itself: the triangles ``drawn`` at each level of detail, the ``materials`` and
+    ``textures``, the ``size`` (length, width, height) and ``wheelbase`` in metres, the file's ``bytes`` and what ``moves``."""
+    document, _binary = glb.read(str(path))
+    nodes = document['nodes']
+    car = next(node for node in nodes if 'vehicle' in node.get('extras', {}))
+    manifest, prefix = car['extras']['vehicle'], car['name'] + '.'
+    lighter = {i for node in nodes for i in node.get('extensions', {}).get('MSFT_lod', {}).get('ids', [])}
+    counts = {}
+    for index, node in enumerate(nodes):
+        if 'mesh' not in node or index in lighter:
+            continue
+        chain = [index, *node.get('extensions', {}).get('MSFT_lod', {}).get('ids', [])]
+        counts[node['name'].removeprefix(prefix)] = [
+            sum(document['accessors'][p.get('indices', p['attributes']['POSITION'])]['count'] // 3
+                for p in document['meshes'][nodes[i]['mesh']]['primitives']) for i in chain]
+    points = triangles(path, level=0).reshape(-1, 3)
+    extent = points.max(axis=0) - points.min(axis=0)
+    doors = [door for door in manifest.get('doors', []) if not door['node'].endswith('.tailgate')]
+    sliding = sum(door['motion'] == 'slide' for door in doors)
+    moves = ['%d doors%s' % (len(doors), ' (%d sliding)' % sliding if sliding else '')]
+    if len(doors) < len(manifest.get('doors', [])):
+        moves.append('tailgate')
+    moves += ['4 wheels', 'steering wheel', '%d dials' % len(manifest['instruments']['dials'])]
+    if 'top' in manifest:
+        moves.append('soft top')
+    return {'drawn': levels.drawn(counts, manifest['levels']['coverage']), 'materials': len(document.get('materials', [])),
+            'textures': len(document.get('images', [])), 'size': (manifest['length'], float(extent[0]), float(extent[1])),
+            'wheelbase': manifest['wheelbase'], 'bytes': path.stat().st_size, 'moves': ', '.join(moves)}
+
+
+def _count(triangles_: int) -> str:
+    return '%.1fk' % (triangles_ / 1000) if triangles_ < 10_000 else '%.0fk' % (triangles_ / 1000)
+
+
+def row(name: str, what: str, found: dict) -> str:
+    """One car's row of the table: its picture, what it is, and the :func:`facts` of its model."""
+    cells = ['<img src="docs/cars/%s.jpg" width="320" alt="%s">' % (name, name),
+             '%s<br>`%s`<br>[3D view](docs/cars/%s.stl)' % (what, name, name),
+             '%.2f × %.2f × %.2f<br>wheelbase %.2f' % (*found['size'], found['wheelbase']),
+             '%d' % len(found['drawn']),
+             '<br>'.join(_count(n) for n in found['drawn']),
+             '%.0f MB<br>%d materials<br>%d textures' % (found['bytes'] / 1e6, found['materials'], found['textures']),
+             found['moves']]
+    return '| %s |' % ' | '.join(cells)
+
+
 def table(names: list[str]) -> str:
-    """The table of the cars ``names``: each picture, what the car is, its size, and its 3D model."""
-    rows = ['| Picture | Car | Size, m (long, wheelbase, high) | 3D |', '| --- | --- | --- | --- |']
+    """The table of the cars ``names``, from their modules and the models under ``out/``."""
+    rows = ['| Picture | Car | Length × width × height, m | LODs | Triangles, near to far | glB | Moving parts |',
+            '| --- | --- | --- | --- | --- | --- | --- |']
     for name in names:
         module = importlib.import_module('cars.' + name)
         what = (module.__doc__ or name).split('\n')[0].split(': ', 1)[-1]
         for tail in (', traced', ', drawn'):
             what = what.split(tail)[0]
-        size = module.SIZE
-        rows.append('| ![%s](docs/cars/%s.jpg) | `%s`, %s | %.2f, %.2f, %.2f | [turn it](docs/cars/%s.stl) |'
-                    % (name, name, name, what.rstrip('.'), size['length'], size['wheelbase'], size['height'], name))
+        rows.append(row(name, what.rstrip('.'), facts(HERE / 'out' / name / (name + '.glb'))))
     return '\n'.join(rows)
 
 
