@@ -191,7 +191,8 @@ the walls of its load space near the tail are not counted as a folded end.
 
 ## 2e. Vans: cab forward, sliding and barn doors, a load bay
 
-`cars/cargovan75` uses all of these. Lengths are metres, `s` behind the nose
+`cars/cargovan75` (cab forward) and `cars/fullvan75` (a short sloped nose) use
+all of these. Lengths are metres, `s` behind the nose
 and `z` above the ground.
 
 A cab-forward body has almost no bonnet. Draw `Body.crown` and `fender` as a
