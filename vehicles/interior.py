@@ -346,7 +346,7 @@ def _blade(car: Build, name: str, m: Matrix, angle: float, R: float, widths: tup
 
 
 def _wheel_classic(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
-    """A thin ivory rim, three wire spokes, a chrome horn ring and a domed chrome hub: the 1950s and before."""
+    """A thin ivory rim, three wire spokes, a chrome horn ring and a domed chrome hub: to 1966."""
     _rim(car, hub, rot, R, 0.012, car.mat['ivory'])
     ring = [(0.62 * R + 0.005 * math.cos(a), 0.03 + 0.005 * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 9)]
     _tag(lathe(car, car.name('steering', 'horn'), ring, car.mat['chrome'], 48, location=tuple(hub), rotation=rot), 'steering')
@@ -369,7 +369,7 @@ def _wheel_sport(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> No
 
 
 def _wheel_padded(car: Build, hub: Vector, rot: Euler, m: Matrix, R: float) -> None:
-    """A black rim on two broad spokes and a wide padded centre: ordinary cars and vans from the 1970s."""
+    """A black rim on two broad spokes and a wide padded centre: ordinary cars and vans from 1967."""
     _rim(car, hub, rot, R, 0.016, car.mat['plastic'])
     for k, a in enumerate((math.radians(192), math.radians(-12))):
         _blade(car, car.name('steering', 'spoke%d' % k), m, a, R, (0.085, 0.05), 0.012, car.mat['plastic'])

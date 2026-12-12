@@ -471,7 +471,8 @@ it. `Interior.seat_style` is a front `bench` or two `bucket` seats,
 `Interior.headrests` puts a headrest above each front seat (off for cars older
 than headrests). `Interior.wheel_style` is `classic` (thin rim, horn ring),
 `sport` (thick rim, three flat spokes) or `padded` (two broad spokes, wide
-centre), chosen for the car's decade and kind.
+centre), chosen for the car's decade and kind: `classic` to 1966, `padded` from
+1967, and `sport` in a sporting car of either time.
 
 Each covering has a grain, a normal map `vehicles.grain` generates: pebbles for
 leather, finer and shallower for vinyl, a weave for cloth. One repeat is 0.12 m

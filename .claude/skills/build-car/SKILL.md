@@ -53,7 +53,7 @@ anything you started is still running.
 
    | | to 1959 | 1960s | 1970s on |
    | --- | --- | --- | --- |
-   | `wheel_style` | `classic` | `classic`, or `sport` in a sports or muscle car | `padded`, or `sport` |
+   | `wheel_style` | `classic` | `sport` in a sports or muscle car; else `classic` to 1966, `padded` from 1967 | `padded`, or `sport` |
    | `headrests` | off | off, or on in a sports car | on; off in a van or off-roader |
    | `upholstery` | `leather` if dear, else `cloth` | `vinyl`; `leather` if dear | `vinyl` or `cloth`; `leather` if dear |
    | `seat_style` | `bench` | `bench`; `bucket` in a sports car | `bucket`; `bench` in a large saloon or pickup |

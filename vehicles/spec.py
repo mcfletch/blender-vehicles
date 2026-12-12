@@ -338,7 +338,7 @@ class Interior:
     shifter: str = field(kw_only=True)             # 'column' or 'floor'
     pedals: int = field(kw_only=True)                     # 2 for an automatic, 3 with a clutch
     wheel_radius: float = 0.20
-    wheel_style: str = field(kw_only=True)        # 'classic' (to the 1950s), 'sport' or 'padded' (1970s on)
+    wheel_style: str = field(kw_only=True)        # 'classic' (to 1966), 'sport' or 'padded' (1967 on)
     wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
     recline: float = 20.0               # degrees the seat backs lean rearward from upright
     #: The floor rises in a box over each wheel that stands into the cabin, as a van's does.
