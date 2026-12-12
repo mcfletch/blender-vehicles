@@ -5,6 +5,7 @@ import bmesh
 import bpy
 import numpy as np
 
+from vehicles.openings import WHEELHOUSE_IN
 from vehicles.profile import at, catmull, smooth
 from vehicles.scene import Build
 from vehicles.solids import cut, side_prism
@@ -108,6 +109,6 @@ def arches(car: Build, tub_ob: bpy.types.Object) -> None:
         for side, label in ((-1, 'left'), (1, 'right')):
             foot = min(at(body.bottom, outline[0][0]), at(body.bottom, outline[-1][0])) + wheels.wheelhouse_lift
             wall = [(s, max(z, foot)) for s, z in catmull(outline, 6)]
-            well = side_prism(car, car.name('wheelhouse', name, label), wall, side * (wheels.track - 0.22),
+            well = side_prism(car, car.name('wheelhouse', name, label), wall, side * (wheels.track - WHEELHOUSE_IN),
                               side * (wheels.track - 0.19), car.mat['well'])
             well.hide_viewport = well.hide_render = False

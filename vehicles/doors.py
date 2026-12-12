@@ -1,4 +1,5 @@
-"""The doors: cut from the body with a shut-line gap, each its own object, hinged or sliding.
+"""The doors: cut from the body with a shut-line gap, each its own object, hinged or sliding. A tailgate is made by
+:mod:`vehicles.hatch`.
 
 A hinged side door's origin is on its hinge line at its front edge, a barn
 door's on its outer edge, and a sliding door's on its own front edge. What a
@@ -15,6 +16,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from vehicles.greenhouse import PILLAR_DEPTH, Greenhouse
+from vehicles.hatch import tailgate
 from vehicles.openings import barn_outline, door_outline, level_handle, side_openings
 from vehicles.parts import onto_body, side_mirror, tube
 from vehicles.profile import Point, along, at, inset_polygon
@@ -325,4 +327,7 @@ def doors(car: Build, body: bpy.types.Object, carried: dict[str, list[bpy.types.
         x0, x1 = side * min(0.70, spec.interior.half_width - 0.08), side * 1.6
         for ahead, behind in zip(hinged(car, label), hinged(car, label)[1:]):
             _shut_gap(car, body, ahead, behind, x0, x1)
-    return made + _barn_doors(car, body, carried)
+    made += _barn_doors(car, body, carried)
+    if spec.doors.tailgate is not None:
+        made.append(tailgate(car, body, carried.get('tailgate', [])))
+    return made

@@ -13,7 +13,7 @@ from __future__ import annotations
 import contextlib
 import math
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import ModuleType
 
 import numpy as np
@@ -24,7 +24,7 @@ from vehicles.profile import at
 from vehicles.roundness import flat
 from vehicles.surface import section
 
-__all__ = ['HARD_EDGE', 'Finding', 'judge', 'judge_open', 'measure', 'watching']
+__all__ = ['HARD_EDGE', 'Finding', 'judge', 'judge_open', 'judge_tailgate', 'measure', 'watching']
 
 #: The first part of the names of what the steering wheel must stand clear of.
 DASH_AND_SEATS = ('dash', 'cluster', 'clock', 'radio', 'glovebox', 'seat')
@@ -228,16 +228,135 @@ def _door_faults(car, graph) -> tuple[list, list, list, list]:
     return short, open_panels, clashes, glass
 
 
+def _tailgate(car, graph) -> dict:
+    """What the tailgate and its opening measure: what stands in the way in, what shows of the underside through it, which of
+    its panels are not solids, glass of the tail left on the body, and where the open tailgate passes through the body. The
+    tailgate is shut again afterwards."""
+    import bmesh
+    import bpy
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
+
+    from vehicles.openings import floor_height, motion, pose, tailgate_hinge, tailgate_outline
+    from vehicles.profile import inset_polygon
+    spec, inside_ = car.spec, car.spec.interior
+    by_name = {ob.name: ob for ob in car.collection.objects}
+
+    def carried(ob) -> bool:
+        while ob is not None:
+            if ob.get('group') == 'door.tailgate' or ob.name == car.name('door', 'tailgate'):
+                return True
+            ob = ob.parent
+        return False
+
+    gate = [ob for ob in car.visible() if ob.type in {'MESH', 'CURVE'} and carried(ob)]
+    mine = {ob.name for ob in gate}
+    shown = {ob.name for ob in car.visible()}
+
+    def first(origin: Vector, direction: Vector, past: str = '') -> tuple:
+        """The first thing a ray meets with the tailgate taken off, and any part whose name starts with ``past``: where, its
+        name and its material."""
+        for _ in range(60):
+            hit, where, _normal, index, ob, _matrix = bpy.context.scene.ray_cast(graph, origin, direction)
+            if not hit:
+                return None, '', ''
+            if ob.name in shown and ob.name not in mine and not (past and ob.name.startswith(past)):
+                data = ob.evaluated_get(graph).data
+                slot = data.polygons[index].material_index if ob.type == 'MESH' else 0
+                material = data.materials[slot] if data.materials else None
+                return where, ob.name, material.name if material else ''
+            origin = where + direction * 0.001
+        return None, '', ''
+
+    outline = tailgate_outline(spec)
+    bottom, top = min(z for _x, z in outline), max(z for _x, z in outline)
+    boxed = replace(spec, interior=replace(inside_, wheel_boxes=True))
+    deck = spec.doors.tailgate.floor_z if spec.doors.tailgate.floor_z is not None else spec.doors.tailgate.sill_z
+    #: A ray through the opening reaches past this before it meets anything: the backs of the rear seats, or a bulkhead.
+    reach = min(inside_.seats[-1] + 0.5, spec.body.length - 0.3) if spec.bay is None else spec.bay.bulkhead_s + 0.05
+    points = []
+    for z in np.arange(bottom + 0.06, top - 0.05, 0.06):
+        crossings = sorted(x0 + (x1 - x0) * (z - z0) / (z1 - z0)
+                           for (x0, z0), (x1, z1) in zip(outline, outline[1:] + outline[:1]) if (z0 <= z) != (z1 <= z))
+        if len(crossings) > 1:
+            points += [(float(x), float(z)) for x in np.linspace(crossings[0] + 0.06, crossings[-1] - 0.06, 15)]
+    blocked, seen = [], []
+    behind = car.y(spec.body.length + 1.0)
+    for x, z in points:
+        # a wheel box is part of the load floor
+        if z < max(floor_height(boxed, x, s, deck) for s in np.linspace(inside_.seats[-1], spec.body.length - 0.1, 40)) + 0.03:
+            continue
+        # a bumper's overrider may stand a little above the sill, outside the car
+        past = car.name('bumper') if z < bottom + 0.12 else ''
+        where, name, _material = first(Vector((x, behind, z)), Vector((0.0, 1.0, 0.0)), past)
+        if where is not None and spec.nose_y - where.y > reach:
+            blocked.append((round(x, 2), round(z, 2), name, round(float(spec.nose_y - where.y), 2)))
+    under = (car.name('chassis'), car.name('wheel'))
+    for x, z in inset_polygon(outline, 0.012) + points:
+        # from just inside the tailgate, so that a ray which meets nothing has left by a gap in the car
+        hit, surface = bpy.context.scene.ray_cast(graph, Vector((x, behind, z)), Vector((0.0, 1.0, 0.0)))[:2]
+        if not hit:
+            continue
+        through = Vector((x, surface.y + 0.15, z))
+        for down, across in ((0, 0), (20, 0), (40, 0), (60, 0), (30, -30), (30, 30), (0, -20), (0, 20)):
+            a, b = math.radians(down), math.radians(across)
+            direction = Vector((math.cos(a) * math.sin(b), math.cos(a) * math.cos(b), -math.sin(a)))
+            where, name, material = first(through, direction)
+            if where is None or name.startswith(under) or material in (car.name('underside'), car.name('well')):
+                seen.append((round(float(x), 2), round(float(z), 2), down, across, name or 'nothing'))
+
+    not_solid = []
+    for name in (car.name('door', 'tailgate'), car.name('door', 'tailgate', 'panel')):
+        ob = by_name.get(name)
+        if ob is None or ob.type != 'MESH':
+            not_solid.append(name)
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        area = sum(f.calc_area() for f in bm.faces)
+        if any(not e.is_manifold for e in bm.edges) or abs(bm.calc_volume()) < 0.01 * 0.5 * area:
+            not_solid.append(name)
+        bm.free()
+    glass = by_name.get(car.name('glass', 'backlight'))
+    glass_left = []
+    if not spec.cabin.blind_back and (glass is None or not carried(glass)):
+        glass_left.append(car.name('glass', 'backlight'))
+
+    clashes = []
+    if gate:
+        def soup(ob, moved: Matrix):
+            evaluated = ob.evaluated_get(graph)
+            mesh = evaluated.to_mesh()
+            out = [moved @ (ob.matrix_world @ v.co) for v in mesh.vertices]
+            faces = [tuple(f.vertices) for f in mesh.polygons]
+            evaluated.to_mesh_clear()
+            return BVHTree.FromPolygons(out, faces) if faces else None
+
+        still = [t for t in (soup(by_name[car.name(n)], Matrix.Identity(4)) for n in ('tub', 'cabin', 'headliner')
+                             if car.name(n) in by_name) if t is not None]
+        s, z = tailgate_hinge(spec)
+        hinge = Vector((0.0, car.y(s), z))
+        how = motion(spec, 'tailgate')
+        for share in (0.3, 0.65, 1.0):
+            degrees, _offset = pose(how, share)
+            swing = (Matrix.Translation(hinge) @ Matrix.Rotation(math.radians(degrees), 4, 'X') @ Matrix.Translation(-hinge))
+            trees = [soup(ob, swing) for ob in gate]
+            touching = sum(len(t.overlap(other)) for t in trees if t is not None for other in still)
+            if touching:
+                clashes.append((share, touching))
+    return {'blocked': blocked, 'seen_through': seen, 'not_solid': not_solid, 'glass_left': glass_left, 'clashes': clashes}
+
+
 def _shut_lines(car) -> list:
     """The places round a door at which its shut line is bridged: where a ray at the middle of the gap meets the body, the
     greenhouse or a door no deeper than the skin beside it, as ``(key, across, z)``. Side doors are seen from their own side and
-    ``across`` is ``s``; barn doors from behind, and it is ``x``. A door with no frame has a shut line up to the belt, where its
-    skin ends and its glass stands free."""
+    ``across`` is ``s``; barn doors and a tailgate from behind, and it is ``x``. A door with no frame has a shut line up to the
+    belt, where its skin ends and its glass stands free."""
     import bpy
     from mathutils import Vector
 
     from vehicles.doors import leaves
-    from vehicles.openings import barn_outline
+    from vehicles.openings import barn_outline, tailgate_outline
     from vehicles.profile import inset_polygon
     spec, gap = car.spec, car.spec.doors.gap
     graph = bpy.context.evaluated_depsgraph_get()
@@ -253,13 +372,15 @@ def _shut_lines(car) -> list:
     if spec.doors.barn is not None:
         doors += [('barn_' + label, 0, barn_outline(spec.doors.barn, side, 0.0), math.inf)
                   for side, label in ((-1, 'left'), (1, 'right'))]
+    if spec.doors.tailgate is not None:
+        doors.append(('tailgate', 0, tailgate_outline(spec), math.inf))
     found = []
     for key, side, outline, top in doors:
         rings = [inset_polygon(outline, d) for d in (-0.008, gap / 2, gap + 0.008)]      # beside, in the gap, on the door
         for k, (a, b) in enumerate(zip(outline, [*outline[1:], outline[0]])):
             steps = int(np.hypot(b[0] - a[0], b[1] - a[1]) / 0.04)
-            for j in range(1, steps):
-                share = j / steps
+            # every 4 cm between the corners, and the middle of an edge shorter than that
+            for share in [j / steps for j in range(1, steps)] or [0.5]:
                 points = [(np.asarray(r[k]) * (1 - share) + np.asarray(r[(k + 1) % len(r)]) * share) for r in rings]
                 depths, name = [], ''
                 for i, (across, z) in enumerate(points):
@@ -273,7 +394,7 @@ def _shut_lines(car) -> list:
                 if points[1][1] > top:
                     continue
                 beside, inner, door = depths
-                middle = k == len(outline) - 1 and not side              # the two barn doors part on the last edge
+                middle = k == len(outline) - 1 and key.startswith('barn')      # the two barn doors part on the last edge
                 if inner is None or not name.startswith(skin) or door is None or (beside is None and not middle):
                     continue
                 surface = door if middle else 0.5 * (beside + door)     # the skin across the gap, on a leaning wall too
@@ -589,6 +710,8 @@ def measure(car, early: list[str]) -> dict:
     found['bridged_lines'], found['handles_off'] = _shut_lines(car), _handles_off(car)
     found['uncarried'] = _uncarried(car, graph)
     found['window_gaps'] = _window_gaps(car)
+    if spec.doors.tailgate is not None:
+        found['tailgate'] = _tailgate(car, graph)
     mesh = car.collection.objects[car.name('tub')].data
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -618,6 +741,9 @@ def measure(car, early: list[str]) -> dict:
     mesh = shell.to_mesh()
     barn = spec.doors.barn
     tail_doors = [tree_of(car.name('door', key)) for key in ('barn_left', 'barn_right')] if barn is not None else []
+    gate = spec.doors.tailgate
+    if gate is not None and car.name('door', 'tailgate') in car.collection.objects:
+        tail_doors.append(tree_of(car.name('door', 'tailgate')))
     for end, sign in ((0.0, 1.0), (body.length, -1.0)):
         skin = [tub] if end == 0.0 else [tub, *tail_doors]
         worst = 0.0
@@ -627,6 +753,10 @@ def measure(car, early: list[str]) -> dict:
                 if abs(z - barn.bottom_z) < 0.03:
                     continue
                 xs = [x for x in xs if abs(x) > 0.02]
+            if end and gate is not None:
+                if abs(z - gate.sill_z) < 0.03:
+                    continue
+                xs = [x for x in xs if abs(abs(x) - gate.half_width) > 0.02]
             reached = [[cast(m, tree, (x, car.y(end) + sign, z), (0.0, -sign, 0.0)) for m, tree in skin] for x in xs]
             hits = [max((h for h in found_ if h is not None), key=lambda h: sign * h.y, default=None) for found_ in reached]
             bow, wide = bows[0 if sign > 0 else 1], at(body.half_width, end)
@@ -962,6 +1092,19 @@ def judge_open(found: dict) -> list[Finding]:
     return out
 
 
+def judge_tailgate(found: dict) -> list[Finding]:
+    """The checks of a tailgate, from what :func:`measure` found of it."""
+    rows = (('the tailgate opens a way into the load area', 'blocked',
+             'vehicles.hatch: what the opening\'s cut takes; anything of the car\'s own standing in it goes on the tailgate'),
+            ('nothing of the underside shows through the open tailgate', 'seen_through',
+             'vehicles.hatch: the load floor and its wheel boxes (Tailgate.floor_z)'),
+            ('the tailgate is a solid with thickness', 'not_solid', 'Tailgate.depth; vehicles.hatch and vehicles.cabin'),
+            ('the back window goes with the tailgate', 'glass_left', 'vehicles.cabin: the window\'s pane in the tailgate'),
+            ('the tailgate opens clear of the body', 'clashes', 'Tailgate.head, more roof above it, or open_degrees less'))
+    return [Finding(name, not found[key], '%d, such as %s' % (len(found[key]), found[key][:5]) if found[key] else '-', fix)
+            for name, key, fix in rows]
+
+
 def judge_clearances(found: dict) -> list[Finding]:
     """The checks of the room round the driver's head and under the car's ends."""
     head, hang = found['head'], found['hang']
@@ -1007,6 +1150,8 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
         check('back window narrows upward', all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths],
               'Cabin.backlight and back_corner')
     out += judge_clearances(found)
+    if 'tailgate' in found:
+        out += judge_tailgate(found['tailgate'])
     if 'size' in found:
         out += judge_size(found['size'], getattr(module, 'SIZE', None))
     if 'open' in found:

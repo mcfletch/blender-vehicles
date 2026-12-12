@@ -11,7 +11,7 @@ from vehicles.openings import inside
 from vehicles.profile import Point
 from vehicles.scene import Build
 
-__all__ = ['lined', 'split', 'thicken']
+__all__ = ['Project', 'lined', 'split', 'thicken']
 
 #: A face's centre in the plane a door's outline is drawn in, or None for a face no door of this kind reaches.
 Project = Callable[[Vector], 'Point | None']
@@ -66,25 +66,29 @@ def split(car: Build, skin: bpy.types.Object, name: str, outline: Sequence[Point
     return car.link(bpy.data.objects.new(name, me))
 
 
-def thicken(ob: bpy.types.Object, depth: float, inner: bpy.types.Material) -> None:
+def thicken(ob: bpy.types.Object, depth: float, inner: bpy.types.Material, level: bool = False) -> None:
     """Make the open surface ``ob`` a solid ``depth`` thick: a copy moved inward along each vertex's normal, of the material
-    ``inner``, and a face across every open edge."""
+    ``inner``, and a face across every open edge. ``level`` keeps the copy's x, so that a panel seen from behind grows no wider
+    than its outline."""
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     ob.data.materials.append(inner)
-    _double(bm, depth, len(ob.data.materials) - 1, edges=None)
+    _double(bm, depth, len(ob.data.materials) - 1, edges=None, level=level)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(ob.data)
     bm.free()
 
 
-def _double(bm: bmesh.types.BMesh, depth: float, material: int, edges: int | None) -> None:
+def _double(bm: bmesh.types.BMesh, depth: float, material: int, edges: int | None, level: bool = False) -> None:
     """Add to ``bm`` its own surface moved ``depth`` inward, in the material slot ``material``, joined to it across its open
     edges by faces in the slot ``edges`` (the outer face's own when None)."""
     bm.normal_update()
     outer = list(bm.faces)
     open_edges = [(e, e.link_faces[0]) for e in bm.edges if len(e.link_faces) == 1]
-    moved = {v: bm.verts.new(v.co - v.normal * depth) for v in list(bm.verts)}
+    def inward(normal: Vector) -> Vector:
+        return Vector((0.0, normal.y, normal.z)).normalized() if level else normal
+
+    moved = {v: bm.verts.new(v.co - inward(v.normal) * depth) for v in list(bm.verts)}
     for f in outer:
         made = bm.faces.new([moved[v] for v in reversed(f.verts)])
         made.material_index, made.smooth = material, f.smooth

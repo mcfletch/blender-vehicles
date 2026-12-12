@@ -12,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 
 from vehicles.doors import leaves
 from vehicles.greenhouse import Greenhouse
+from vehicles.openings import tailgate_half
 from vehicles.parts import onto_body, tube
 from vehicles.profile import Point, along, at, parted
 from vehicles.scene import Build
@@ -177,21 +178,44 @@ def _woodgrain(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     return made
 
 
+def _tail_pieces(car: Build, half: float, low: float, high: float) -> list[tuple[str | None, float, float, float, float]]:
+    """A band across the tail from ``low`` to ``high`` and ``-half`` to ``half`` parted at a tailgate's shut lines: each piece its
+    door's name (None for the body's), the x it runs between and the heights it runs between."""
+    spec = car.spec
+    gate, gap = spec.doors.tailgate, spec.doors.gap
+    if gate is None or high <= gate.sill_z + gap:
+        return [(None, -half, half, low, high)]
+    pieces: list[tuple[str | None, float, float, float, float]] = []
+    if low < gate.sill_z:
+        pieces.append((None, -half, half, low, gate.sill_z - gap))
+        low = gate.sill_z + gap
+    wide = tailgate_half(spec, high)
+    if wide >= half:
+        return [*pieces, ('tailgate', -half, half, low, high)]
+    return [*pieces, (None, -half, -wide - gap, low, high), ('tailgate', -wide + gap, wide - gap, low, high),
+            (None, wide + gap, half, low, high)]
+
+
 def _tail_band(car: Build, high: float, low: float) -> list[bpy.types.Object]:
     body = car.spec.body
     half = at(body.half_width, body.length) - 0.17
-    xs = np.linspace(-half, half, 41)
 
     def point(x: float, z: float) -> Vector:
         return Vector((x, car.y(face(body, x, z, tail=True)) - 0.004, z))
 
-    levels = np.linspace(low, high, 6)
-    rows = [[point(x, z) for x in xs] for z in levels]
-    uvs = [[((x + half) / GRAIN[0], (z - low) / GRAIN[1]) for x in xs] for z in levels]
-    made = [_sheet(car, car.name('wood', 'tail'), rows, uvs, False)]
-    for name, z in (('top', high), ('bottom', low)):
-        made.append(tube(car, car.name('wood', 'tail', name), [point(x, z) + Vector((0, -0.004, 0)) for x in xs], 0.009,
-                         car.mat['chrome'], profile=True))
+    made = []
+    for k, (owner, start, end, foot, head) in enumerate(_tail_pieces(car, half, low, high)):
+        xs = np.linspace(start, end, max(3, int((end - start) / 0.035)))
+        levels = np.linspace(foot, head, 6)
+        rows = [[point(x, z) for x in xs] for z in levels]
+        uvs = [[((x + half) / GRAIN[0], (z - low) / GRAIN[1]) for x in xs] for z in levels]
+        made.append(_keep(_sheet(car, car.name('wood', 'tail', str(k)), rows, uvs, False), owner))
+        for name, z, edge in (('top', head, high), ('bottom', foot, low)):
+            if z != edge:               # no chrome along a shut line
+                continue
+            strip = tube(car, car.name('wood', 'tail', name, str(k)), [point(x, z) + Vector((0, -0.004, 0)) for x in xs], 0.009,
+                         car.mat['chrome'], profile=True)
+            made.append(_keep(strip, owner))
     return made
 
 

@@ -10,7 +10,19 @@ import pytest
 from cars.coupe50 import SPEC
 from vehicles.bay import LINING, STIFFENER, back_at, bulkhead_outline, roof_at, stiffener_stations
 from vehicles.greenhouse import Greenhouse
-from vehicles.openings import barn_outline, door_keys, door_outline, floor_height, inside, level_handle, motion, pose, side_openings
+from vehicles.openings import (
+    WHEELHOUSE_IN,
+    barn_outline,
+    door_keys,
+    door_outline,
+    floor_height,
+    inside,
+    level_handle,
+    motion,
+    pose,
+    side_openings,
+    wheel_box,
+)
 from vehicles.spec import BarnDoors, LoadBay, SlidingDoor
 
 SLIDE = SlidingDoor(outline=[(2.0, 0.5), (3.0, 0.5), (3.0, 1.8), (2.0, 1.8)], handle_s=2.15, travel=0.9,
@@ -118,3 +130,17 @@ def test_a_sliding_doors_handle_is_the_front_doors_moved_along() -> None:
     line = level_handle(SPEC.doors, 3.0)
     assert [z for _s, z in line] == [z for _s, z in SPEC.doors.handle]
     assert 0.5 * (min(s for s, _z in line) + max(s for s, _z in line)) == pytest.approx(3.0)
+
+
+def test_a_wheel_box_clears_a_tyre_that_stands_higher_than_its_opening() -> None:
+    w = SPEC.wheels
+    top = max(z for _s, z in w.rear_arch)
+    tall = replace(SPEC, interior=replace(SPEC.interior, wheel_boxes=True),
+                   wheels=replace(w, radius=top + 0.05 - w.axle_z))
+    assert floor_height(tall, w.track, w.rear_s) > top + 0.05
+
+
+def test_a_wheel_box_covers_the_wheelhouse_wall() -> None:
+    boxed = replace(SPEC, interior=replace(SPEC.interior, wheel_boxes=True), wheels=replace(SPEC.wheels, width=0.18))
+    top, inner = wheel_box(boxed, boxed.wheels.rear_s)
+    assert inner <= boxed.wheels.track - WHEELHOUSE_IN

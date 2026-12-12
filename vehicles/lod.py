@@ -67,6 +67,7 @@ def _group_key(ob: bpy.types.Object) -> str:
 def groups(car: Build) -> dict[str, Group]:
     """The visible parts of the build, sorted into their groups, each with its pivot."""
     spec = car.spec
+    bpy.context.view_layer.update()          # a door's pivot is read from where the scene has it, and the last one made is new
     found: dict[str, Group] = {}
     for ob in car.visible():
         if ob.type not in {'MESH', 'CURVE'}:

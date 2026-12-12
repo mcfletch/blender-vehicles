@@ -69,6 +69,10 @@ nothing; `--all` takes every car, three at once.
 - a framed door short of the top of its frame, a door panel that is not a closed
   solid, a sliding door that meets the body on its way back, or glass behind the
   bulkhead of a load bay;
+- with a tailgate: anything standing in the way from the tail to the rear seats;
+  the undercarriage, a wheel, the dark underside or a gap seen from inside the
+  opening; a gate that is not a closed solid; a back window left on the body;
+  and a gate that passes through the body as it swings;
 - a shut line bridged anywhere round a door, a sliding door's handle off the
   height of the cab door's, or an open sliding door not held by its arms on
   their tracks at two heights or more;
@@ -117,6 +121,9 @@ at their top.
 | An open recess in the deck with the top up, or its lid showing with the top down | a stowage well with nothing over it, or a lid dropped no lower than the well's floor | the well and lid checks |
 | Seat corners standing out through a soft top | bucket seats sized for a closed cabin | the seats check |
 | A game opens the file with the soft top up | new shape keys start at full weight | `tests/test_build.py` |
+| A wheel showing through the load floor | the wheel box sized from an opening the tyre stands above | the underside-through-the-tailgate check |
+| A chassis rail standing above the cabin floor | the rail's height taken from the body's bottom line behind the cabin | the underside-through-the-tailgate check |
+| A door whose origin is at the world's origin in the file | its pivot read before the scene was updated | `tests/test_build.py` |
 | Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
 
 ## Built for North American roads
@@ -156,20 +163,20 @@ to gain first: a lead adds that, then an agent builds the car.
 | `citycar` | two-seat electric city car | tiny, tall, cheerful, nimble | a body with almost no overhangs or bonnet, a hatch, a digital cluster |
 | `ev_sedan` | modern electric saloon | smooth, slippery, futuristic | flush glass and handles, light bars, screens in place of dials |
 | `ev_super` | modern electric supercar | low, angular, wide, mid-cabin | creased flat facets (an exception to the rounding minimums), scissor or butterfly doors, air intakes |
-| `hatch79` | small hatchback | plain, upright, economical, two doors and a hatch | a tailgate that opens |
+| `hatch79` | small hatchback | plain, upright, economical, two doors and a hatch | nothing |
 | `compact84` | small four-door saloon | the ordinary family car, square-shouldered, modest chrome or black trim | plastic bumpers and trim |
-| `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | a tailgate that opens, wheel-arch cladding |
-| `minivan88` | minivan | one-box, tall glass, three rows of seats | glazing in a sliding door, a tailgate that opens |
+| `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | wheel-arch cladding |
+| `minivan88` | minivan | one-box, tall glass, three rows of seats | glazing in a sliding door |
 | `cargovan75` | European cargo van | cab forward, short wheelbase, slab sided, blind load bay | built |
 | `fullvan75` | American full-size cargo van | long wheelbase, tall roof, short sloped nose, blind load bay | built |
 | `trail70` | off-road, open top | flat panels, separate fenders, spare on the back | separate fenders, a roll bar, a folding windshield |
 
 Two seats, one door a side, four doors, sliding side doors, barn doors, a blind
-load bay and an open body with a folding soft top are covered. A tailgate is
-shut bodywork and does not open. A screen in place of dials still has to keep the
-manifest's `instruments`, with speed in km/h and charge as the `fuel` dial.
-Every painted part uses the car's `paint` material (or `roof`), so that a game
-recolours a car by changing what the manifest's `paint` names.
+load bay, a tailgate that opens and an open body with a folding soft top are
+covered. A screen in place of dials still has to keep the manifest's
+`instruments`, with speed in km/h and charge as the `fuel` dial. Every painted
+part uses the car's `paint` material (or `roof`), so that a game recolours a car
+by changing what the manifest's `paint` names.
 
 ## Not yet covered
 
