@@ -31,6 +31,15 @@ A modeller's own reading of its pictures is not acceptance. In one trial a small
 model reported nothing failing on a car with both headlamps buried in the nose
 and two tail lamps hanging off the sides.
 
+## Who builds
+
+A car job is meant to be within reach of a small model, down to one run locally,
+so that a game driven by a local model can make a vehicle it is missing from
+this repository and the `build-car` skill. Car jobs run on the smallest model
+available (Haiku), with a brief that names the car and the skill and nothing
+more. What a builder gets wrong for want of being told goes into the skill, a
+library check or a library part.
+
 ## Running several at once
 
 - Library jobs run one at a time, each in a worktree of its own, and are merged

@@ -37,8 +37,14 @@ the roster says needs nothing from the library. A library job adds parts in
 `vehicles/` for a car that needs them. Library jobs run one at a time and are
 merged before car jobs start; car jobs run several at once.
 
-Run the gate in the foreground and wait for it. Do not end your turn while
-anything you started is still running.
+A small model should be able to follow this from start to finish: do one step at
+a time, and take what the gate and the pictures say over what you expect. You
+must be able to open the pictures.
+
+Run the gate in the foreground, with the longest timeout your shell allows (a
+full run is two minutes, more on a busy machine), and wait for it. Never start a
+second copy while one is running. Do not end your turn while anything you started
+is still running.
 
 ## Steps
 
@@ -62,6 +68,9 @@ anything you started is still running.
    in metres, written down before a reference is drawn. The type is the
    North American one unless the brief says otherwise. The gate holds the built
    car to within a twentieth of each figure.
+
+   The table is the usual car of the decade. Where the reference picture shows
+   otherwise and it fits the year, follow the picture.
 2. References. First write five or more hallmarks of the type and decade
    (proportions, glass, trim, wheels, lamps) into the car module's docstring,
    and reject any picture that misses one. Reach the image service only through
@@ -81,19 +90,24 @@ anything you started is still running.
    ```
 
    Trace every name in `vehicles.contours.LINES`, in the picture's pixels. `mpp`
-   comes from a known length such as the wheelbase. Enlarge crops of the
+   comes from a known length such as the wheelbase; a reference's proportions
+   are rarely exact, so any scale between what the wheelbase and the height
+   imply will do. Enlarge crops of the
    picture with Pillow to read the pixels; do not guess them from the whole.
 4. Lamps and dials, which games switch and drive. In the car's fittings, give
    each lamp's lens `car.light(name, lens)` for every name in
    `vehicles.inventory.LIGHTS`; lamps that switch separately never share a
    lens. In `Interior.gauges` give each dial its kind, with at least `speed` and
-   `fuel`.
+   `fuel`. A fuel flap is `vehicles.parts.fuel_flap`, one, on the driver's side.
 5. Set the numbers from the traced lines (`docs/PROCESS.md`, sections 2 to 2c):
    body length and width, wheels, then the profile lines, then the greenhouse,
    windows first. Then round it: the side trace gives no curve across the car,
    so read section 2c, leave `Body`'s rounding at its defaults unless the
    reference is rounder, and crown the hood, lid and roof. Never set
-   `end_round`, `plan_round`, `end_bow` or `shoulder_radius` to 0.
+   `end_round`, `plan_round`, `end_bow` or `shoulder_radius` to 0. A windshield
+   wraps: put the A pillar's top and foot well behind the windshield's header and
+   foot (`coupe50` has 0.25 m) and lower `header_plan` and `foot_plan` for a
+   rounder one.
 6. While fixing numbers, run the quick gate: `$PY tools/check.py <name>
    --quick`. It takes about 15 seconds, judges everything the full gate judges
    and renders no pictures.
@@ -103,8 +117,10 @@ anything you started is still running.
    picture alone: `$PY tools/check.py <name> --view close_seats`.
 8. When the quick gate passes, run the full one, `$PY tools/check.py <name>`
    (about 90 seconds), and look at its pictures: `sheet.jpg` and
-   `closeups.jpg` (which includes `doors_open` and `underside`), and with
-   references `contours.jpg` and `compare.jpg`. Without
+   `closeups.jpg` (which includes `doors_open` and `underside`), `cockpit.png`,
+   `level1.png` to `level3.png`, and with references `contours.jpg`
+   (and `compare.jpg`, where `tools/camfit.py` has made the car a
+   `cameras.json`). Without
    references, judge against what a real car of the kind has. For each
    checklist item write what you see in the picture, then pass or fail; "nothing
    wrong" is not an answer. Count the headlamps and tail lamps in the pictures
@@ -172,6 +188,14 @@ Cockpit (`closeups.jpg`, the `cutaway` above all):
 - The dash has the reference's shape and instrument layout.
 - Seats, wheel and pedals are where a driver could use them, and nothing passes
   through anything else.
+- In `cockpit.png` the driver sees the road through the windshield.
+- From outside, nothing of the interior stands through the glass or the body,
+  least of all at the windshield's corners.
+
+Levels of detail (`level1.png` to `level3.png`):
+
+- The car keeps its shape at each: no holes, fins, black patches or panels
+  through a wheel. These come from the library, so report them.
 
 ## Report
 
