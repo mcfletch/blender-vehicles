@@ -53,7 +53,8 @@ present; the rear window is raked rather than steep.
   and the grille carries a small shield, to be left plain.
 - Rear: split bumper, amber-over-red lamps, an aerial on the roof.
 - Dashboard: right-hand drive, with a radio and steering wheel of a later
-  style than 1968. Use it for layout and materials only.
+  style than 1968. Use it for layout and materials only, and build the car
+  left-hand drive.
 - The side view has a small plate on the rear pillar and a mascot on the
   grille; leave the plate off.
 

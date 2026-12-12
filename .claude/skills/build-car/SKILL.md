@@ -35,7 +35,8 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
 1. Start from the car nearest in shape:
    `$PY tools/new_car.py <name> --from <car>`. Names are what it is and its
    year: `wagon64`, `cab58`. The car is an original design; do not name or badge
-   it for a real maker.
+   it for a real maker. Every car is
+   left-hand drive (`Interior.driver_x` below zero).
 2. References. First write five or more hallmarks of the type and decade
    (proportions, glass, trim, wheels, lamps) into the car module's docstring,
    and reject any picture that misses one. Reach the image service only through

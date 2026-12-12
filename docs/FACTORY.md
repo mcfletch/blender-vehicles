@@ -97,6 +97,12 @@ at their top.
 | A game opens the file with the soft top up | new shape keys start at full weight | `tests/test_build.py` |
 | Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
 
+## Built for North American roads
+
+Every car is left-hand drive, whatever its type or where the type comes from,
+and `tests/test_roster.py` holds it there. A reference picture showing the wheel
+on the right is used for layout and materials only.
+
 ## What only eyes find
 
 The gate measures what has already gone wrong once. Before a car is offered:

@@ -41,7 +41,7 @@ VIEWS = {
     'rear34': ('view2', 'seen from the rear right three-quarter, the whole car in frame'),
     'front': ('front', 'seen squarely from straight ahead, symmetrical, showing the grille, headlamps and front bumper'),
     'rear': ('rear', 'seen squarely from straight behind, symmetrical, showing the tail lamps, lid, number plate and bumper'),
-    'dash': ('dash', 'its interior from the driver\'s seat: dashboard, instrument cluster, steering wheel and seats'),
+    'dash': ('dash', 'its interior from the driver\'s seat: dashboard, instrument cluster, left-hand-drive steering wheel and seats'),
 }
 
 #: Views drawn only when ``only`` names them: a convertible's side with its soft top raised.

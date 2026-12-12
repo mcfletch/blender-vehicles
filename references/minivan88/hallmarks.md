@@ -59,7 +59,8 @@ Build to the figures and take the shape from the picture.
 - Three-quarter rear (`view2`): the service draws the rear left only, so this
   picture was mirrored left to right after drawing. It shows the right side:
   sliding door and track. Its fuel flap and steering wheel are on the wrong
-  side as a result. The fuel flap is on the left, as the side view shows.
+  side as a result. The fuel flap is on the left, as the side view shows, and
+  the car is left-hand drive.
 - Three-quarter front and front: the grille is a slatted panel between
   rectangular headlamps.
 - Dashboard: the gear lever is on the floor console; a 1988 minivan has it on
