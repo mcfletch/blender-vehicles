@@ -147,15 +147,16 @@ def _seats(car: Build) -> None:
     width = 2 * inside.half_width - 0.1
     for row, s in enumerate(inside.seats):
         y = car.y(s)
-        back_h = 0.62 if row == 0 else 0.55
+        back_h = inside.back_height if row == 0 else 0.55
         z = inside.floor_z + inside.seat_height
         if row == 0 and inside.seat_style == 'bucket':
             for x in (inside.driver_x, -inside.driver_x):
                 label = 'front.%s' % ('left' if x < 0 else 'right')
-                _tag(_pad(car, car.name('seat', label, 'cushion'), (x, y, z), (0.54, 0.50, 0.14), bolster=0.05, channels=5))
+                wide = inside.bucket_width
+                _tag(_pad(car, car.name('seat', label, 'cushion'), (x, y, z), (wide + 0.04, 0.50, 0.14), bolster=0.05, channels=5))
                 _tag(_pad(car, car.name('seat', label, 'back'), _on_back(car, x, s + 0.26, z + 0.06, 0.5 * back_h),
-                          (0.52, back_h, 0.12), upright=True, tilt=inside.recline, bolster=0.05, channels=5, taper=0.18))
-                _tag(_seat_base(car, label, (x, y + 0.02), 0.42, 0.42, z - 0.07))
+                          (wide + 0.02, back_h, 0.12), upright=True, tilt=inside.recline, bolster=0.05, channels=5, taper=0.18))
+                _tag(_seat_base(car, label, (x, y + 0.02), wide - 0.08, 0.42, z - 0.07))
                 if inside.headrests:
                     _tag(_headrest(car, label, x, s + 0.26, z + 0.06, back_h))
             continue
@@ -517,7 +518,8 @@ def _roof_lining(car: Build) -> None:
     """The headliner inside the greenhouse, the two sun visors hinged under the header, the dome lamp in the middle of the roof and
     a speaker grille on the parcel shelf."""
     spec, inside = car.spec, car.spec.interior
-    shell = bpy.data.objects.get(car.name('cabin'))
+    opened = spec.cabin.open_top is not None        # an open car has only its visors, under the windshield's header
+    shell = None if opened else bpy.data.objects.get(car.name('cabin'))
     if shell is not None:
         _tag(_lining(car, shell, 0.012))
     g = Greenhouse(spec.cabin)
@@ -530,6 +532,8 @@ def _roof_lining(car: Build) -> None:
                     car.mat['headliner'], bevel=0.006)
         visor.rotation_euler = (math.radians(-70), 0, 0)
         _tag(visor)
+    if opened:
+        return
     _tag(lathe(car, car.name('dome'), [(0.0, -0.022), (0.04, -0.018), (0.06, -0.006), (0.065, 0.0)], car.mat['lens_clear'], 24,
                location=(0.0, car.y(g.crown_s), g.crown_z - 0.022)))
     back = inside.span[1]

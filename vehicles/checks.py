@@ -21,8 +21,9 @@ import numpy as np
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
 from vehicles.roundness import flat
+from vehicles.surface import section
 
-__all__ = ['HARD_EDGE', 'Finding', 'judge', 'measure', 'watching']
+__all__ = ['HARD_EDGE', 'Finding', 'judge', 'judge_open', 'measure', 'watching']
 
 #: The first part of the names of what the steering wheel must stand clear of.
 DASH_AND_SEATS = ('dash', 'cluster', 'clock', 'radio', 'glovebox', 'seat')
@@ -62,8 +63,22 @@ def watching() -> Iterator[list[str]]:
         vehicles.cabin.apply_boolean = real
 
 
+#: The room the driver's head needs: a sphere this far round its middle (:meth:`vehicles.spec.Interior.head`), in metres.
+HEAD_RADIUS = 0.14
+#: The room behind a seat back that a headrest on it takes, in metres: a folded top lies behind that.
+HEADREST = 0.10
+#: How far under an end's bottom line the undercarriage may reach: an exhaust pipe and no more.
+HANG = 0.08
 #: The most triangles a car's undercarriage may have: it is seldom in view.
 CHASSIS_BUDGET = 500
+
+
+def level_rows(body, end: float) -> list[float]:
+    """The heights at which the end panel at ``s`` ``end`` is checked level: from above the valance up to 40 cm above the
+    bottom, stopping short of where the top of a low end rolls over."""
+    half, _marks = section(body, end)
+    top = max(z for _x, z in half) - 0.03
+    return [z for z in (at(body.bottom, end) + 0.12 + 0.025 * k for k in range(12)) if z <= top]
 
 
 def _openings(car, tree_of, cast) -> tuple[list, list]:
@@ -198,6 +213,55 @@ def _bare_underside(car) -> list:
     return found
 
 
+def _head_room(car) -> dict:
+    """How near anything comes to the middle of the driver's head, through every pose of a folding top, and what."""
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    from vehicles.convertible import set_top
+
+    x, s, z = car.spec.interior.head()
+    centre = Vector((x, car.y(s), z))
+    poses = (None,) if car.collection.objects.get(car.name('top')) is None else (0.0, 0.25, 0.5, 0.75, 1.0)
+    found = {'clearance': 10.0, 'nearest': '', 'up': None}
+    for up in poses:
+        if up is not None:
+            set_top(car, up)
+        graph = bpy.context.evaluated_depsgraph_get()
+        for ob in car.collection.all_objects:
+            if ob.type != 'MESH' or ob.hide_render:
+                continue
+            tree = BVHTree.FromObject(ob, graph)
+            at_, _normal, _index, _far = tree.find_nearest(ob.matrix_world.inverted() @ centre)
+            if at_ is not None and (distance := (ob.matrix_world @ at_ - centre).length) < found['clearance']:
+                found = {'clearance': distance, 'nearest': ob.name, 'up': up}
+    if poses[0] is not None:
+        set_top(car, 0.0)
+    return found
+
+
+def _hanging(car) -> dict:
+    """The part of the undercarriage that reaches furthest under the bottom line beyond the wheel openings, and how far."""
+    spec, w = car.spec, car.spec.wheels
+    first, last = w.front_s - w.radius, w.rear_s + w.radius
+    found = {'below': 0.0, 'part': ''}
+    for ob in car.collection.all_objects:
+        if ob.type != 'MESH' or not ob.name.startswith(car.name('chassis')):
+            continue
+        # along each edge as well as at its corners: a long pan crosses an end between two of its stations
+        points = [ob.matrix_world @ v.co for v in ob.data.vertices]
+        for edge in ob.data.edges:
+            a, b = (points[k] for k in edge.vertices)
+            for p in (a.lerp(b, t) for t in np.linspace(0.0, 1.0, 9)):
+                s = spec.nose_y - p.y
+                if not first <= s <= last:
+                    below = at(spec.body.bottom, min(max(s, 0.0), spec.body.length)) - p.z
+                    if below > found['below']:
+                        found = {'below': float(below), 'part': ob.name}
+    return found
+
+
 def measure(car, early: list[str]) -> dict:
     """The built car's shapes, as JSON-ready data. ``early`` is what :func:`watching` gathered."""
     import bmesh
@@ -207,7 +271,8 @@ def measure(car, early: list[str]) -> dict:
 
     spec, body = car.spec, car.spec.body
     found: dict = {'cut_under_smoothing': list(early), 'names': sorted(ob.name for ob in car.visible())}
-    for which in ('backlight', 'windshield'):
+    opened = spec.cabin.open_top is not None
+    for which in ('windshield',) if opened else ('backlight', 'windshield'):
         pane = next(ob for ob in car.collection.objects if ob.name.endswith('glass.' + which))
         bm = bmesh.new()
         bm.from_mesh(pane.data)
@@ -257,6 +322,7 @@ def measure(car, early: list[str]) -> dict:
     found['holes'] = holes
     found['doorway'], found['posts'] = _openings(car, tree_of, cast)
     found['bare_underside'] = _bare_underside(car)
+    found['head'], found['hang'] = _head_room(car), _hanging(car)
     found['chassis_triangles'] = sum(len(p.vertices) - 2 for ob in car.visible() if ob.name.startswith(car.name('chassis'))
                                      for p in ob.data.polygons)
     found['door_tops'], found['broken_posts'], found['sheets'] = _pillar_faults(car, tree_of, cast)
@@ -290,8 +356,7 @@ def measure(car, early: list[str]) -> dict:
     mesh = shell.to_mesh()
     for end, sign in ((0.0, 1.0), (body.length, -1.0)):
         worst = 0.0
-        for k in range(12):
-            z = at(body.bottom, end) + 0.12 + 0.025 * k
+        for z in level_rows(body, end):
             hits = [cast(*tub, (-0.3 + 0.025 * j, car.y(end) + sign, z), (0.0, -sign, 0.0)) for j in range(25)]
             bow, wide = bows[0 if sign > 0 else 1], at(body.half_width, end)
             ys = [h.y for h in hits if h is not None]
@@ -358,6 +423,180 @@ def measure(car, early: list[str]) -> dict:
     found['lights'] = sorted(k for k, v in car.lights.items() if v['material'] in shown)
     found['dials'] = sorted(d['kind'] for d in car.instruments.get('dials', []))
     found['lamps'] = _lamps_seen(car, graph)
+    if opened:
+        found['open'] = _open_car(car, graph)
+    return found
+
+
+def _open_behind(car, graph) -> list:
+    """The points behind the seats' backs, ``(x, z)``, from which a look rearward leaves the cockpit: into a wheel arch,
+    into the tail, or out of the car."""
+    import bpy
+    inside = car.spec.interior
+    found = []
+    for z in np.arange(inside.floor_z + 0.06, inside.cut_top - 0.05, 0.05):
+        for x in np.linspace(-inside.half_width + 0.04, inside.half_width - 0.04, 25):
+            hit, where, _n, _i, _ob, _m = bpy.context.scene.ray_cast(graph, (float(x), car.y(inside.seats[0]), float(z)),
+                                                                     (0.0, -1.0, 0.0))
+            if not hit or car.spec.nose_y - where.y > inside.span[1] + 0.05:
+                found.append((round(float(x), 2), round(float(z), 2)))
+    return found
+
+
+def _seats_out(car, graph, g) -> float:
+    """How far the front seats reach, from the belt up, past the inside of the walls a raised top of ``g`` would have:
+    positive is through it."""
+    open_top = car.spec.cabin.open_top
+    through = open_top.soft_top.thickness if open_top.soft_top is not None else 0.0
+    prefix = car.name('seat', 'front')
+    out = -1.0
+    for ob in car.collection.all_objects:
+        if not ob.name.startswith(prefix):
+            continue
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        for v in mesh.vertices:
+            p = evaluated.matrix_world @ v.co
+            if p.z > car.spec.cabin.foot_z:
+                out = max(out, abs(p.x) - (g.x(car.spec.nose_y - p.y, p.z) - through))
+        evaluated.to_mesh_clear()
+    return out
+
+
+def _seat_backs(car, graph) -> float:
+    """``s`` of the rearmost point of the front seats' backs."""
+    rearmost = 0.0
+    for ob in car.collection.all_objects:
+        if ob.name.startswith(car.name('seat', 'front')) and ob.name.endswith('back'):
+            evaluated = ob.evaluated_get(graph)
+            mesh = evaluated.to_mesh()
+            rearmost = max([rearmost, *(car.spec.nose_y - (evaluated.matrix_world @ v.co).y for v in mesh.vertices)])
+            evaluated.to_mesh_clear()
+    return rearmost
+
+
+def _well_open(car, top) -> list:
+    """The points over a soft top's well, ``(x, s)``, at which something under the raised top's lid is seen from above."""
+    import bpy
+    if car.deck is None:
+        return []
+    graph = bpy.context.evaluated_depsgraph_get()
+    seen = []
+    cells = 0.25 * (car.deck[1:, 1:] + car.deck[:-1, 1:] + car.deck[1:, :-1] + car.deck[:-1, :-1])
+    for x, s, z in cells.reshape(-1, 3):
+        _hit, at_, _n, _i, ob, _m = bpy.context.scene.ray_cast(graph, (float(x), car.y(float(s)), 3.0), (0.0, 0.0, -1.0))
+        if ob is None or at_.z < z - 0.02:
+            seen.append((round(float(x), 2), round(float(s), 2)))
+    return seen
+
+
+def _headrests_out(car, top) -> int:
+    """How many points of the headrests are not under the whole thickness of the raised ``top``."""
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    graph = bpy.context.evaluated_depsgraph_get()
+    canvas = BVHTree.FromObject(top, graph)
+    into = top.matrix_world.inverted()
+    up = Vector((0.0, 0.0, 1.0))
+    out = 0
+    for ob in car.collection.all_objects:
+        if ob.type != 'MESH' or not ob.name.endswith('.headrest'):
+            continue
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        for v in mesh.vertices:
+            inner = canvas.ray_cast(into @ (evaluated.matrix_world @ v.co), up)[0]
+            # its inner face and then its outer one have to lie over the point
+            out += inner is None or canvas.ray_cast(inner + 1e-4 * up, up)[0] is None
+        evaluated.to_mesh_clear()
+    return out
+
+
+def _lid_seen(car, top) -> int:
+    """How many points of the well's lid show from above, the top as it is posed."""
+    import bpy
+    if car.deck is None:
+        return 0
+    graph = bpy.context.evaluated_depsgraph_get()
+    paint = car.mat['paint'].name
+    seen = 0
+    for x, s, _z in car.deck.reshape(-1, 3):
+        # a hair inside the lid's edge, which the ray would otherwise miss
+        at_x, at_y = float(x) * 0.995, car.y(float(s))
+        hit, _at, _n, index, ob, _m = bpy.context.scene.ray_cast(graph, (at_x, at_y, 3.0), (0.0, 0.0, -1.0))
+        if hit and ob.name == top.name:
+            data = ob.evaluated_get(graph).data
+            seen += data.materials[data.polygons[index].material_index].name == paint
+    return seen
+
+
+def _open_car(car, graph) -> dict:
+    """What an open car's windshield frame and soft top measure, in the top's poses. The car is left stowed."""
+    import bmesh
+    import bpy
+    from mathutils.bvhtree import BVHTree
+
+    from vehicles.convertible import set_top
+    from vehicles.greenhouse import Greenhouse
+
+    spec = car.spec
+    c = spec.cabin
+    g = Greenhouse(c)
+    frame = car.collection.objects[car.name('frame', 'windshield')]
+    bm = bmesh.new()
+    bm.from_mesh(frame.data)
+    open_edges = sum(len(e.link_faces) != 2 for e in bm.edges)
+    bm.free()
+    corners = [frame.matrix_world @ v.co for v in frame.data.vertices]
+    rings = [corners[k:k + 8] for k in range(0, len(corners), 8)]        # the chamfered section's eight corners
+    thickness = min(max((a - b).length for a in ring for b in ring) for ring in rings)
+    # the body under the frame's foot: the tub, the cut's lining and, at the corners, the tops of the doors
+    under = []
+    for name in ('tub', 'cabin', 'door.left', 'door.right'):
+        ob = car.collection.objects[car.name(*name.split('.'))]
+        under.append((ob.matrix_world.inverted(), BVHTree.FromObject(ob, graph)))
+    foot = [min(tree.find_nearest(into @ p)[3] for into, tree in under for p in ring) for ring in rings[:32]]
+    found: dict = {'frame': {'open_edges': open_edges, 'thickness': thickness, 'foot_gap': max(foot)},
+                   'open_behind': _open_behind(car, graph),
+                   'glass_past_door': max(g.window_span()[1] - spec.doors.rear, 0.0), 'seats_out': _seats_out(car, graph, g)}
+    top = car.collection.objects.get(car.name('top'))
+    if top is None:
+        return found
+
+    def points(up: float) -> list:
+        set_top(car, up)
+        evaluated = top.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = evaluated.to_mesh()
+        out = [evaluated.matrix_world @ v.co for v in mesh.vertices]
+        evaluated.to_mesh_clear()
+        return out
+
+    resting = points(0.0)
+    raised = points(1.0)
+    holder = BVHTree.FromObject(frame, graph)
+    header_s, header_z = c.windshield[1]
+    front = [p for p in raised if spec.nose_y - p.y < header_s + 0.06 and abs(p.x) < 0.3]
+    nearest = min((holder.find_nearest(p)[3] for p in front), default=1.0)
+    leaks = []
+    reach = 0.8 * float(g.x(g.a_top, g.eave_z(g.a_top)))
+    graph = bpy.context.evaluated_depsgraph_get()
+    for s_ in np.arange(header_s + 0.1, c.backlight[0][0] - 0.1, 0.06):
+        for x_ in np.linspace(-reach, reach, 11):
+            hit, _at, _n, _i, ob, _m = bpy.context.scene.ray_cast(graph, (float(x_), car.y(float(s_)), 3.0), (0.0, 0.0, -1.0))
+            if not hit or ob.name not in (top.name, frame.name) and not ob.name.startswith(car.name('mirror')):
+                leaks.append((round(float(x_), 2), round(float(s_), 2)))
+    set_top(car, 0.0)
+    set_top(car, 1.0)
+    found['top'] = {'well': _well_open(car, top), 'headrests_out': _headrests_out(car, top), 'header_gap': nearest, 'leaks': leaks,
+                    'stowed': {'behind_seats': min(spec.nose_y - p.y for p in resting) - _seat_backs(car, graph),
+                               'above_deck': max(p.z for p in resting) - c.foot_z,
+                               'below_header': header_z - max(p.z for p in resting),
+                               'wide': max(abs(p.x) for p in resting) - max(at(spec.body.half_width, s_)
+                                                                             for s_ in (c.backlight[0][0], c.back_corner))}}
+    set_top(car, 0.0)
+    found['top']['lid_seen'] = _lid_seen(car, top)
     return found
 
 
@@ -410,6 +649,60 @@ def _highest_by_width(edge: list, bands: int = 8) -> list[float]:
     return [max(h) for h in heights if h]
 
 
+def judge_open(found: dict) -> list[Finding]:
+    """The checks of a car with no roof, from what :func:`measure` found of it."""
+    out = []
+
+    def check(name: str, ok: bool, measured: object, fix: str) -> None:
+        out.append(Finding(name, bool(ok), str(measured), fix))
+
+    frame = found['frame']
+    check('the windshield frame is solid and stands on the body',
+          not frame['open_edges'] and frame['thickness'] >= 0.025 and frame['foot_gap'] <= 0.02,
+          '%d open edges, %.3f thick, %.3f off the body at its foot' % (frame['open_edges'], frame['thickness'], frame['foot_gap']),
+          'OpenTop.frame_width and frame_depth; Cabin.windshield\'s foot on the body\'s cowl (Body.crown)')
+    check('the cockpit is closed behind the seats', not found['open_behind'], '%d points see out, such as %s' %
+          (len(found['open_behind']), found['open_behind'][:4]), 'vehicles.convertible: the bulkhead behind the seats')
+    check('the door glass ends with the door', found['glass_past_door'] <= 0.06, '%.2f m past the door' % found['glass_past_door'],
+          'Cabin.side_window: bring it down to the belt at Doors.rear')
+    check('the seats stay inside the cockpit', found['seats_out'] <= 0.0, '%+.3f m past the side of the top' % found['seats_out'],
+          'Interior.driver_x nearer the middle, or the cabin wider (Cabin.belt_half_width)')
+    if 'top' not in found:
+        return out
+    top = found['top']
+    check('the raised top meets the windshield frame', top['header_gap'] <= 0.03, '%.3f m' % top['header_gap'],
+          'Cabin.roof_line and eave against the windshield\'s header')
+    check('the raised top covers the cockpit', not top['leaks'], '%d points open to the sky, such as %s' %
+          (len(top['leaks']), top['leaks'][:4]), 'Cabin.roof_line, eave and backlight')
+    check('the stowage well is shut with the top up', not top['well'], '%d points see into it, such as %s' %
+          (len(top['well']), top['well'][:4]), 'vehicles.convertible: the lid over the well')
+    check('the headrests stay under the raised top', not top['headrests_out'], '%d points through it' % top['headrests_out'],
+          'Cabin.roof_line higher, or Interior.seats or seat_height to bring the headrests down and forward')
+    check("the well's lid is out of sight with the top down", not top['lid_seen'], '%d points of it show' % top['lid_seen'],
+          'vehicles.convertible: the lid drops under the deck')
+    stowed = top['stowed']
+    check('the stowed top lies behind the seats',
+          stowed['behind_seats'] >= HEADREST and stowed['above_deck'] <= 0.12 and stowed['below_header'] >= 0.1
+          and stowed['wide'] <= 0.0,
+          '%.2f m behind the seat backs, %.2f m above the belt, %.2f m under the header, %.2f m past the sides' %
+          (stowed['behind_seats'], stowed['above_deck'], stowed['below_header'], stowed['wide']),
+          'Cabin.backlight\'s foot further back, SoftTop.folds higher for shorter layers, or Interior.seats forward')
+    return out
+
+
+def judge_clearances(found: dict) -> list[Finding]:
+    """The checks of the room round the driver's head and under the car's ends."""
+    head, hang = found['head'], found['hang']
+    posed = '' if head['up'] is None else ' with the top %d%% up' % round(100 * head['up'])
+    return [
+        Finding("the driver's head has room", head['clearance'] >= HEAD_RADIUS,
+                '%.3f m from %s%s' % (head['clearance'], head['nearest'], posed),
+                'move whatever it is clear: the stowed top (SoftTop, Cabin.backlight\'s foot), the roof, or Interior.seats'),
+        Finding('nothing hangs below the ends', hang['below'] <= HANG, '%.3f m under the bottom line %s' %
+                (hang['below'], hang['part']), 'vehicles.chassis'),
+    ]
+
+
 def judge(found: dict, module: ModuleType) -> list[Finding]:
     """Every check of ``found`` against the limits of the car's ``module``."""
     out = []
@@ -420,10 +713,14 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     lacking = missing(found['names'], getattr(module, 'WAIVED', {}))
     check('every required part', not lacking, ', '.join('%s (%s %d of %d)' % (m.label, m.zone, m.found, m.wanted) for m in lacking),
           'add the part in the car\'s fittings or Trim; WAIVED only for a part the real car has not got')
-    widths = _widest_by_height(found['backlight'])
-    above = widths[widths.index(max(widths)):]
-    check('back window narrows upward', all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths],
-          'Cabin.backlight and back_corner')
+    if 'backlight' in found:
+        widths = _widest_by_height(found['backlight'])
+        above = widths[widths.index(max(widths)):]
+        check('back window narrows upward', all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths],
+              'Cabin.backlight and back_corner')
+    out += judge_clearances(found)
+    if 'open' in found:
+        out += judge_open(found['open'])
     heights = _highest_by_width(found['windshield'])
     check('windshield header is one arc', all(b <= a + 0.003 for a, b in zip(heights, heights[1:])) and heights[0] - heights[-1] < 0.05,
           [round(z, 3) for z in heights], 'Cabin.windshield header against the eave\'s first point')

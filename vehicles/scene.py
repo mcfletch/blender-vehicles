@@ -34,6 +34,7 @@ MATERIALS: dict[str, dict[str, Any]] = {
     'interior': dict(colour=(0.16, 0.24, 0.20, 1), rough=0.65),
     'headliner': dict(colour=(0.72, 0.68, 0.58, 1), rough=0.9),
     'carpet': dict(colour=(0.05, 0.06, 0.055, 1), rough=0.95),
+    'canvas': dict(colour=(0.04, 0.036, 0.032, 1), rough=0.85),     # a convertible's soft top
     'plastic': dict(colour=(0.03, 0.03, 0.03, 1), rough=0.35),
     'ivory': dict(colour=(0.82, 0.78, 0.66, 1), rough=0.25),
     'dial': dict(colour=(0.05, 0.05, 0.05, 1), rough=0.3),
@@ -64,6 +65,8 @@ class Build:
         self.instruments: dict[str, Any] = {}
         #: The origin of each moving group that is not placed by the spec alone.
         self.pivots: dict[str, Any] = {}
+        #: The deck over a soft top's well, rows along the car of points across it, ``(x, s, z)``, taken before the well was cut.
+        self.deck: Any = None
 
     def y(self, s: float) -> float:
         return self.spec.y(s)

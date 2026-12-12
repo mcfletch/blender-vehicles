@@ -55,10 +55,24 @@ and two tail lamps hanging off the sides.
   pillar that is a sheet;
 - anything but the undercarriage, a wheel or dark underside seen from below,
   or an undercarriage over 500 triangles (`vehicles/chassis.py`);
+- anything within 14 cm of the middle of the driver's head, which is where the
+  cutaway's figure has it, with a folding top stowed, raised or between; and
+  undercarriage reaching more than 8 cm under the body's bottom line beyond the
+  wheel openings;
 - a surface fault: back window or header out of shape, a kink in the fender
   line, a hole under the windows, an end panel twisted or folded, a trim strip
   buried, bumpers standing off, a cut edge shaded smooth
-  (`vehicles/checks.py`).
+  (`vehicles/checks.py`);
+- on a car with no roof (`Cabin.open_top`): a windshield frame that has open
+  edges, is under 25 mm thick or stands off the body; a look rearward from the
+  seats that leaves the cockpit; door glass running past its door; a seat
+  standing through the side of where the top is; and, with a soft top, a raised
+  top that stops short of the header, lets the sky in or has a headrest through
+  it, a stowage well left open with the top up, or a stowed top that is not 10 cm
+  behind the seat backs, down at the belt and below the header.
+
+The end panels of a low nose or tail are checked for twist only below the roll
+at their top.
 
 ## Faults found in review, and what catches each
 
@@ -74,6 +88,13 @@ and two tail lamps hanging off the sides.
 | Open or painted underside | nobody turned a car over | underside check; `underside` |
 | Instruments in miles an hour | not stated | the dials are km/h |
 | A reference that is not the car people picture | the generated picture was taken as given | the hallmarks below |
+| Open slot behind a convertible's seats, into the wheel arch | the cabin's cut was closed by the fixed roof and shelf | the closed-cockpit check |
+| A folded top against the driver's head and the seat tops | the stack reached forward from the back window's foot | the head and stowed-top checks |
+| A tank hanging under the tail | the floor's height was carried aft of the floor | the hanging check |
+| Headrests through the raised top | seat backs sized for a closed cabin | the headrest check |
+| An open recess in the deck with the top up, or its lid showing with the top down | a stowage well with nothing over it, or a lid dropped no lower than the well's floor | the well and lid checks |
+| Seat corners standing out through a soft top | bucket seats sized for a closed cabin | the seats check |
+| A game opens the file with the soft top up | new shape keys start at full weight | `tests/test_build.py` |
 | Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
 
 ## What only eyes find
@@ -103,7 +124,6 @@ to gain first: a lead adds that, then an agent builds the car.
 | --- | --- | --- | --- |
 | `saloon68` | grand touring saloon | long bonnet, upright dignity, four doors | nothing |
 | `sport63` | sports coupe, 1960s | small, tight, rounded haunches | faired-in headlamps in the fenders |
-| `roadster66` | two-seat convertible, 1960s | low, long bonnet, short tail, open to the sky | an open body, a windshield frame that stands alone, a folding soft top a game can raise and lower, stowed behind the seats |
 | `tourer32` | luxury car of the 1930s | a land yacht: separate fenders, running boards, tall radiator | separate fenders and running boards, side-mounted spare, upright windshield on a scuttle |
 | `citycar` | two-seat electric city car | tiny, tall, cheerful, nimble | a body with almost no overhangs or bonnet, a hatch, a digital cluster |
 | `ev_sedan` | modern electric saloon | smooth, slippery, futuristic | flush glass and handles, light bars, screens in place of dials |
@@ -113,9 +133,10 @@ to gain first: a lead adds that, then an agent builds the car.
 | `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | a tailgate that opens, wheel-arch cladding |
 | `minivan88` | minivan | one-box, tall glass, three rows of seats | a sliding rear door, a tailgate that opens |
 | `cargovan75` | cargo van | slab sided, cab forward, blind load bay | a cab-forward body, sliding and barn doors, a bulkhead |
-| `trail70` | off-road, open top | flat panels, separate fenders, spare on the back | separate fenders, an open body with a roll bar, a folding windshield |
+| `trail70` | off-road, open top | flat panels, separate fenders, spare on the back | separate fenders, a roll bar, a folding windshield |
 
-Two seats, one door a side and four doors are covered. A tailgate is shut
+Two seats, one door a side, four doors and an open body with a folding soft top
+are covered. A tailgate is shut
 bodywork and does not open. A screen in place of dials still has to keep the
 manifest's `instruments`, with speed in km/h and charge as the `fuel` dial.
 Every painted part uses the car's `paint` material (or `roof`), so that a game

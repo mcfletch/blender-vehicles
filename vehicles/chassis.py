@@ -32,15 +32,17 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     last = min(max(w.rear_s + w.radius, spec.interior.span[1] + 0.15), length - 0.22)   # and under all the floor
 
     def belly(s: float) -> float:
-        """The height things are hung from at ``s``: the body's bottom line, and under the cabin's floor between the wheels."""
+        """The height things are hung from at ``s``: the body's bottom line, and under the floor where there is cabin floor above."""
         line = at(spec.body.bottom, s)
-        return min(line, spec.interior.floor_z - 0.035) if first <= s <= last else line
+        ahead, behind = spec.interior.span
+        return min(line, spec.interior.floor_z - 0.035) if max(first, ahead) <= s <= min(last, behind) else line
 
     def half(s: float) -> float:
         by_wheel = any(abs(s - axle) < w.radius + 0.08 for axle in (w.front_s, w.rear_s))
         return between if by_wheel else max(between, at(spec.body.half_width, s) - 0.09)
 
     steps = [edge for axle in (w.front_s, w.rear_s) for edge in (axle - w.radius - 0.08, axle + w.radius + 0.08)]
+    steps += spec.interior.span                               # where the pan steps between the floor and the body's line
     stations = sorted({first, last, 0.5 * (first + last),
                        *(s + d for s in steps for d in (-0.005, 0.005) if first < s + d < last)})
     rings = [[(x, car.y(s), belly(s) + z) for x, z in
@@ -55,7 +57,12 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
                               rotation_to(tuple(end - start)), material, segments=SIDES))
 
     def block(name: str, s: float, x: float, size: tuple[float, float, float]) -> None:
-        parts.append(box(car, car.name('chassis', name), tuple(hung(s, x, 0.5 * size[2])), size, dark, bevel=0.0))
+        """A box under ``belly``, ``size[2]`` deep but no deeper than that under the body's bottom line anywhere along it."""
+        along = [s + d * 0.5 * size[1] for d in (-1, 0, 1)]
+        top = max(belly(a) for a in along)
+        bottom = max(top - size[2], max(at(spec.body.bottom, a) for a in along) - size[2])
+        high = max(top - bottom, 0.012)
+        parts.append(box(car, car.name('chassis', name), (x, car.y(s), top - 0.5 * high), (size[0], size[1], high), dark, bevel=0.0))
 
     elbows = (hung(w.front_s + 0.35, 0.22, 0.03), hung(w.rear_s - 0.6, 0.22, 0.03), hung(w.rear_s + 0.45, 0.42, 0.03),
               hung(length - 0.14, 0.42, 0.02))

@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 from vehicles.profile import Point, Table
 
 __all__ = [
-    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'Rack', 'RearDoor', 'RearFender',
-    'Scoop', 'Spec', 'Trim', 'Wheels', 'Woodgrain',
+    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'OpenTop', 'Rack', 'RearDoor',
+    'RearFender', 'Scoop', 'SoftTop', 'Spec', 'Trim', 'Wheels', 'Woodgrain',
 ]
 
 RGBA = tuple[float, float, float, float]
@@ -128,6 +128,35 @@ class Wheels:
 
 
 @dataclass
+class SoftTop:
+    """A folding fabric top (:mod:`vehicles.softtop`): raised it is the greenhouse's roof, back window and quarters; lowered it
+    is folded in ``folds`` layers forward from the back window's foot, behind the seats."""
+
+    window: tuple[float, float, float] = (0.55, 0.2, 0.8)   # the rear window: half-width share, and share up the back from, to
+    folds: int = 4                      # layers of the stowed stack
+    layer: float = 0.03                 # how far each layer lies above the one under it
+    squash: float = 0.2                 # the share of the raised top's arch and drop a stowed layer keeps
+    thickness: float = 0.012
+    material: str = 'canvas'
+    #: How far behind and below the back window's foot the lowered stack lies, ``(aft, down)``. With a ``down``, a well for it
+    #: is cut into the deck, behind the cockpit's edge.
+    stow: tuple[float, float] = (0.0, 0.0)
+
+
+@dataclass
+class OpenTop:
+    """A car with no fixed roof: its windshield stands in a frame of its own, ``frame_width`` across the glass's plane and
+    ``frame_depth`` through it, and a padded roll of radius ``coaming`` runs round the cockpit behind the doors. With a
+    ``soft_top`` the car is a convertible."""
+
+    soft_top: SoftTop | None = field(default_factory=SoftTop)
+    frame_width: float = 0.045
+    frame_depth: float = 0.035
+    frame_material: str = 'chrome'
+    coaming: float = 0.022
+
+
+@dataclass
 class Cabin:
     """The greenhouse, drawn from its windows (:mod:`vehicles.greenhouse`).
 
@@ -137,6 +166,10 @@ class Cabin:
     from the headers and the ``eave``, its side edge, up to ``roof_line``. A
     header may lie below the roof line's end; over ``brow`` behind it the roof
     then turns down to meet the glass along the glass's own slope.
+
+    With ``open_top`` the car has no roof, pillars or back window of its own:
+    these lines then draw the windshield, the door glass and the soft top as it
+    stands raised.
     """
 
     roof_line: Sequence[Point]          # the roof's middle, from the windshield's header to the back window's
@@ -165,6 +198,7 @@ class Cabin:
     #: Painted posts across the side window, front to back, each ``((s, s), (s, s))``: its front and back edge at the belt, then
     #: at the window's top. With none, one window is split at the door's rear edge.
     pillars: Sequence[tuple[Point, Point]] = ()
+    open_top: OpenTop | None = None
 
 
 @dataclass
@@ -233,6 +267,8 @@ class Interior:
     eye_height: float = 0.78            # the driver's eyes above the front cushion's top
     driver_x: float = -0.38             # left-hand drive
     seat_style: str = 'bench'           # 'bench' or 'bucket' in front; the rear is a bench
+    bucket_width: float = 0.50          # across one bucket seat
+    back_height: float = 0.62           # a front seat back from its foot to its top, under the headrest
     shifter: str = 'column'             # 'column' or 'floor'
     pedals: int = 2                     # 2 for an automatic, 3 with a clutch
     wheel_radius: float = 0.20
@@ -254,6 +290,11 @@ class Interior:
         back = 0.05 + 0.4 * math.sin(math.radians(self.recline))      # the head rests where the reclined back puts it
         return self.driver_x, self.seats[0] + back, self.floor_z + self.seat_height + 0.08 + self.eye_height
 
+    def head(self) -> tuple[float, float, float]:
+        """The middle of the driver's head, ``(x, s, z)``: behind and a little under the eyes."""
+        x, s, z = self.eye()
+        return x, s + 0.0725, z - 0.02
+
 
 @dataclass
 class Bumper:
@@ -272,6 +313,7 @@ class Bumper:
     overrider_radius: float = 0.058
     brackets: Sequence[float] = (-0.55, -0.2, 0.2, 0.55)
     reach: float | None = None       # how far the bar's face stands past the end at its middle; ``standoff`` sets it when None
+    split: float = 0.0                  # half the width of a break in the middle of each bar, leaving two quarter bumpers
     measure_z: float | None = None   # the height the body's width is read at for the wrap; the bar's own when None
 
 
