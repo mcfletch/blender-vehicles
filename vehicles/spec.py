@@ -179,6 +179,8 @@ class Interior:
     wheel_s: float
     wheel_z: float
     floor_z: float = 0.32
+    seat_height: float = 0.20           # the front cushion's base above the floor
+    eye_height: float = 0.78            # the driver's eyes above the front cushion's top
     driver_x: float = -0.38             # left-hand drive
     seat_style: str = 'bench'           # 'bench' or 'bucket' in front; the rear is a bench
     shifter: str = 'column'             # 'column' or 'floor'
@@ -187,6 +189,10 @@ class Interior:
     wheel_tilt: float = 60.0            # degrees the wheel's plane leans back from upright
     gauges: Sequence[tuple[float, float]] = ((0.0, 0.075),)   # each dial's x offset from the column and radius
     gauge_colour: RGBA = (0.62, 1.0, 0.78, 1.0)
+
+    def eye(self) -> tuple[float, float, float]:
+        """The driver's eyes, ``(x, s, z)``: over the front seat's hip point, ``eye_height`` above the cushion's top."""
+        return self.driver_x, self.seats[0] + 0.05, self.floor_z + self.seat_height + 0.08 + self.eye_height
 
 
 @dataclass
@@ -252,6 +258,8 @@ class Spec:
     grille: Grille | None
     belt_z: float
     colours: dict[str, RGBA] = field(default_factory=dict)
+    #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.
+    finishes: dict[str, dict[str, float]] = field(default_factory=dict)
     #: The coarser levels, in decreasing detail, and the share of the window's height each level is drawn from, finest first.
     levels: Sequence[LevelOfDetail] = (LevelOfDetail(0.22, 0.02, 1, 3), LevelOfDetail(0.05, 0.06, 0, 1),
                                        LevelOfDetail(0.012, 0.2, 0, 1))

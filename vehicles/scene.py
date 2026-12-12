@@ -81,13 +81,14 @@ class Build:
                     store.remove(data)
 
     def materials(self) -> None:
-        """Make the car's materials, its own colours replacing the defaults'."""
+        """Make the car's materials, its own colours and finishes replacing the defaults'."""
         colours = dict(self.spec.colours)
         colours.setdefault('gauge_glow', self.spec.interior.gauge_colour)
         for key, kw in MATERIALS.items():
             kw = dict(kw)
             if key in colours:
                 kw['colour'] = colours[key]
+            kw.update(self.spec.finishes.get(key, {}))
             if key == 'gauge':
                 kw['emission'] = colours['gauge_glow']
             self.mat[key] = _principled(self.name(key), **kw)

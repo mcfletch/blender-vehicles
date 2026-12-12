@@ -55,9 +55,9 @@ def steering_axis(car: Build) -> tuple[Vector, Vector]:
 
 
 def driver_eye(car: Build) -> Vector:
-    """Where the driver's eyes are: over the front seat's hip point, 0.78 m above the cushion."""
-    inside = car.spec.interior
-    return Vector((inside.driver_x, car.y(inside.seats[0] + 0.05), inside.floor_z + 0.28 + 0.78))
+    """Where the driver's eyes are, in Blender's axes (:meth:`vehicles.spec.Interior.eye`)."""
+    x, s, z = car.spec.interior.eye()
+    return Vector((x, car.y(s), z))
 
 
 def furnish(car: Build) -> None:
@@ -129,7 +129,7 @@ def _seats(car: Build) -> None:
     for row, s in enumerate(inside.seats):
         y = car.y(s)
         back_h = 0.62 if row == 0 else 0.55
-        z = inside.floor_z + 0.20
+        z = inside.floor_z + inside.seat_height
         if row == 0 and inside.seat_style == 'bucket':
             for x in (inside.driver_x, -inside.driver_x):
                 label = 'front.%s' % ('left' if x < 0 else 'right')
@@ -314,7 +314,7 @@ def _console(car: Build) -> None:
     inside = car.spec.interior
     s0 = inside.dash_s + 0.35
     s1 = inside.seats[0] + 0.15
-    z = inside.floor_z + 0.25
+    z = inside.floor_z + inside.seat_height + 0.05
     _tag(box(car, car.name('console'), (0.0, car.y(0.5 * (s0 + s1)), z - 0.04), (0.24, s1 - s0, 0.16), car.mat['interior'], bevel=0.03,
              subdivide=1))
     _tag(box(car, car.name('console', 'gate'), (0.0, car.y(s0 + 0.15), z + 0.042), (0.09, 0.22, 0.008), car.mat['chrome'], bevel=0.004))

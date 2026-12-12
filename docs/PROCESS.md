@@ -31,8 +31,8 @@ A mesh exported with an object transform still on it has to have that
 transform applied before it is saved, or every section of it comes out at the
 wrong scale and place.
 
-A car with no pictures, such as one drawn from published dimensions, skips
-sections 2, 3 and 5 and is drawn in metres directly (`Picture` is not needed).
+A car with no pictures skips sections 2, 3 and 5 and is drawn in metres
+directly from typical dimensions of its type (section 2a).
 
 ## 2. Tracing the side view
 
@@ -48,6 +48,20 @@ A pillar, backlight. Tables (`at()` reads them with a monotone cubic, so they
 do not overshoot) give widths and shares against the column. Comments in the
 car's file say what each line follows on the car, because the numbers alone
 do not.
+
+## 2a. Drawing from dimensions
+
+`cars/muscle68` is drawn this way: length, wheelbase, width, roof height,
+overhangs and ground clearance first, then each line as `(s, z)` points in
+metres. `vehicles.profile.arch(s, z, radius, foot)` draws a round wheel
+opening. `Spec.colours` replaces materials' base colours and `Spec.finishes`
+their other settings, such as a vinyl roof's roughness and no clear coat. Without pictures to compare, the shape is judged on the standard
+views in `sheet.jpg`.
+
+`tests/test_cars.py` holds every car in `cars/` to a few checks before it is
+built: the driver's eye at least 0.15 m below the roof line, the tyres inside
+the body's width, the openings spanning their axles and clearing most of the
+tyre, and the sides standing well above the sill.
 
 ## 3. Fitting the three-quarter cameras
 
@@ -120,7 +134,10 @@ along several stations are the build's.
 ## 6. Interior, doors and wheels
 
 Every car gets the same parts, sized by `Interior`, `Doors` and `Wheels` in its
-spec:
+spec. `Interior.seat_height` and `eye_height` set how low the driver sits: a
+car with a roof at 1.3 m needs a cushion lower than the default 0.20 m above
+the floor and a more reclined driver than the default 0.78 m from cushion to
+eyes. The parts:
 
 - floor pan, tunnel, toe board and firewall;
 - bench or bucket seats;

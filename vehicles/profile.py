@@ -17,7 +17,7 @@ import numpy as np
 Point = tuple[float, float]
 Table = Sequence[Point]
 
-__all__ = ['Picture', 'Point', 'Table', 'along', 'at', 'catmull', 'line_at', 'smooth', 'superellipse']
+__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'at', 'catmull', 'line_at', 'smooth', 'superellipse']
 
 
 def smooth(t: float) -> float:
@@ -72,6 +72,13 @@ def along(points: Sequence[Point], n: int) -> list[Point]:
     run = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
     t = np.linspace(0.0, run[-1], n)
     return [(float(a), float(b)) for a, b in zip(np.interp(t, run, pts[:, 0]), np.interp(t, run, pts[:, 1]))]
+
+
+def arch(s: float, z: float, radius: float, foot: float, n: int = 13) -> list[Point]:
+    """A wheel opening on the side view: straight up from ``foot`` ahead of the wheel centre ``(s, z)``, over it on a circle of
+    ``radius`` in ``n`` points, and straight down to ``foot`` behind it."""
+    over = [(s - radius * math.cos(t), z + radius * math.sin(t)) for t in np.linspace(0.0, math.pi, n)]
+    return [(s - radius, foot), *over, (s + radius, foot)]
 
 
 def line_at(line: tuple[Point, Point], z: float) -> float:

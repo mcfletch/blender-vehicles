@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from vehicles.profile import Picture, along, at, catmull, line_at, smooth, superellipse
+from vehicles.profile import Picture, along, arch, at, catmull, line_at, smooth, superellipse
 
 
 def test_smooth_is_clamped_and_eased() -> None:
@@ -67,3 +67,13 @@ def test_superellipse_is_a_circle_at_exponent_one_and_squarer_below() -> None:
     x, y = superellipse(math.pi / 4, 0.5)
     assert x == pytest.approx(y)
     assert x > math.cos(math.pi / 4)
+
+
+def test_arch_runs_from_its_front_foot_over_the_wheel_to_its_rear_foot() -> None:
+    outline = arch(1.0, 0.34, 0.42, 0.1, n=9)
+    assert outline[0] == pytest.approx((0.58, 0.1))
+    assert outline[-1] == pytest.approx((1.42, 0.1))
+    assert max(z for _s, z in outline) == pytest.approx(0.76)
+    assert [s for s, _z in outline] == sorted(s for s, _z in outline)
+    for s, z in outline[1:-1]:
+        assert math.hypot(s - 1.0, z - 0.34) == pytest.approx(0.42)
