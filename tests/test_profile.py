@@ -1,0 +1,69 @@
+"""The curves and tables a car is drawn with."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from vehicles.profile import Picture, along, at, catmull, line_at, smooth, superellipse
+
+
+def test_smooth_is_clamped_and_eased() -> None:
+    assert [smooth(t) for t in (-1.0, 0.0, 0.5, 1.0, 2.0)] == [0.0, 0.0, 0.5, 1.0, 1.0]
+
+
+def test_at_passes_through_its_points_and_holds_its_ends() -> None:
+    table = [(0.0, 1.0), (1.0, 3.0), (3.0, 2.0)]
+    assert [at(table, x) for x, _ in table] == pytest.approx([1.0, 3.0, 2.0])
+    assert at(table, -5.0) == pytest.approx(1.0)
+    assert at(table, 9.0) == pytest.approx(2.0)
+
+
+def test_at_does_not_overshoot_a_table_that_levels_off() -> None:
+    table = [(0.0, 0.0), (1.0, 1.0), (2.0, 1.0), (3.0, 1.0)]
+    readings = [at(table, x) for x in np.linspace(0.0, 3.0, 61)]
+    assert max(readings) <= 1.0 + 1e-12
+    assert all(b >= a - 1e-12 for a, b in zip(readings, readings[1:]))
+
+
+def test_at_is_unchanged_by_converting_pixels_to_metres() -> None:
+    picture = Picture(mpp=0.00415, nose_px=46, ground_py=709)
+    pixels = [(46, 457), (150, 446), (300, 435), (378, 430), (560, 431)]
+    metres = picture.line(pixels)
+    for px in (60.0, 222.0, 377.0, 500.0):
+        reading_px = at(pixels, px)
+        assert at(metres, picture.s(px)) == pytest.approx(picture.z(reading_px), abs=1e-12)
+
+
+def test_picture_converts_columns_rows_and_lengths() -> None:
+    picture = Picture(mpp=0.01, nose_px=100, ground_py=500)
+    assert picture.point(150, 400) == pytest.approx((0.5, 1.0))
+    assert picture.m(25) == pytest.approx(0.25)
+    assert picture.table([(200, 0.7)]) == [(pytest.approx(1.0), 0.7)]
+
+
+def test_catmull_runs_through_its_points() -> None:
+    points = [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0), (3.0, 1.0)]
+    curve = catmull(points, per=8)
+    assert len(curve) == 3 * 8 + 1
+    for k, point in enumerate(points):
+        assert curve[k * 8] == pytest.approx(point)
+
+
+def test_along_spaces_points_evenly_by_length() -> None:
+    points = along([(0.0, 0.0), (1.0, 0.0), (1.0, 3.0)], 5)
+    assert points == [pytest.approx(p) for p in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (1.0, 2.0), (1.0, 3.0)]]
+
+
+def test_line_at_reads_a_straight_line_at_a_height() -> None:
+    assert line_at(((1.0, 0.0), (3.0, 2.0)), 1.0) == pytest.approx(2.0)
+
+
+def test_superellipse_is_a_circle_at_exponent_one_and_squarer_below() -> None:
+    for t in np.linspace(0, 2 * math.pi, 13):
+        x, y = superellipse(t, 1.0)
+        assert math.hypot(x, y) == pytest.approx(1.0)
+    x, y = superellipse(math.pi / 4, 0.5)
+    assert x == pytest.approx(y)
+    assert x > math.cos(math.pi / 4)

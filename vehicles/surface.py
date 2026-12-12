@@ -1,0 +1,69 @@
+"""The lower body's shape across the car at any station: the side's tumblehome, the fenders standing out from the door line, and
+the half section from the floor round the side to the hood or deck. NumPy alone, so the shape can be checked outside Blender."""
+from __future__ import annotations
+
+import numpy as np
+
+from vehicles.profile import at, smooth
+from vehicles.spec import Body
+
+__all__ = ['body_half_width', 'fender_offset', 'section', 'tumble']
+
+
+def tumble(body: Body, share: float) -> float:
+    """The body side's width at height ``share`` from sill to shoulder, as a share of the door line: fullest a little below the
+    middle, rolling in towards the shoulder and tucking under towards the sill."""
+    full, roll, tuck = body.tumble
+    if share > full:
+        return 1.0 - roll * ((share - full) / (1 - full)) ** 2
+    return 1.0 - tuck * ((full - share) / full) ** 2
+
+
+def fender_offset(body: Body, s: float, z: float) -> float:
+    """How far the body stands out from the door line at ``(s, z)``: the front fender, and the rear fender below the sweep."""
+    ff, rf = body.front_fender, body.rear_fender
+    front = (ff.depth * smooth((ff.end - s) / ff.end_blend) * smooth(s / ff.start_blend) *
+             smooth((z - (at(body.shoulder, s) - ff.shoulder_drop)) / ff.shoulder_blend))
+    start = body.sweep[0][0]
+    if s < start:
+        return front
+    below = at(body.sweep, s) - z
+    depth = rf.depth * (rf.base + (1 - rf.base) * smooth((s - rf.ramp_start) / rf.ramp_length))
+    rear = depth * smooth(below / rf.sweep_blend) * smooth((z - rf.floor_z) / rf.floor_blend) * smooth((s - start) / rf.start_blend)
+    return max(front, rear)
+
+
+def body_half_width(body: Body, s: float, z: float) -> float:
+    """The body's half-width at ``s``, fenders included, at height ``z``."""
+    return at(body.half_width, s) + max(fender_offset(body, s, z), 0.0)
+
+
+def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
+    """Half the body's section at ``s``, (x, z) from the middle of the floor round the side to the middle of the hood or deck,
+    and the index of each edge that is creased."""
+    w = at(body.half_width, s)
+    zb, zs, zc, zf = at(body.bottom, s), at(body.shoulder, s), at(body.crown, s), at(body.fender, s)
+    e = at(body.hood, s) * w
+    cx = at(body.fender_x, s) * w
+    gap_w, gap_d = body.panel_line
+    shelf = min(zf, zc) - at(body.shelf_drop, s)
+    ze = shelf + 0.004
+    side = [(w * tumble(body, (z - zb) / (zs - zb)), z) for z in np.linspace(zb + 0.11, zs - 0.06, 26)]
+    lower = [(0.0, zb), (0.4 * w, zb), (0.75 * w, zb), (0.9 * w, zb + 0.012), (0.95 * w, zb + 0.045)] + side
+    top = w * tumble(body, 1.0)
+    d = max(cx - e - gap_w, 0.004)       # the shelf between the crest and the shut line narrows to nothing at the cowl
+    lip = min(0.03, 0.3 * d)
+    corner = max(min(0.5 * (cx - e) - 0.01, 0.75 * d), lip)   # the shelf's outer corner, never outboard of the lip above it
+    upper = [(w * tumble(body, (zs - 0.03 - zb) / (zs - zb)), zs - 0.03), (top - 0.008, zs), (0.5 * (top + cx), 0.35 * zs + 0.65 * zf),
+             (cx, zf), (cx - lip, zf - 0.022), (cx - corner, shelf), (e + gap_w, shelf),
+             (e + 0.5 * gap_w, shelf - gap_d), (e, ze)]
+    upper += [(f * e, ze + (1 - f * f) * (zc - ze)) for f in (0.9, 0.75, 0.55, 0.3)] + [(0.0, zc)]
+    half = lower + upper
+    marks = {'crest': len(lower) + 3, 'groove': len(lower) + 7, 'lip_out': len(lower) + 6, 'lip_in': len(lower) + 8}
+    if body.cowl is not None and zc > zf:
+        start, end, blend = body.cowl
+        u = smooth((s - start) / blend) * smooth((end - s) / blend)
+        k = marks['crest']
+        half[k:] = [(x, (1 - u) * z + u * (zf + (zc - zf) * (1 - (x / cx) ** 2))) for x, z in half[k:]]
+    half = [(x + fender_offset(body, s, z) * smooth((x / w - 0.80) / 0.12), z) for x, z in half]
+    return half, marks

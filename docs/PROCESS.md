@@ -1,0 +1,227 @@
+# Making a car
+
+A car is a package in `cars/` holding numbers: profile lines and tables in
+metres, a few dimensions, and the car's own fittings. The library in
+`vehicles/` turns those into a body, a greenhouse with glass, an interior,
+wheels, doors and levels of detail, all in one headless Blender run of about
+30 seconds. A car is made by repeating one loop: change the numbers, run, read
+the comparison sheets and the section differences, change the numbers again.
+
+The coupe (`cars/coupe50`) is the worked example: about 100 lines of numbers
+and 80 of fittings, over a library of about 2,500.
+
+## 1. Reference material
+
+Each car starts from pictures of the same car, in `references/<car>/`:
+
+- a side view, square to the car, the one everything is traced from
+  (`view1.png` for the coupe);
+- two three-quarter views, front and rear (`view0.png`, `view2.png`);
+- optionally a front or rear view;
+- optionally a generated mesh of the same car, `generated.ply`.
+
+The pictures fix the outline. They cannot fix a contour across the car: how
+far a fender crown stands above the hood, how a roof falls off at its edges,
+how the cowl runs under the windshield. The generated mesh gives those
+(section 5). It is rough in its details and its proportions can disagree with
+the pictures, so the pictures win where both show the same line.
+
+The mesh is stored in the build's axes, ground at z 0, nose to +Y, in metres.
+A mesh exported with an object transform still on it has to have that
+transform applied before it is saved, or every section of it comes out at the
+wrong scale and place.
+
+A car with no pictures, such as one drawn from published dimensions, skips
+sections 2, 3 and 5 and is drawn in metres directly (`Picture` is not needed).
+
+## 2. Tracing the side view
+
+`vehicles.profile.Picture(mpp, nose_px, ground_py)` converts the side
+picture's pixels: `P.s(px)` is metres behind the nose, `P.z(py)` metres above
+the ground, `P.line([...])` a traced line and `P.table([...])` a table of
+other values against the picture column. The scale comes from a known length:
+the coupe's 4.15 mm a pixel makes its wheelbase 2.41 m and its tyre 0.68 m.
+
+Every line of the body is a list of `(px, py)` points read off the picture:
+crown, fender crest, shoulder, sill, sweep, wheel openings, roof, side glass,
+A pillar, backlight. Tables (`at()` reads them with a monotone cubic, so they
+do not overshoot) give widths and shares against the column. Comments in the
+car's file say what each line follows on the car, because the numbers alone
+do not.
+
+## 3. Fitting the three-quarter cameras
+
+`tools/camfit.py` fits a pinhole camera to each three-quarter picture from
+landmarks: wheel hubs, tyre contact points, headlamp and tail lamp centres.
+Each landmark's place along and above the car comes from the side trace; its
+distance from the centre line is one of a few named half-widths taken from the
+spec (track, headlamps, tail lamps). The landmarks and the pixels they are at
+in each view go in `references/<car>/landmarks.json`; the fit writes
+`cameras.json`, which the renders use.
+
+Keep the half-widths fixed. A wider car further away and a narrower one closer
+project nearly alike in a three-quarter view, and solving the widths with the
+cameras gives a 1.3 m headlamp half-width on the coupe. With the widths fixed
+the coupe's two cameras fit to 7 px.
+
+The `side` entry in `cameras.json` is an orthographic camera at the side
+picture's scale: `ortho_scale` is the picture width times `mpp`, centred on
+the picture's middle column.
+
+## 4. The run
+
+```bash
+blender -b --factory-startup -P tools/run.py -- coupe50 --render --export
+python tools/sheet.py coupe50
+```
+
+`run.py` empties the factory scene, builds the car (`vehicles.build`), renders
+each fitted camera, the side view, six standard views and the driver's view,
+exports the glB with its levels, renders each level, and writes
+`out/<car>/report.json`: the seconds each stage took, every boolean and the
+solver it needed, and the triangles of every group at every level. On the
+coupe: build 5 s, renders 10 s, export 10 s.
+
+`sheet.py` writes three sheets to `out/<car>/`: `compare.jpg` (each reference
+picture beside the render from its camera), `sheet.jpg` (the standard views and
+the cockpit) and `levels.jpg` (the levels of detail side by side).
+
+`tools/batch.py` runs several cars at once, one Blender each:
+`python tools/batch.py --all --render --export`.
+
+The studio in `vehicles.scene.studio()` (three area lights, a banded world,
+Khronos PBR Neutral, EEVEE) is part of the run. Renders made without it are
+darker and flatter, and judging shapes from them misleads.
+
+## 5. Sections against the generated mesh
+
+```bash
+blender -b --factory-startup -P tools/sections.py -- coupe50
+python tools/sections.py coupe50
+```
+
+The first step cuts the built car and the generated mesh across the car at
+eight stations and along it at three offsets (the centre line, the fender
+crest, the roof's edge). The second draws `sections.png` and prints, for every
+0.1 m of every section, how far the build's top surface stands above (+) or
+below (-) the mesh's, in centimetres.
+
+Read the numbers first. On the coupe they showed in one run what earlier rounds
+of looking at renders had not: the roof's rear was 7 cm low on the centre line
+at s 2.8, the fender crown climbed 6 cm towards the cowl where the mesh runs
+level, and the hood's rear corners stood 4 to 6 cm high. The fix in each case
+was a change to a traced line, and the next run put the centre line within
+3 cm from hood to deck.
+
+Differences confined to one section usually come from the mesh: a grille
+recess, side glass the mesh lacks, a tail it rounds off. Differences that run
+along several stations are the build's.
+
+## 6. Interior, doors and wheels
+
+Every car gets the same parts, sized by `Interior`, `Doors` and `Wheels` in its
+spec:
+
+- floor pan, tunnel, toe board and firewall;
+- bench or bucket seats;
+- the dash, with a hooded cluster of emissive gauges, glovebox, clock, radio,
+  knobs and heater levers;
+- the steering wheel and column, its shroud and stalks, a column or floor
+  shifter;
+- the pedals;
+- door cards with armrest, window crank and handle;
+- the headliner, visors, dome lamp and parcel shelf.
+
+Parts carry a `group` property: `interior`, `steering`, `door.left`,
+`door.right` or `wheel.<axle>.<side>`. The groups become the exported nodes.
+Doors hinge about their front edge and carry their glass. Front wheels sit
+under a steering node.
+
+Interior parts are sized from the cabin, so a change to the body can expose
+them. The dash is clipped to the greenhouse's volume
+(`vehicles.cabin.volume`) because a wrapped windshield's foot runs back at its
+sides; without the clip it stood out through the cowl once the cowl was
+lowered.
+
+## 7. Levels of detail and export
+
+`vehicles.lod.export` writes one glB with a node for each group at each level:
+
+- body and doors at four levels;
+- the interior at three, then nothing;
+- the steering wheel at two;
+- the wheels at four, decimated less than the body so they stay round.
+
+`Spec.levels` gives each level's decimation ratio, and `Spec.coverage` the
+screen coverage each is drawn down to. The coarser levels are
+`<node>.L1`, `.L2`, `.L3` in Blender. `vehicles.glb.link_levels` makes them
+the node's `MSFT_lod` alternatives, with `MSFT_screencoverage` in its extras,
+which is the form the engine's glTF loader reads. The gauges glow only at
+level 0; coarser levels map them to a plain dial material.
+
+The root node's `extras.vehicle` is the manifest a game drives the car with:
+each wheel's node, steering node, position, radius and axes; each door's node,
+hinge axis and opening angle; the steering wheel's node and axis; the driver's
+eye; length, wheelbase and track.
+
+The coupe at levels 0 to 3: body 299k, 54k, 13k and 4k triangles; 18 MB.
+
+The `blender` tests (`tests/test_build.py`) build and export the coupe and
+check what a game relies on: every level smaller than the one before, every
+carrier's alternatives out of the scene graph, the manifest's nodes present,
+and the glow only at level 0.
+
+## 8. In the engine
+
+The glB goes into the engine's showcase shots (oglc-city), which load it with
+the `MSFT_lod` chains and draw it under the engine's own lighting. The
+Blender renders and the engine shots differ in lighting, so shapes are judged
+on the Blender sheets and materials and levels in the engine.
+
+## What made it slow, and what replaced it
+
+The coupe was first built in a live Blender driven one script at a time
+through an editor connection, judged from screenshots, with the camera angles
+and widths guessed. Each round took minutes, and most rounds moved one line by
+eye. Changes since:
+
+- The whole car is one headless run of 30 s, and several cars run at once.
+- The cameras are fitted from landmarks, so the comparison renders line up
+  with the pictures and a difference in them is a difference in the car.
+- The sections print centimetres. A contour is corrected from a number.
+- A car is numbers in its own package. The geometry code is shared, so a fix
+  to the cowl or the greenhouse reaches every car.
+- The pure parts (`profile`, `surface`, `greenhouse`, `glb`, `camfit`) are
+  tested outside Blender in under a second.
+
+## Lessons from the coupe
+
+- A body lofted from sections has the shape of its section function. The
+  windshield's foot followed the hood's shut line and the fender crest and ran
+  in an S; the fix was a cowl, a span where the section is one arch
+  (`Body.cowl`).
+- Lines read off the side picture are outlines. Where a line is hidden behind
+  another (the fender crest behind the hood at the cowl), the picture says
+  nothing and the sections decide.
+- Booleans want closed meshes. `apply_boolean` tries Blender's manifold solver
+  and falls back to the exact one; the report lists which each needed.
+- A solidify modifier on a doubly curved shell spikes. The headliner is the
+  shell's copy moved inward along its normals.
+- End caps of a lofted shell fan into long thin triangles that subdivide into
+  dents. `grid_fill` caps subdivide evenly.
+- Parenting a part keeps the world transform only with
+  `matrix_parent_inverse` set; otherwise every door-carried part moves by the
+  hinge.
+- Export node names must be free: a built object holding a node's name makes
+  Blender rename the node, and the manifest names a node the file does not
+  have.
+
+## Smooth surfaces
+
+Production cars are surfaced in NURBS (Class-A surfacing). Blender's NURBS
+cannot trim or take booleans, and glTF has no NURBS, so here the lofts play
+that part: every surface is a function of `s` and a section, sampled into a
+mesh. Sampling each level from the functions, with fewer stations and section
+points, would give coarse levels that keep their silhouette better than
+decimation does. A CAD kernel such as OpenCASCADE would give true trimmed
+surfaces, at the cost of a new dependency and a separate meshing step.

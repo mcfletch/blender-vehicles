@@ -1,0 +1,267 @@
+"""What a car is made of, as data: every length in metres, every position as ``(s, z)``.
+
+``s`` runs along the car from the front of the body, increasing rearward;
+``z`` is the height above the ground; ``x`` is across the car, positive to the
+car's right. A :class:`Spec` is the whole drawing of one car. The builders in
+the rest of the package read it and nothing else, so a new car is a new
+:class:`Spec` and the few parts that are its own.
+
+The fields with defaults are the shapes most cars share (blend widths, the
+body side's roll, chrome sizes). The defaults are the coupe's.
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+from vehicles.profile import Point, Table
+
+__all__ = ['Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'RearFender', 'Spec', 'Wheels']
+
+RGBA = tuple[float, float, float, float]
+
+
+@dataclass
+class FrontFender:
+    """How far the front fender stands out from the door line: full depth from the nose back to ``end``, above the shoulder line."""
+
+    depth: float = 0.0
+    end: float = 0.0
+    end_blend: float = 0.0415
+    start_blend: float = 0.083
+    shoulder_drop: float = 0.0249       # how far below the shoulder line the fender's top edge runs
+    shoulder_blend: float = 0.0332
+
+
+@dataclass
+class RearFender:
+    """The rear fender, below the sweep line: shallow at the sweep's front, ``depth`` from ``ramp_start`` back."""
+
+    depth: float = 0.0
+    ramp_start: float = 0.0
+    ramp_length: float = 0.7055
+    base: float = 0.12                  # the share of ``depth`` at the sweep's front
+    sweep_blend: float = 0.0581
+    floor_z: float = 0.0                # the height the fender fades out below
+    floor_blend: float = 0.0498
+    start_blend: float = 0.1245
+
+
+@dataclass
+class Body:
+    """The lower body: one lofted shell from nose to tail.
+
+    Each table is read at stations along the car. ``crown`` is the centre line
+    of the hood and the deck; ``fender`` the crest of each fender and
+    ``fender_x`` its place across the car as a share of the half-width;
+    ``hood`` the hood's (and the trunk lid's) half-width as a share of the
+    body's; ``shelf_drop`` how far the shelf between hood and crest lies below
+    the lower of the two; ``shoulder`` the crease along the side; ``bottom``
+    the sill line; ``half_width`` the door line's half-width; ``sweep`` the
+    line the rear fender stands out below. Across ``cowl``, where the
+    windshield's foot crosses the body, the top runs in one arch from the crest
+    to the crown, with no shut line or shelf for the glass's foot to follow.
+    """
+
+    length: float
+    crown: Table
+    fender: Table
+    fender_x: Table
+    hood: Table
+    shelf_drop: Table
+    shoulder: Table
+    bottom: Table
+    half_width: Table
+    sweep: Table
+    hood_shut: tuple[float, float]      # s of the hood's front and rear shut lines
+    trunk_shut: float | None         # s of the trunk lid's front shut line
+    front_fender: FrontFender = field(default_factory=FrontFender)
+    rear_fender: RearFender = field(default_factory=RearFender)
+    fin_crest: tuple[float, float, float] = (0.0, 1.0, 0.0)   # s it sharpens from, over what length, crease weight
+    cowl: tuple[float, float, float] | None = None       # s from, s to and blend of the span where the top is one arch
+    panel_line: tuple[float, float] = (0.012, 0.02)          # the shut line's width and depth
+    shut_blend: float = 0.0249
+    tumble: tuple[float, float, float] = (0.42, 0.07, 0.10)   # fullest height share, roll-in at the top, tuck at the sill
+    stations: int = 191
+    nose_y: float | None = None      # Blender Y of the nose; half the length when None
+
+
+@dataclass
+class Wheels:
+    """The wheels and their openings. ``front_arch`` and ``rear_arch`` are the openings' outlines on the side view."""
+
+    front_s: float
+    rear_s: float
+    axle_z: float
+    radius: float
+    track: float                        # half the distance between the wheel centres across the car
+    front_arch: Sequence[Point]
+    rear_arch: Sequence[Point]
+    width: float = 0.21
+    whitewall: tuple[float, float] | None = (0.58, 0.84)   # the white band's inner and outer radius, as shares of ``radius``
+    hubcap: str = 'bowl'                # 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap
+    wheelhouse_lift: float = 0.0166
+    steer_degrees: float = 35.0
+
+
+@dataclass
+class Cabin:
+    """The greenhouse: a stack of plan slices from below the belt up to the roof's crown, with the glass cut out of it.
+
+    ``roof_line`` and ``side_glass_top`` are control points on the side view
+    through which smooth curves are drawn. The windshield's middle runs from
+    ``windshield[0]`` at the cowl to ``windshield[1]`` at the header.
+    """
+
+    roof_line: Sequence[Point]
+    side_glass_top: Sequence[Point]
+    windshield: tuple[Point, Point]
+    a_pillar: tuple[Point, Point]
+    drip_z: float                       # the height of the A pillar's top
+    backlight_edge: tuple[Point, Point]
+    foot_z: float
+    half_width: float                   # at the foot
+    vent_s: float | None = None      # the vent window's post; None for a car without vent windows
+    backlight_lean: float = 0.1124      # how far back the backlight's header leans for each metre of rise
+    backlight_half_width: tuple[float, float] = (0.55, 0.45)
+    backlight_round: float = 0.5
+    backlight_lift: float = 0.06
+    taper: float = 0.08
+    taper_from: float = 0.0
+    taper_length: float = 0.747
+    skirt: float = 0.1245
+    tumblehome: float = 0.10
+    round: float = 5.5                  # superellipse exponent of the section across the car
+    plan_round: float = 2.6             # and of the slices' ends in plan
+    corner_offset: float = 0.0249
+    rear_corner_inset: float = 0.1245
+    pillar_gap: float = 0.02075
+    glass_below: float = 0.0332
+    drip_clear: float = 0.01245
+    backlight_clear: float = 0.0166
+    header_ahead: float = 0.0332
+    header_rise: float = 0.00415
+    gasket: dict[str, float] = field(default_factory=lambda: {'windshield': 0.018, 'backlight': 0.016})
+    frame_smoothing: int = 10
+    a_pillar_radius: float | None = 0.016
+    roof: str = 'roof'                  # the material of the greenhouse: 'roof' for a two-tone car, 'paint' for one colour
+
+
+@dataclass
+class Doors:
+    """The doors on the side view: the opening's front edge at the belt (``front``) and at the sill (``front_foot``), its rear edge,
+    foot and top, and the corner radius."""
+
+    front: float
+    front_foot: float
+    rear: float
+    bottom_z: float
+    top_z: float
+    hinge_s: float
+    hinge_z: float
+    handle: Sequence[Point]
+    mirror_s: float
+    corner: float = 0.0747
+    gap: float = 0.00415
+    open_degrees: float = 65.0
+
+
+@dataclass
+class Interior:
+    """The cabin's inside. ``span`` is the s range the cabin is hollowed over; ``seats`` the s of each row's hip point."""
+
+    span: tuple[float, float]
+    cut_top: float
+    half_width: float
+    seats: Sequence[float]
+    dash_s: float
+    dash_z: float
+    wheel_s: float
+    wheel_z: float
+    floor_z: float = 0.32
+    driver_x: float = -0.38             # left-hand drive
+    seat_style: str = 'bench'           # 'bench' or 'bucket' in front; the rear is a bench
+    shifter: str = 'column'             # 'column' or 'floor'
+    pedals: int = 2                     # 2 for an automatic, 3 with a clutch
+    wheel_radius: float = 0.20
+    wheel_tilt: float = 60.0            # degrees the wheel's plane leans back from upright
+    gauges: Sequence[tuple[float, float]] = ((0.0, 0.075),)   # each dial's x offset from the column and radius
+    gauge_colour: RGBA = (0.62, 1.0, 0.78, 1.0)
+
+
+@dataclass
+class Bumper:
+    """A chrome bar of a rounded section standing ``standoff`` clear of each end, wrapping round the corners."""
+
+    front_z: float
+    rear_z: float
+    wrap: tuple[float, float]           # s where each bar ends along the sides, front and rear
+    bow: float = 0.035
+    standoff: float = 0.05
+    swell: float = 0.35
+    corner_radius: float = 0.07
+    section: Sequence[Point] = ((0.0, -0.07), (0.045, -0.062), (0.07, -0.03), (0.078, 0.01), (0.065, 0.05), (0.03, 0.075),
+                                (0.0, 0.08), (-0.015, 0.04), (-0.015, -0.04))
+    overriders: Sequence[float] = (-0.44, 0.44)
+    overrider_radius: float = 0.058
+    brackets: Sequence[float] = (-0.55, -0.2, 0.2, 0.55)
+    measure_z: float | None = None   # the height the body's width is read at for the wrap; the bar's own when None
+
+
+@dataclass
+class Grille:
+    """The grille opening: straight along its foot, arched across its top, with rounded corners, standing ``proud`` of the nose."""
+
+    half_width: float
+    foot_z: float
+    top_z: float                        # at the middle
+    end_z: float                        # at the ends
+    round: float = 5.0
+    proud: float = 0.06
+    uprights: int = 15
+    bars: Sequence[tuple[float, float]] = ((-0.5, 0.008), (0.0, 0.015), (0.5, 0.008))   # (height share, radius) of each bar
+
+
+@dataclass
+class LevelOfDetail:
+    """One coarser level: how much detail each kind of part keeps.
+
+    ``ratio`` is the share of a decimated mesh's triangles kept; parts whose
+    largest dimension is under ``drop`` metres are left out; curves are drawn
+    with ``bevel`` segments round and ``along`` a span.
+    """
+
+    ratio: float
+    drop: float
+    bevel: int
+    along: int
+
+
+@dataclass
+class Spec:
+    """One car."""
+
+    name: str
+    prefix: str
+    body: Body
+    wheels: Wheels
+    cabin: Cabin
+    doors: Doors
+    interior: Interior
+    bumper: Bumper
+    grille: Grille | None
+    belt_z: float
+    colours: dict[str, RGBA] = field(default_factory=dict)
+    #: The coarser levels, in decreasing detail, and the share of the window's height each level is drawn from, finest first.
+    levels: Sequence[LevelOfDetail] = (LevelOfDetail(0.22, 0.02, 1, 3), LevelOfDetail(0.05, 0.06, 0, 1),
+                                       LevelOfDetail(0.012, 0.2, 0, 1))
+    coverage: Sequence[float] = (0.25, 0.08, 0.025, 0.0)
+
+    @property
+    def nose_y(self) -> float:
+        """Blender Y of the nose: the car's nose points to +Y and its middle is at the origin."""
+        return self.body.nose_y if self.body.nose_y is not None else self.body.length / 2
+
+    def y(self, s: float) -> float:
+        """Blender Y of ``s``."""
+        return self.nose_y - s

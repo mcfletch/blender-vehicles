@@ -1,0 +1,178 @@
+"""The build's place in Blender: its collection, its materials and the studio it is rendered in."""
+from __future__ import annotations
+
+from typing import Any
+
+import bpy
+
+from vehicles.spec import RGBA, Spec
+
+__all__ = ['Build', 'MATERIALS', 'studio']
+
+#: Each material's base colour, roughness and the rest, before a car's ``colours`` replace base colours.
+MATERIALS: dict[str, dict[str, Any]] = {
+    'paint': dict(colour=(0.14, 0.31, 0.19, 1), rough=0.3, coat=1.0),
+    'roof': dict(colour=(0.54, 0.48, 0.35, 1), rough=0.3, coat=1.0),
+    'chrome': dict(colour=(0.95, 0.95, 0.95, 1), rough=0.06, metal=1.0),
+    'glass': dict(colour=(0.86, 0.95, 0.92, 1), rough=0.0, transmission=1.0),
+    'well': dict(colour=(0.01, 0.01, 0.01, 1), rough=0.9),
+    'rubber': dict(colour=(0.02, 0.02, 0.02, 1), rough=0.8),
+    'whitewall': dict(colour=(0.85, 0.83, 0.76, 1), rough=0.6),
+    'dark': dict(colour=(0.015, 0.015, 0.015, 1), rough=0.7),
+    'steel': dict(colour=(0.25, 0.25, 0.26, 1), rough=0.35, metal=1.0),
+    'lens_clear': dict(colour=(0.9, 0.92, 0.95, 1), rough=0.02, alpha=0.35, emission=(1.0, 0.92, 0.8, 1)),
+    'lens_red': dict(colour=(0.55, 0.02, 0.02, 1), rough=0.08, alpha=0.85, emission=(1.0, 0.05, 0.02, 1)),
+    'lens_amber': dict(colour=(0.9, 0.45, 0.05, 1), rough=0.08, alpha=0.85, emission=(1.0, 0.5, 0.05, 1)),
+    'reflector': dict(colour=(0.9, 0.9, 0.9, 1), rough=0.12, metal=1.0),
+    'seat': dict(colour=(0.62, 0.52, 0.38, 1), rough=0.55),
+    'piping': dict(colour=(0.85, 0.82, 0.74, 1), rough=0.45),
+    'interior': dict(colour=(0.16, 0.24, 0.20, 1), rough=0.65),
+    'headliner': dict(colour=(0.72, 0.68, 0.58, 1), rough=0.9),
+    'carpet': dict(colour=(0.05, 0.06, 0.055, 1), rough=0.95),
+    'plastic': dict(colour=(0.03, 0.03, 0.03, 1), rough=0.35),
+    'ivory': dict(colour=(0.82, 0.78, 0.66, 1), rough=0.25),
+    'dial': dict(colour=(0.05, 0.05, 0.05, 1), rough=0.3),
+    # the gauges' faces glow: their colour comes from the car's interior.gauge_colour
+    'gauge': dict(colour=(0.08, 0.1, 0.09, 1), rough=0.3, emission=(0.62, 1.0, 0.78, 1), strength=3.0),
+    'needle': dict(colour=(0.9, 0.25, 0.05, 1), rough=0.3, emission=(1.0, 0.3, 0.05, 1), strength=2.0),
+}
+
+
+class Build:
+    """One car being built: its spec, its collection and its materials. Every builder takes one."""
+
+    def __init__(self, spec: Spec) -> None:
+        self.spec = spec
+        self.mat: dict[str, bpy.types.Material] = {}
+        self.log: list[tuple] = []
+
+    def y(self, s: float) -> float:
+        return self.spec.y(s)
+
+    def name(self, *parts: str) -> str:
+        """An object's name: the car's prefix and ``parts``, dotted."""
+        return '.'.join((self.spec.prefix, *parts))
+
+    @property
+    def collection(self) -> bpy.types.Collection:
+        col = bpy.data.collections.get(self.spec.name)
+        if col is None:
+            col = bpy.data.collections.new(self.spec.name)
+            bpy.context.scene.collection.children.link(col)
+        return col
+
+    def link(self, ob: bpy.types.Object, hidden: bool = False) -> bpy.types.Object:
+        """``ob`` put in the car's collection; a hidden object is neither drawn nor exported."""
+        for col in list(ob.users_collection):
+            col.objects.unlink(ob)
+        self.collection.objects.link(ob)
+        if hidden:
+            ob.hide_render = True
+            ob.hide_viewport = True
+        return ob
+
+    def clear(self) -> None:
+        """Remove everything a previous build of this car left."""
+        for ob in list(self.collection.objects):
+            bpy.data.objects.remove(ob, do_unlink=True)
+        for store in (bpy.data.meshes, bpy.data.curves):
+            for data in list(store):
+                if data.users == 0:
+                    store.remove(data)
+
+    def materials(self) -> None:
+        """Make the car's materials, its own colours replacing the defaults'."""
+        colours = dict(self.spec.colours)
+        colours.setdefault('gauge_glow', self.spec.interior.gauge_colour)
+        for key, kw in MATERIALS.items():
+            kw = dict(kw)
+            if key in colours:
+                kw['colour'] = colours[key]
+            if key == 'gauge':
+                kw['emission'] = colours['gauge_glow']
+            self.mat[key] = _principled(self.name(key), **kw)
+
+    def visible(self) -> list[bpy.types.Object]:
+        return [ob for ob in self.collection.objects if not ob.hide_render]
+
+
+def _principled(name: str, colour: RGBA, rough: float, metal: float = 0.0, coat: float = 0.0, alpha: float = 1.0,
+                emission: RGBA | None = None, strength: float = 0.0, transmission: float = 0.0) -> bpy.types.Material:
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    b.inputs['Base Color'].default_value = colour
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    b.inputs['Coat Weight'].default_value = coat
+    b.inputs['Coat Roughness'].default_value = 0.03
+    b.inputs['Alpha'].default_value = alpha
+    b.inputs['Transmission Weight'].default_value = transmission
+    if emission is not None:
+        b.inputs['Emission Color'].default_value = emission
+        b.inputs['Emission Strength'].default_value = strength
+    m.surface_render_method = 'BLENDED' if alpha < 1 else 'DITHERED'
+    m.use_backface_culling = False
+    if transmission > 0:
+        # glass transmits: KHR_materials_transmission in the export, drawn as glass over the opaque picture by the engine.
+        # EEVEE shows what is behind it only by tracing, and each pane is one thin sheet.
+        b.inputs['IOR'].default_value = 1.5
+        m.use_raytrace_refraction = True
+        m.thickness_mode = 'SLAB'
+    return m
+
+
+def studio() -> None:
+    """A studio for the comparison renders: three soft boxes, and a world of a pale floor, a dark band at the horizon, bright
+    bands above it and a dark ring overhead, so chrome shows the light and dark it reflects. The view transform is Khronos PBR
+    Neutral, the engine's."""
+    scene = bpy.context.scene
+    w = scene.world or bpy.data.worlds.new('studio')
+    scene.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    bg = nt.nodes.new('ShaderNodeBackground')
+    out = nt.nodes.new('ShaderNodeOutputWorld')
+    nt.links.new(coord.outputs['Generated'], sep.inputs[0])
+    nt.links.new(sep.outputs['Z'], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], bg.inputs[0])
+    nt.links.new(bg.outputs[0], out.inputs[0])
+    # the ramp reads the direction's height: 0 at the horizon to 1 overhead; everything below the horizon is the floor
+    stops = [(0.0, (0.80, 0.80, 0.80)), (0.012, (0.03, 0.03, 0.035)), (0.07, (0.05, 0.05, 0.06)), (0.12, (1.6, 1.6, 1.65)),
+             (0.30, (1.4, 1.4, 1.45)), (0.38, (0.10, 0.10, 0.11)), (0.62, (0.10, 0.10, 0.11)), (0.72, (1.3, 1.3, 1.35)),
+             (1.0, (0.9, 0.92, 0.98))]
+    elements = ramp.color_ramp.elements
+    elements[0].position, elements[0].color = 0.0, (*stops[0][1], 1)
+    elements[1].position, elements[1].color = 1.0, (*stops[-1][1], 1)
+    for pos, rgb in stops[1:-1]:
+        elements.new(pos).color = (*rgb, 1)
+    bg.inputs[1].default_value = 0.8
+    for name in ('Khronos PBR Neutral', 'Standard'):    # the transforms on offer are the configuration's, found by trying
+        try:
+            scene.view_settings.view_transform = name
+            break
+        except TypeError:
+            continue
+    for engine in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'):
+        try:
+            scene.render.engine = engine
+            break
+        except TypeError:
+            continue
+    scene.eevee.taa_render_samples = 64
+    scene.eevee.use_raytracing = True
+    # three soft boxes: a key over the front left, a fill from the rear right and one overhead (watts, metres)
+    for name, energy, location, rotation, size in (('key', 900.0, (-3.0, 3.0, 4.0), (0.873, 0.0, -2.356), 3.0),
+                                                   ('fill', 300.0, (4.0, -2.0, 2.5), (1.134, 0.0, 1.047), 4.0),
+                                                   ('top', 500.0, (0.0, 0.0, 5.0), (0.0, 0.0, 0.0), 5.0)):
+        light = bpy.data.lights.get('studio.' + name) or bpy.data.lights.new('studio.' + name, 'AREA')
+        light.energy, light.size = energy, size
+        ob = bpy.data.objects.get('studio.' + name) or bpy.data.objects.new('studio.' + name, light)
+        if ob.name not in scene.collection.objects:
+            scene.collection.objects.link(ob)
+        ob.location, ob.rotation_euler = location, rotation

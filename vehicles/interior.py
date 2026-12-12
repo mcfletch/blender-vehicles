@@ -1,0 +1,405 @@
+"""The cabin's inside: hollowed out of the body and fitted out.
+
+Every part carries the custom property ``group``, which says which articulated
+node it is exported under (:mod:`vehicles.lod`): ``'interior'`` for what is
+fixed to the body, ``'steering'`` for the wheel that turns, ``'door.left'`` and
+``'door.right'`` for what swings with each door. The gauges' faces glow at the
+finest level; :data:`vehicles.lod.REMAP` gives them a plain face below it.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+from vehicles.cabin import volume
+from vehicles.doors import door_outline
+from vehicles.greenhouse import Greenhouse
+from vehicles.parts import lathe, rotation_to, tube
+from vehicles.profile import smooth
+from vehicles.scene import Build
+from vehicles.solids import apply_boolean, box, cut, mesh_object, side_prism
+
+__all__ = ['driver_eye', 'furnish', 'hollow', 'steering_axis']
+
+INTERIOR = 'interior'
+
+
+def _tag(objects: Sequence[bpy.types.Object] | bpy.types.Object, group: str = INTERIOR):
+    for ob in (objects if isinstance(objects, (list, tuple)) else [objects]):
+        ob['group'] = group
+    return objects
+
+
+def hollow(car: Build, body: bpy.types.Object) -> bpy.types.Object:
+    """Cut the cabin out of the body down to the floor and up to just under the belt: above it the greenhouse has already opened
+    the body, and a cut any higher would take the shoulder of the rear quarters, which is no wider than the cabin."""
+    inside = car.spec.interior
+    s0, s1 = inside.span
+    floor, top = inside.floor_z, inside.cut_top
+    c = box(car, 'cut.cabin', (0.0, (car.y(s0) + car.y(s1)) / 2, 0.5 * (floor + top)), (2 * inside.half_width, s1 - s0, top - floor),
+            car.mat['interior'], bevel=0.06, hidden=True)
+    cut(car, body, c)
+    return c
+
+
+def steering_axis(car: Build) -> tuple[Vector, Vector]:
+    """The steering wheel's hub and the column's direction, from the hub forward and down into the dash."""
+    inside = car.spec.interior
+    a = math.radians(90.0 - inside.wheel_tilt)
+    return Vector((inside.driver_x, car.y(inside.wheel_s), inside.wheel_z)), Vector((0.0, math.cos(a), -math.sin(a)))
+
+
+def driver_eye(car: Build) -> Vector:
+    """Where the driver's eyes are: over the front seat's hip point, 0.78 m above the cushion."""
+    inside = car.spec.interior
+    return Vector((inside.driver_x, car.y(inside.seats[0] + 0.05), inside.floor_z + 0.28 + 0.78))
+
+
+def furnish(car: Build) -> None:
+    """The whole interior: floor, firewall, seats, dash and instruments, the steering wheel and its column and stalks, the pedals,
+    the shifter, the door cards, the headliner, visors, dome lamp and parcel shelf."""
+    _floor(car)
+    _seats(car)
+    _dash(car)
+    _steering(car)
+    _pedals(car)
+    if car.spec.interior.shifter == 'floor':
+        _console(car)
+    _door_cards(car)
+    _roof_lining(car)
+
+
+def _floor(car: Build) -> None:
+    """The floor pan, carpeted: flat each side of a transmission tunnel that is tallest at the firewall, and rising at the front
+    as the toe board to meet the firewall under the dash."""
+    inside = car.spec.interior
+    s0, s1 = inside.span
+    w, f = inside.half_width - 0.005, inside.floor_z + 0.012
+    rows = []
+    for s in np.linspace(s0, s1, 24):
+        toe = 0.26 * smooth((s0 + 0.30 - s) / 0.30)
+        h = 0.06 + 0.10 * smooth((s0 + 1.2 - s) / 1.2)
+        tw = 0.13 + 0.05 * smooth((s0 + 1.2 - s) / 1.2)
+        section = [(-w, f + toe), (-tw - 0.06, f + toe), (-tw, f + max(toe, h * 0.9)), (-tw * 0.6, f + max(toe, h)),
+                   (tw * 0.6, f + max(toe, h)), (tw, f + max(toe, h * 0.9)), (tw + 0.06, f + toe), (w, f + toe)]
+        rows.append([(x, car.y(s), z) for x, z in section])
+    n = len(rows[0])
+    verts = [v for row in rows for v in row]
+    faces = [[k * n + j, (k + 1) * n + j, (k + 1) * n + j + 1, k * n + j + 1] for k in range(len(rows) - 1) for j in range(n - 1)]
+    pan = mesh_object(car, car.name('floor'), verts, faces, car.mat['carpet'])
+    for p in pan.data.polygons:
+        p.use_smooth = True
+    sol = pan.modifiers.new('thick', 'SOLIDIFY')
+    sol.thickness = 0.02
+    _tag(pan)
+    # the firewall under the dash, and the kick panels each side
+    _tag(box(car, car.name('firewall'), (0.0, car.y(s0 + 0.02), f + 0.32), (2 * w, 0.03, 0.40), car.mat['dark'], bevel=0.0))
+
+
+def _cushion(car: Build, name: str, centre: Sequence[float], size: Sequence[float], tilt: float = 0.0,
+             pleats: int = 0, along: str = 'y') -> list[bpy.types.Object]:
+    """A padded cushion: a rounded box with ivory piping round its face and ``pleats`` piped channels across it."""
+    cx, cy, cz = centre
+    sx, sy, sz = size
+    pad = box(car, name, centre, size, car.mat['seat'], bevel=min(0.05, 0.3 * min(sx, sy, sz)), subdivide=1)
+    pad.rotation_euler = (math.radians(tilt), 0, 0)
+    parts = [pad]
+    if pleats:
+        rot = Matrix.Rotation(math.radians(tilt), 4, 'X')
+        for k in range(pleats):
+            x = cx - 0.5 * sx + (k + 1) * sx / (pleats + 1)
+            if along == 'y':          # across the top of a cushion, front to back
+                pts = [(x, cy + dy, cz + 0.5 * sz + 0.002) for dy in np.linspace(-0.45 * sy, 0.45 * sy, 5)]
+            else:                     # up the face of a back, bottom to top
+                pts = [(x, cy - 0.5 * sy - 0.002, cz + dz) for dz in np.linspace(-0.42 * sz, 0.42 * sz, 5)]
+            pts = [tuple(Vector(centre) + rot @ (Vector(p) - Vector(centre))) for p in pts]
+            parts.append(tube(car, '%s.pleat%d' % (name, k), pts, 0.006, car.mat['piping']))
+    return parts
+
+
+def _seats(car: Build) -> None:
+    """The front seat, a bench or two buckets, and the rear bench, each a cushion and a reclined back on a dark base."""
+    inside = car.spec.interior
+    width = 2 * inside.half_width - 0.1
+    for row, s in enumerate(inside.seats):
+        y = car.y(s)
+        back_h = 0.62 if row == 0 else 0.55
+        z = inside.floor_z + 0.20
+        if row == 0 and inside.seat_style == 'bucket':
+            for x in (inside.driver_x, -inside.driver_x):
+                label = 'front.%s' % ('left' if x < 0 else 'right')
+                _tag(_cushion(car, car.name('seat', label, 'cushion'), (x, y, z), (0.50, 0.50, 0.14), pleats=5))
+                _tag(_cushion(car, car.name('seat', label, 'back'), (x, y - 0.26, z + 0.08 + back_h / 2), (0.50, 0.12, back_h), tilt=-14,
+                              pleats=5, along='z'))
+                for side in (-1, 1):
+                    _tag(box(car, car.name('seat', label, 'bolster%+d' % side), (x + side * 0.23, y - 0.02, z + 0.08), (0.06, 0.46, 0.10),
+                             car.mat['seat'], bevel=0.025, subdivide=1))
+                _tag(box(car, car.name('seat', label, 'base'), (x, y + 0.02, z - 0.12), (0.42, 0.42, 0.10), car.mat['dark'], bevel=0.01))
+            continue
+        label = 'front' if row == 0 else 'rear'
+        _tag(_cushion(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), pleats=9))
+        _tag(_cushion(car, car.name('seat', label, 'back'), (0.0, y - 0.24, z + back_h / 2), (width, 0.13, back_h), tilt=-12, pleats=9,
+                      along='z'))
+        _tag(box(car, car.name('seat', label, 'base'), (0.0, y + 0.02, z - 0.13), (width - 0.06, 0.44, 0.10), car.mat['dark'], bevel=0.01))
+        if row > 0:
+            for side in (-1, 1):
+                _tag(box(car, car.name('armrest', 'rear%+d' % side), (side * (inside.half_width - 0.05), y - 0.05, z + 0.17),
+                         (0.08, 0.40, 0.08), car.mat['seat'], bevel=0.03, subdivide=1))
+
+
+def _dash(car: Build) -> None:
+    """The dash: a painted panel across the car under a padded top, the instruments in a hooded cluster before the driver, and the
+    glovebox, radio, clock and knobs across its face."""
+    spec, inside = car.spec, car.spec.interior
+    w = inside.half_width - 0.01
+    ds, dz = inside.dash_s, inside.dash_z
+    cowl_s, cowl_z = spec.cabin.windshield[0]
+    # the panel's side profile, (s, z): from under the windshield's foot back over the lip and down its face to the knee roll
+    profile = [(cowl_s + 0.02, cowl_z - 0.015), (ds + 0.03, dz + 0.07), (ds + 0.06, dz + 0.05), (ds + 0.06, dz + 0.0),
+               (ds + 0.04, dz - 0.16), (ds - 0.02, dz - 0.22), (cowl_s - 0.25, dz - 0.22)]
+    panel = side_prism(car, car.name('dash'), profile, -w, w, car.mat['paint'])
+    panel.hide_viewport = panel.hide_render = False
+    # the profile's front is the windshield's foot on the centre line; a wrapped windshield's foot runs back at its sides, so the
+    # panel is kept inside the greenhouse, or it stands out through the cowl ahead of the glass
+    within = volume(car, Greenhouse(spec.cabin), 'cut.dash', profile[-1][1] - 0.1, cowl_z + 0.1, car.mat['paint'])
+    apply_boolean(car, panel, within, 'INTERSECT')
+    bpy.data.objects.remove(within, do_unlink=True)
+    b = panel.modifiers.new('bevel', 'BEVEL')
+    b.width, b.segments = 0.012, 3
+    _tag(panel)
+    pad = tube(car, car.name('dash', 'pad'), [(x, car.y(ds + 0.045), dz + 0.06) for x in np.linspace(-w + 0.02, w - 0.02, 9)], 0.035,
+               car.mat['interior'])
+    _tag(pad)
+    face_s = ds + 0.062                       # the dash's face, which the fittings stand on
+    facing = (0.0, -1.0, 0.18)
+    rot = rotation_to(facing)
+    out = Vector(facing).normalized()
+    # the cluster: a hood over the dials before the driver
+    x0 = inside.driver_x
+    span = max(abs(dx) + r for dx, r in inside.gauges) + 0.03
+    hood = [(x0 + span * math.cos(a), car.y(face_s + 0.03), dz + 0.035 + 0.035 * math.sin(a)) for a in np.linspace(0, math.pi, 13)]
+    _tag(tube(car, car.name('cluster', 'hood'), hood, 0.012, car.mat['interior']))
+    _tag(box(car, car.name('cluster', 'panel'), (x0, car.y(face_s + 0.005), dz - 0.04), (2 * span, 0.012, 0.16), car.mat['dial'],
+             bevel=0.008))
+    for k, (dx, r) in enumerate(inside.gauges):
+        centre = Vector((x0 + dx, car.y(face_s + 0.012), dz - 0.035))
+        _gauge(car, car.name('gauge%d' % k), centre, r, rot, out)
+    # the passenger side: the glovebox door and the clock, the radio in the middle, knobs along the lower edge
+    glove_x = -x0
+    _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.36, 0.012, 0.13), car.mat['paint'], bevel=0.006))
+    _tag(lathe(car, car.name('glovebox', 'button'), [(0.0, 0.012), (0.01, 0.011), (0.012, 0.0)], car.mat['chrome'], 16,
+               location=(glove_x, car.y(face_s + 0.01), dz + 0.0), rotation=rot))
+    _gauge(car, car.name('clock'), Vector((glove_x, car.y(face_s + 0.012), dz + 0.035)), 0.045, rot, out, ticks=12)
+    _tag(box(car, car.name('radio'), (0.0, car.y(face_s + 0.01), dz - 0.07), (0.26, 0.02, 0.07), car.mat['chrome'], bevel=0.006))
+    _tag(box(car, car.name('radio', 'dial'), (0.0, car.y(face_s + 0.021), dz - 0.07), (0.14, 0.004, 0.03), car.mat['gauge'], bevel=0.0))
+    for k, x in enumerate((-0.1, 0.1)):
+        _tag(_knob(car, car.name('radio', 'knob%d' % k), (x, car.y(face_s + 0.02), dz - 0.07), rot, 0.016))
+    for k, x in enumerate(np.linspace(x0 - 0.18, x0 + 0.24, 5)):
+        if abs(x) > 0.15:
+            _tag(_knob(car, car.name('knob%d' % k), (float(x), car.y(face_s + 0.01), dz - 0.15), rot, 0.013))
+    # the heater controls: a chrome plate with three levers, under the radio
+    _tag(box(car, car.name('heater'), (0.0, car.y(face_s), dz - 0.16), (0.2, 0.01, 0.04), car.mat['chrome'], bevel=0.004))
+    for k, x in enumerate((-0.06, 0.0, 0.06)):
+        _tag(tube(car, car.name('heater', 'lever%d' % k), [(x, car.y(face_s + 0.005), dz - 0.16), (x, car.y(face_s + 0.035), dz - 0.15)],
+                  0.004, car.mat['ivory']))
+
+
+def _knob(car: Build, name: str, at: Sequence[float], rot, radius: float) -> bpy.types.Object:
+    return lathe(car, name, [(0.0, 0.03), (radius * 0.9, 0.03), (radius, 0.022), (radius, 0.005), (radius * 0.5, 0.0)], car.mat['ivory'],
+                 16, location=at, rotation=rot)
+
+
+def _gauge(car: Build, name: str, centre: Vector, r: float, rot, out: Vector, ticks: int = 9) -> None:
+    """A round instrument: a chrome bezel, a glowing face, dark tick marks and a glowing needle."""
+    _tag(lathe(car, name + '.bezel', [(r * 0.95, 0.002), (r * 1.05, 0.008), (r * 1.15, 0.006), (r * 1.18, -0.004)], car.mat['chrome'], 40,
+               location=tuple(centre), rotation=rot))
+    _tag(lathe(car, name + '.face', [(0.0, 0.0), (r, 0.0)], car.mat['gauge'], 40, location=tuple(centre), rotation=rot))
+    m = Matrix.Translation(centre) @ rot.to_matrix().to_4x4()
+    tick_faces = []
+    verts = []
+    for k in range(ticks):
+        a = math.radians(225 - 270 * k / max(ticks - 1, 1)) if ticks < 12 else 2 * math.pi * k / ticks
+        c, s = math.cos(a), math.sin(a)
+        nx, ny = -s, c
+        for rr, ww in ((0.72 * r, 0.004), (0.92 * r, 0.004)):
+            verts += [m @ Vector((rr * c + ww * nx, rr * s + ww * ny, 0.001)), m @ Vector((rr * c - ww * nx, rr * s - ww * ny, 0.001))]
+        b0 = 4 * k
+        tick_faces.append([b0, b0 + 1, b0 + 3, b0 + 2])
+    _tag(mesh_object(car, name + '.ticks', verts, tick_faces, car.mat['dial']))
+    a = math.radians(150)
+    tip = m @ Vector((0.8 * r * math.cos(a), 0.8 * r * math.sin(a), 0.003))
+    hub = m @ Vector((0, 0, 0.003))
+    _tag(tube(car, name + '.needle', [tuple(hub), tuple(tip)], 0.0025, car.mat['needle']))
+
+
+def _steering(car: Build) -> None:
+    """The steering wheel, which turns (group ``steering``): a rim, three spokes, a chrome horn ring and a hub; and fixed to the
+    body, the column into the dash, the turn-signal stalk and, for a column shift, the shift lever and its gear quadrant."""
+    inside = car.spec.interior
+    hub, d = steering_axis(car)
+    rot = rotation_to(-d)                    # the wheel's own +Z faces the driver
+    m = Matrix.Translation(hub) @ rot.to_matrix().to_4x4()
+    R = inside.wheel_radius
+    t = 0.012
+    rim = [(R + t * math.cos(a), t * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 13)]
+    _tag(lathe(car, car.name('steering', 'rim'), rim, car.mat['ivory'], 64, location=tuple(hub), rotation=rot), 'steering')
+    ring = [(0.62 * R + 0.005 * math.cos(a), 0.03 + 0.005 * math.sin(a)) for a in np.linspace(-math.pi / 2, 3 * math.pi / 2, 9)]
+    _tag(lathe(car, car.name('steering', 'horn'), ring, car.mat['chrome'], 48, location=tuple(hub), rotation=rot), 'steering')
+    for k, a in enumerate((math.radians(-90), math.radians(30), math.radians(150))):
+        spoke = [tuple(m @ Vector((f * R * math.cos(a), f * R * math.sin(a), 0.04 * (1 - f)))) for f in (0.12, 0.5, 0.97)]
+        _tag(tube(car, car.name('steering', 'spoke%d' % k), spoke, 0.007, car.mat['chrome']), 'steering')
+    _tag(lathe(car, car.name('steering', 'hub'), [(0.0, 0.055), (0.03, 0.052), (0.045, 0.04), (0.05, 0.01), (0.04, -0.02)],
+               car.mat['chrome'],
+               32, location=tuple(hub), rotation=rot), 'steering')
+    # fixed: the column from behind the hub forward and down into the dash, a shroud where it meets the wheel
+    base = hub + d * 0.06
+    _tag(tube(car, car.name('column'), [tuple(base), tuple(hub + d * 0.62)], 0.028, car.mat['interior']))
+    _tag(lathe(car, car.name('column', 'shroud'), [(0.0, 0.0), (0.04, 0.0), (0.045, -0.05), (0.03, -0.09)], car.mat['interior'], 24,
+               location=tuple(base), rotation=rot))
+    side = Vector((1, 0, 0))
+    stalk_root = base + d * 0.03
+    # the turn-signal stalk, out to the driver's left, a little down, with a round end
+    sig = [tuple(stalk_root - side * 0.03), tuple(stalk_root - side * 0.12 + Vector((0, -0.02, -0.01))),
+           tuple(stalk_root - side * 0.17 + Vector((0, -0.03, -0.02)))]
+    _tag(tube(car, car.name('stalk', 'signal'), sig, 0.005, car.mat['chrome']))
+    _tag(lathe(car, car.name('stalk', 'signal', 'end'), [(0.0, 0.012), (0.009, 0.008), (0.009, -0.006), (0.0, -0.01)], car.mat['ivory'], 16,
+               location=sig[-1], rotation=rotation_to(-side)))
+    if inside.shifter == 'column':
+        lever = [tuple(stalk_root + side * 0.03), tuple(stalk_root + side * 0.14 + Vector((0, -0.04, 0.02))),
+                 tuple(stalk_root + side * 0.24 + Vector((0, -0.06, 0.0)))]
+        _tag(tube(car, car.name('stalk', 'shift'), lever, 0.006, car.mat['chrome']))
+        _tag(lathe(car, car.name('stalk', 'shift', 'knob'), [(0.0, 0.018), (0.014, 0.012), (0.016, 0.0), (0.012, -0.012), (0.0, -0.016)],
+                   car.mat['ivory'], 20, location=lever[-1], rotation=rotation_to(side)))
+        # the gear quadrant on top of the column, its window glowing with the dials
+        q = base + d * 0.12 + Vector((0, 0, 0.035))
+        _tag(box(car, car.name('column', 'quadrant'), tuple(q), (0.07, 0.04, 0.02), car.mat['chrome'], bevel=0.006))
+        _tag(box(car, car.name('column', 'quadrant', 'window'), tuple(q + Vector((0, -0.005, 0.011))), (0.05, 0.02, 0.002),
+                 car.mat['gauge'],
+                 bevel=0.0))
+    else:
+        # the wiper stalk, out to the right
+        wipe = [tuple(stalk_root + side * 0.03), tuple(stalk_root + side * 0.15 + Vector((0, -0.03, -0.01)))]
+        _tag(tube(car, car.name('stalk', 'wiper'), wipe, 0.005, car.mat['plastic']))
+
+
+def _pedals(car: Build) -> None:
+    """The pedals: each a dark arm hung from under the dash with a ribbed rubber pad, and the accelerator a long pad hinged at the
+    floor. A third pedal for a clutch where the car has one."""
+    inside = car.spec.interior
+    s0 = inside.span[0]
+    x = inside.driver_x
+    toe_s = s0 + 0.16
+    floor = inside.floor_z + 0.012 + 0.26 * smooth((0.30 - 0.16) / 0.30)
+    hung = [(x + 0.04, 0.09, 'brake')] if inside.pedals == 2 else [(x - 0.1, 0.06, 'clutch'), (x + 0.04, 0.06, 'brake')]
+    for px, w, label in hung:
+        top = (px, car.y(inside.dash_s + 0.02), inside.dash_z - 0.2)
+        foot = (px, car.y(toe_s + 0.12), floor + 0.14)
+        _tag(tube(car, car.name('pedal', label, 'arm'), [top, (px, car.y(toe_s + 0.08), floor + 0.26), foot], 0.009, car.mat['dark']))
+        pad = box(car, car.name('pedal', label), (px, foot[1] - 0.012, foot[2]), (w, 0.022, 0.06), car.mat['rubber'], bevel=0.008)
+        pad.rotation_euler = (math.radians(-25), 0, 0)
+        _tag(pad)
+    pad = box(car, car.name('pedal', 'accelerator'), (x + 0.2, car.y(toe_s + 0.06), floor + 0.08), (0.06, 0.03, 0.2), car.mat['rubber'],
+              bevel=0.008)
+    pad.rotation_euler = (math.radians(-55), 0, 0)
+    _tag(pad)
+
+
+def _console(car: Build) -> None:
+    """A floor console between the front seats, a chrome shift gate in its top and a lever with a round knob."""
+    inside = car.spec.interior
+    s0 = inside.dash_s + 0.35
+    s1 = inside.seats[0] + 0.15
+    z = inside.floor_z + 0.25
+    _tag(box(car, car.name('console'), (0.0, car.y(0.5 * (s0 + s1)), z - 0.04), (0.24, s1 - s0, 0.16), car.mat['interior'], bevel=0.03,
+             subdivide=1))
+    _tag(box(car, car.name('console', 'gate'), (0.0, car.y(s0 + 0.15), z + 0.042), (0.09, 0.22, 0.008), car.mat['chrome'], bevel=0.004))
+    lever = [(0.0, car.y(s0 + 0.15), z + 0.04), (0.0, car.y(s0 + 0.12), z + 0.2)]
+    _tag(tube(car, car.name('console', 'lever'), lever, 0.008, car.mat['chrome']))
+    _tag(lathe(car, car.name('console', 'knob'), [(0.0, -0.025), (0.02, -0.018), (0.025, 0.0), (0.02, 0.018), (0.0, 0.025)],
+               car.mat['plastic'],
+               24, location=lever[-1]))
+
+
+def _door_cards(car: Build) -> None:
+    """The inside of each door, which swings with it: a trimmed panel inside the door's outline with a chrome strip along its top,
+    an armrest, the window crank and the inside handle."""
+    spec = car.spec
+    inner = spec.interior.half_width
+    # the card runs from the floor to just under the belt, where the door's top rail meets the glass
+    top = spec.belt_z - 0.025
+    outline = [(s, min(z, top)) for s, z in door_outline(car, 0.03) if z >= spec.interior.floor_z + 0.02]
+    s_mid = 0.5 * (spec.doors.front + spec.doors.rear)
+    for side, label in ((-1, 'left'), (1, 'right')):
+        group = 'door.' + label
+        x = side * (inner - 0.005)
+        card = side_prism(car, car.name('doorcard', label), outline, x, side * (inner + 0.03), car.mat['interior'])
+        card.hide_viewport = card.hide_render = False
+        _tag(card, group)
+        trim = [(x - side * 0.004, car.y(s), top - 0.02) for s in np.linspace(spec.doors.front + 0.06, spec.doors.rear - 0.06, 6)]
+        _tag(tube(car, car.name('doorcard', label, 'trim'), trim, 0.006, car.mat['chrome']), group)
+        armrest_at = (x - side * 0.04, car.y(s_mid + 0.12), spec.belt_z - 0.22)
+        _tag(box(car, car.name('doorcard', label, 'armrest'), armrest_at, (0.07, 0.34, 0.06), car.mat['seat'], bevel=0.025, subdivide=1),
+             group)
+        crank_at = Vector((x - side * 0.01, car.y(s_mid - 0.05), spec.belt_z - 0.16))
+        arm_end = crank_at + Vector((-side * 0.02, 0.0, -0.08))
+        _tag(tube(car, car.name('doorcard', label, 'crank'), [tuple(crank_at), tuple(crank_at + Vector((-side * 0.015, 0, -0.01))),
+                                                             tuple(arm_end)], 0.005, car.mat['chrome']), group)
+        _tag(lathe(car, car.name('doorcard', label, 'crank', 'knob'), [(0.0, 0.03), (0.01, 0.028), (0.011, 0.0), (0.0, -0.002)],
+                   car.mat['ivory'],
+                   12, location=tuple(arm_end), rotation=rotation_to((-side, 0, 0))), group)
+        handle_at = Vector((x - side * 0.01, car.y(spec.doors.front + 0.12), spec.belt_z - 0.12))
+        _tag(tube(car, car.name('doorcard', label, 'handle'), [tuple(handle_at), tuple(handle_at + Vector((-side * 0.02, -0.06, 0.0)))],
+                  0.007,
+                  car.mat['chrome']), group)
+
+
+def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Object:
+    """The headliner: a copy of the greenhouse shell moved ``depth`` inward along each vertex's normal and turned to face inward.
+
+    Each vertex moves by ``depth`` at most, so the lining stays inside the shell
+    even along the crown, where the shell's slices close to a ridge of thin faces
+    whose normals a mitred offset (a solidify) would turn into spikes.
+    """
+    bm = bmesh.new()
+    bm.from_mesh(shell.data)
+    bm.normal_update()
+    for v in bm.verts:
+        v.co -= v.normal * depth
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(car.name('headliner'))
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.material_index = 0
+    me.materials.append(car.mat['headliner'])
+    ob = car.link(bpy.data.objects.new(car.name('headliner'), me))
+    ob.matrix_world = shell.matrix_world
+    return ob
+
+
+def _roof_lining(car: Build) -> None:
+    """The headliner inside the greenhouse, the two sun visors hinged under the header, the dome lamp in the middle of the roof and
+    a speaker grille on the parcel shelf."""
+    spec, inside = car.spec, car.spec.interior
+    shell = bpy.data.objects.get(car.name('cabin'))
+    if shell is not None:
+        _tag(_lining(car, shell, 0.012))
+    g = Greenhouse(spec.cabin)
+    header_s, header_z = spec.cabin.windshield[1]
+    for x in (inside.driver_x, -inside.driver_x):
+        visor = box(car, car.name('visor', 'left' if x < 0 else 'right'), (x, car.y(header_s + 0.09), header_z - 0.05), (0.36, 0.015, 0.14),
+                    car.mat['headliner'], bevel=0.006)
+        visor.rotation_euler = (math.radians(-70), 0, 0)
+        _tag(visor)
+    crown_s = g.roof[g.apex][0]
+    _tag(lathe(car, car.name('dome'), [(0.0, -0.022), (0.04, -0.018), (0.06, -0.006), (0.065, 0.0)], car.mat['lens_clear'], 24,
+               location=(0.0, car.y(crown_s), g.crown_z - 0.02)))
+    back = inside.span[1]
+    _tag(box(car, car.name('shelf', 'speaker'), (0.0, car.y(back - 0.05), spec.belt_z - 0.01), (0.3, 0.12, 0.01), car.mat['chrome'],
+             bevel=0.004))
+

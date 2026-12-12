@@ -1,0 +1,83 @@
+"""The coupe built and exported in Blender, run headless: what a game loading the glB relies on.
+
+Blender is found at ``$BLENDER``, or as ``blender`` on the PATH.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+
+import pytest
+
+from vehicles import glb
+
+pytestmark = pytest.mark.blender
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope='module')
+def exported(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, dict]:
+    blender = os.environ.get('BLENDER') or shutil.which('blender')
+    if not blender:
+        pytest.fail('these tests build the car in Blender: set $BLENDER to its executable, or put blender on the PATH')
+    out = tmp_path_factory.mktemp('coupe50')
+    subprocess.run([blender, '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tools' / 'run.py'), '--',
+                    'coupe50', '--export', '--out', str(out)], check=True, capture_output=True, timeout=600)
+    report = json.loads((out / 'report.json').read_text())
+    document, _binary = glb.read(str(out / 'coupe50.glb'))
+    return report, document
+
+
+def test_every_level_of_every_group_has_fewer_triangles_than_the_one_before(exported: tuple[dict, dict]) -> None:
+    report, _document = exported
+    for group, counts in report['triangles'].items():
+        assert len(counts) >= 2, group
+        assert all(b < a for a, b in zip(counts, counts[1:])), (group, counts)
+
+
+def test_each_carrier_names_its_coarser_levels_and_a_coverage_for_each(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    assert 'MSFT_lod' in document['extensionsUsed']
+    nodes = document['nodes']
+    carriers = [node for node in nodes if 'MSFT_lod' in node.get('extensions', {})]
+    assert carriers
+    roots = {n for scene in document['scenes'] for n in scene['nodes']}
+    children = {c for node in nodes for c in node.get('children', [])}
+    for node in carriers:
+        ids = node['extensions']['MSFT_lod']['ids']
+        coverage = node['extras']['MSFT_screencoverage']
+        assert len(coverage) in (len(ids) + 1, len(ids) + 2), node['name']
+        assert coverage == sorted(coverage, reverse=True), node['name']
+        for index in ids:
+            assert index not in roots and index not in children, nodes[index]['name']
+
+
+def test_the_root_carries_what_a_game_needs_to_drive_the_car(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    nodes = document['nodes']
+    by_name = {node.get('name'): node for node in nodes}
+    vehicle = next(node['extras']['vehicle'] for node in nodes if 'vehicle' in node.get('extras', {}))
+    assert len(vehicle['wheels']) == 4
+    assert sum(1 for wheel in vehicle['wheels'] if wheel['steer']) == 2
+    assert len(vehicle['doors']) == 2
+    for name in [w['node'] for w in vehicle['wheels']] + [d['node'] for d in vehicle['doors']] + [vehicle['steering']['node']]:
+        assert name in by_name, name
+    assert vehicle['wheelbase'] > 2.0 and vehicle['track'] > 1.0
+
+
+def test_only_the_finest_dash_glows_and_nothing_built_to_cut_is_shipped(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    glowing = {k for k, m in enumerate(document['materials']) if any(m.get('emissiveFactor', [0, 0, 0]))}
+    assert glowing
+    names = [node.get('name', '') for node in document['nodes']]
+    assert not [n for n in names if n.startswith('cut.')]
+    assert not [m for m in document['materials'] if m.get('name') == 'scaffold']
+    lit = set()
+    for node in document['nodes']:
+        if 'mesh' in node and any(p.get('material') in glowing for p in document['meshes'][node['mesh']]['primitives']):
+            lit.add(node['name'])
+    assert lit and all('.L' not in name for name in lit), lit

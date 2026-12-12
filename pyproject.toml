@@ -1,0 +1,30 @@
+[project]
+name = "blender-vehicles"
+version = "0.0.0"
+description = "Drivable vehicles for OpenGLContext games, built in Blender from traced profiles and exported as glTF with MSFT_lod levels"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.11"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+tools = ["pillow", "scipy"]
+dev = ["pytest", "ruff", "pillow", "scipy"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "I", "UP", "C4", "PGH003", "PGH004"]
+ignore = [
+    "E731",   # a lambda bound to a name keeps a one-line rule beside the table it reads
+    "UP031",  # %-formatting is the house style for names and messages
+    "C408",   # dict(key=value) reads as the keyword arguments it often becomes
+    "B905",   # the zips pair sequences built to the same length: rows of a loft, rings and their stations
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = ["blender: builds a car in Blender, found at $BLENDER or as blender on PATH"]
