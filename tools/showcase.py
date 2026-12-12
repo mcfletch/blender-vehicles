@@ -1,18 +1,14 @@
-"""The README's table of cars: a ray-traced picture and a 3D model of each.
+"""The README's table of cars: a ray-traced picture of each and what its model holds.
 
     python tools/check.py --all --view front34    # render the pictures
     python tools/check.py --all --quick           # export the models
     python tools/showcase.py                      # write docs/cars/ and the table in README.md
-
-The 3D model is an STL of the car's second level of detail, which GitHub shows
-in a viewer that turns. STL has shape only, with no colour or glass.
 """
 from __future__ import annotations
 
 import argparse
 import importlib
 import pathlib
-import struct
 import sys
 
 import numpy as np
@@ -25,13 +21,13 @@ if str(HERE) not in sys.path:
 from tools.batch import cars  # noqa: E402  the repository root has to be on the path first
 from vehicles import glb, levels  # noqa: E402
 
-__all__ = ['BEGIN', 'END', 'facts', 'picture', 'row', 'splice', 'stl', 'table', 'triangles']
+__all__ = ['BEGIN', 'END', 'facts', 'picture', 'row', 'splice', 'table', 'triangles']
 
 #: The marks in README.md between which the table is written.
 BEGIN, END = '<!-- cars: written by tools/showcase.py -->', '<!-- cars: end -->'
 
-#: The level of detail the 3D model is made from, and a picture's width in pixels.
-LEVEL, WIDTH = 1, 720
+#: A picture's width in pixels.
+WIDTH = 720
 
 _INDEX = {5121: 'u1', 5123: '<u2', 5125: '<u4'}
 
@@ -63,7 +59,7 @@ def _placement(node: dict) -> np.ndarray:
     return made
 
 
-def triangles(path: pathlib.Path, level: int = LEVEL) -> np.ndarray:
+def triangles(path: pathlib.Path, level: int = 0) -> np.ndarray:
     """The triangles of the model at ``path`` at ``level`` of detail, or each node's coarsest where it has fewer:
     ``[triangle, corner, (x, y, z)]`` in glTF's axes."""
     document, binary = glb.read(str(path))
@@ -86,16 +82,6 @@ def triangles(path: pathlib.Path, level: int = LEVEL) -> np.ndarray:
     for root in document['scenes'][document.get('scene', 0)]['nodes']:
         walk(root, np.eye(4))
     return np.concatenate(out)
-
-
-def stl(faces: np.ndarray) -> bytes:
-    """``faces`` in glTF's axes as a binary STL, turned so that +Z is up, which is how an STL viewer stands it."""
-    up = np.stack([faces[..., 0], -faces[..., 2], faces[..., 1]], axis=-1)
-    record = np.zeros(len(up), dtype=[('normal', '<f4', 3), ('corners', '<f4', (3, 3)), ('attribute', '<u2')])
-    normal = np.cross(up[:, 1] - up[:, 0], up[:, 2] - up[:, 0])
-    record['normal'] = normal / np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
-    record['corners'] = up
-    return b'\0' * 80 + struct.pack('<I', len(up)) + record.tobytes()
 
 
 def picture(render: pathlib.Path) -> Image.Image:
@@ -156,7 +142,7 @@ def _count(triangles_: int) -> str:
 def row(name: str, what: str, found: dict) -> str:
     """One car's row of the table: its picture, what it is, and the :func:`facts` of its model."""
     cells = ['<img src="docs/cars/%s.jpg" width="320" alt="%s">' % (name, name),
-             '%s<br>`%s`<br>[3D view](docs/cars/%s.stl)' % (what, name, name),
+             '%s<br>`%s`' % (what, name),
              '%.2f × %.2f × %.2f<br>wheelbase %.2f' % (*found['size'], found['wheelbase']),
              '%d' % len(found['drawn']),
              '<br>'.join(_count(n) for n in found['drawn']),
@@ -187,7 +173,6 @@ def main(argv: list[str]) -> int:
     for name in names:
         out = HERE / 'out' / name
         picture(out / 'front34.png').save(into / (name + '.jpg'), quality=88)
-        (into / (name + '.stl')).write_bytes(stl(triangles(out / (name + '.glb'))))
     readme = HERE / 'README.md'
     readme.write_text(splice(readme.read_text(), table(names)))
     print('showcase.py: %d cars in %s and README.md' % (len(names), into))

@@ -1,4 +1,4 @@
-"""The README's table of cars: a picture and a 3D model of each, made from what the build wrote."""
+"""The README's table of cars: a picture of each and what its model holds, made from what the build wrote."""
 from __future__ import annotations
 
 import pathlib
@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from tests.test_roster import CARS
-from tools.showcase import BEGIN, END, facts, picture, row, splice, stl, triangles
+from tools.showcase import BEGIN, END, facts, picture, row, splice, triangles
 from vehicles import glb
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
@@ -63,14 +63,8 @@ def test_a_row_says_what_the_car_is_and_what_it_costs_to_draw() -> None:
     made = row('wagon79', 'a late-1970s estate wagon', found)
     assert made.startswith('| <img src="docs/cars/wagon79.jpg" width="320"')
     for part in ('a late-1970s estate wagon', '`wagon79`', '4.86 × 2.00 × 1.55', '4 |', '342k<br>77k<br>20k<br>5.9k',
-                 '15 MB', '34 materials', '4 doors', 'docs/cars/wagon79.stl'):
+                 '15 MB', '34 materials', '4 doors'):
         assert part in made
-
-
-def test_the_3d_model_is_a_binary_stl_standing_with_z_up() -> None:
-    made = stl(np.array([[[1, 2, 3], [2, 2, 3], [1, 3, 3]]], float))
-    assert len(made) == 84 + 50 and struct.unpack_from('<I', made, 80) == (1,)
-    assert struct.unpack_from('<3f', made, 96) == (1.0, -3.0, 2.0)          # glTF's +Y up becomes +Z
 
 
 def test_a_picture_is_trimmed_to_the_car_and_laid_on_white(tmp_path: pathlib.Path) -> None:
@@ -93,6 +87,6 @@ def test_the_table_replaces_only_what_lies_between_its_marks() -> None:
 def test_the_readme_shows_every_car(name: str) -> None:
     text = (HERE / 'README.md').read_text()
     table = text[text.index(BEGIN):text.index(END)]
-    for path in ('docs/cars/%s.jpg' % name, 'docs/cars/%s.stl' % name):
-        assert path in table, 'run tools/showcase.py'
-        assert (HERE / path).exists()
+    path = 'docs/cars/%s.jpg' % name
+    assert path in table, 'run tools/showcase.py'
+    assert (HERE / path).exists()
