@@ -194,7 +194,7 @@ def _doors_open(car: Build, directory: str) -> list[str]:
     spec = car.spec
     found = {key.split('.', 1)[1]: group for key, group in groups(car).items() if group.kind == 'door'}
     middle = car.y(0.5 * (spec.wheels.front_s + spec.wheels.rear_s))
-    tall = max(1.0, _height(spec) / 1.6)
+    tall = max(1.0, _height(spec) / 1.6, spec.body.length / 3.3 if spec.bay is not None else 1.0)      # a van fills more frame
     ahead = tall - 1.0          # a tall body's side doors are framed nearer the nose, where they swing out furthest
     tail = car.y(spec.body.length)
     shots = {

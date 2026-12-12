@@ -179,7 +179,8 @@ def _door_faults(car, graph) -> tuple[list, list, list, list]:
 def _shut_lines(car) -> list:
     """The places round a door at which its shut line is bridged: where a ray at the middle of the gap meets the body, the
     greenhouse or a door no deeper than the skin beside it, as ``(key, across, z)``. Side doors are seen from their own side and
-    ``across`` is ``s``; barn doors from behind, and it is ``x``."""
+    ``across`` is ``s``; barn doors from behind, and it is ``x``. A door with no frame has a shut line up to the belt, where its
+    skin ends and its glass stands free."""
     import bpy
     from mathutils import Vector
 
@@ -194,11 +195,14 @@ def _shut_lines(car) -> list:
         hit, at_, _normal, _index, ob, _matrix = bpy.context.scene.ray_cast(graph, Vector(origin), Vector(direction))
         return (at_, ob.name) if hit else (None, '')
 
-    doors = [(leaf.key, side, leaf.outline) for side, label in ((-1, 'left'), (1, 'right')) for leaf in leaves(car, label)]
+    belt = spec.cabin.foot_z - 0.03
+    doors = [(leaf.key, side, leaf.outline, math.inf if leaf.frame else belt)
+             for side, label in ((-1, 'left'), (1, 'right')) for leaf in leaves(car, label)]
     if spec.doors.barn is not None:
-        doors += [('barn_' + label, 0, barn_outline(spec.doors.barn, side, 0.0)) for side, label in ((-1, 'left'), (1, 'right'))]
+        doors += [('barn_' + label, 0, barn_outline(spec.doors.barn, side, 0.0), math.inf)
+                  for side, label in ((-1, 'left'), (1, 'right'))]
     found = []
-    for key, side, outline in doors:
+    for key, side, outline, top in doors:
         rings = [inset_polygon(outline, d) for d in (-0.008, gap / 2, gap + 0.008)]      # beside, in the gap, on the door
         for k, (a, b) in enumerate(zip(outline, [*outline[1:], outline[0]])):
             steps = int(np.hypot(b[0] - a[0], b[1] - a[1]) / 0.04)
@@ -214,6 +218,8 @@ def _shut_lines(car) -> list:
                         hit, met = cast((float(across), car.y(spec.body.length + 1.0), float(z)), (0.0, 1.0, 0.0))
                         depths.append(None if hit is None else car.spec.nose_y - hit.y)
                     name = met if i == 1 else name
+                if points[1][1] > top:
+                    continue
                 beside, inner, door = depths
                 middle = k == len(outline) - 1 and not side              # the two barn doors part on the last edge
                 if inner is None or not name.startswith(skin) or door is None or (beside is None and not middle):
