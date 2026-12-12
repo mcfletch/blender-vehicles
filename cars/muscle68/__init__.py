@@ -10,7 +10,10 @@ floor shifter and a clutch. The lamps, scoop, tail and exhaust are built by
 from __future__ import annotations
 
 from vehicles.profile import arch
-from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, Interior, RearFender, Scoop, Spec, Wheels
+from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, Interior, RearFender, Scoop, Spec, Trim, Wheels
+
+#: Why the gate compares this car with nothing.
+NO_REFERENCE = 'drawn from typical dimensions; no pictures of it exist'
 
 __all__ = ['HEADLAMPS', 'SCOOP', 'SPEC', 'TAIL_PANEL']
 
@@ -90,6 +93,7 @@ SPEC = Spec(
                   overriders=(), brackets=(-0.6, -0.2, 0.2, 0.6)),
     grille=Grille(half_width=0.71, foot_z=0.555, top_z=0.765, end_z=0.765, round=6.0, proud=0.035, uprights=29,
                   bars=((-0.33, 0.005), (0.33, 0.005)), recess=0.085),
+    trim=Trim(plate_z=0.64, exhaust_x=(-0.52, 0.52), exhaust_z=0.305, rear_badge_z=1.0),
     belt_z=0.97,
     colours={'paint': (0.04, 0.10, 0.32, 1), 'roof': (0.015, 0.015, 0.015, 1), 'seat': (0.03, 0.03, 0.03, 1),
              'piping': (0.05, 0.05, 0.05, 1), 'interior': (0.025, 0.025, 0.025, 1), 'headliner': (0.06, 0.06, 0.06, 1),

@@ -20,6 +20,7 @@ from vehicles.parts import bumper, grille, rear_view_mirror, wheel
 from vehicles.scene import Build, studio
 from vehicles.solids import cut
 from vehicles.spec import Spec
+from vehicles.trim import trim
 
 __all__ = ['Fittings', 'assemble', 'build']
 
@@ -29,7 +30,7 @@ Fittings = Callable[[Build, bpy.types.Object], list[bpy.types.Object]]
 
 def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.types.Object]:
     """Build ``spec``: the body and its wheel openings, the greenhouse and its glass, the interior, the wheels, the car's own
-    fittings, the grille and bumpers, and the doors cut from the body last. Returns the build and the body."""
+    fittings, the grille and bumpers, the standard trim, and the doors cut from the body last. Returns the build and the body."""
     car = Build(spec)
     car.clear()
     studio()
@@ -49,6 +50,7 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     cut(car, body, *cutters)
     bumper(car, car.name('bumper', 'front'), True)
     bumper(car, car.name('bumper', 'rear'), False)
+    trim(car, body)
     for door in doors(car, body, carried):
         door['group'] = 'door.' + door.name.rsplit('.', 1)[-1]
     for part in rear_view_mirror(car):

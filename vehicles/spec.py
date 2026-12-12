@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from vehicles.profile import Point, Table
 
 __all__ = [
-    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'RearFender', 'Scoop', 'Spec', 'Wheels',
+    'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'RearFender', 'Scoop', 'Spec', 'Trim',
+    'Wheels',
 ]
 
 RGBA = tuple[float, float, float, float]
@@ -227,6 +228,21 @@ class Bumper:
 
 
 @dataclass
+class Trim:
+    """What every car wears: number plates, badges, exhaust and wipers. Heights left at None are taken from the bumpers and the
+    floor of the body."""
+
+    plate_z: float | None = None            # the rear number plate's middle
+    front_plate_z: float | None = None
+    badge_z: float | None = None            # on the nose
+    rear_badge_z: float | None = None
+    exhaust_x: Sequence[float] = (0.45,)    # a pipe at each, positive to the right; () for none
+    exhaust_z: float | None = None
+    exhaust_radius: float = 0.036
+    wipers: bool = True
+
+
+@dataclass
 class Grille:
     """The grille opening: straight along its foot, arched across its top, with rounded corners, standing ``proud`` of the nose."""
 
@@ -281,6 +297,7 @@ class Spec:
     bumper: Bumper
     grille: Grille | None
     belt_z: float
+    trim: Trim = field(default_factory=Trim)
     colours: dict[str, RGBA] = field(default_factory=dict)
     #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.
     finishes: dict[str, dict[str, float]] = field(default_factory=dict)

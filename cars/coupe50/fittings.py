@@ -62,7 +62,7 @@ def _ornaments(car: Build) -> None:
     on = lambda px, lift: (0.0, car.y(P.s(px)), at(crown, P.s(px)) + lift)
     tube(car, car.name('ornament'), [on(170, 0.004), on(140, 0.03), on(118, 0.045), on(104, 0.04)], 0.011, car.mat['chrome'])
     tube(car, car.name('ornament', 'fin'), [on(150, 0.01), on(140, 0.07), on(128, 0.05)], 0.005, car.mat['chrome'])
-    tube(car, car.name('badge'), [(x, car.y(P.s(px)), P.z(py)) for x, px, py in
+    tube(car, car.name('badge', 'front'), [(x, car.y(P.s(px)), P.z(py)) for x, px, py in
                                   ((-0.09, 70, 474), (-0.03, 64, 477), (0.0, 62, 480), (0.03, 64, 477), (0.09, 70, 474))],
          0.009, car.mat['chrome'])
 

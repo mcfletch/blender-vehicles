@@ -21,14 +21,18 @@ and their textures go into the games.
   each (`cameras.json`) and, where there is one, a generated mesh of the same
   car (`generated.ply`, not committed) for cross sections.
 - `tools/` - `run.py` builds, renders and exports a car; `sections.py` cuts
-  it against its generated mesh; `sheet.py` lays the renders out for review.
+  it against its generated mesh; `sheet.py` lays the renders out for review;
+  `check.py` is the gate a car passes; `new_car.py` starts one from another.
 - `docs/PROCESS.md` - how a car is made, step by step.
+- `docs/FACTORY.md` - making cars in numbers: roles, the gate, what is missing.
+- `.claude/` - the `build-car` skill and the `car-modeller` agent.
 
 ## Use
 
 Blender 5.3 or later, run headless:
 
 ```bash
+python tools/check.py coupe50         # the gate; BLENDER=/path/to/blender
 blender -b --factory-startup -P tools/run.py -- coupe50 --render --export
 python tools/sheet.py coupe50
 blender -b --factory-startup -P tools/sections.py -- coupe50

@@ -121,6 +121,9 @@ the picture's middle column.
 
 ## 4. The run
 
+`python tools/check.py <car>` is the gate a car passes (`docs/FACTORY.md`); the
+commands below are its parts.
+
 ```bash
 blender -b --factory-startup -P tools/run.py -- coupe50 --render --export
 python tools/sheet.py coupe50

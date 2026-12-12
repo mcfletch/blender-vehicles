@@ -8,7 +8,7 @@ trim are built in Blender by :mod:`cars.coupe50.fittings`.
 from __future__ import annotations
 
 from vehicles.profile import Picture
-from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, Interior, RearFender, Spec, Wheels
+from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, Interior, RearFender, Spec, Trim, Wheels
 
 __all__ = ['PICTURE', 'SPEC', 'STONE_GUARD', 'TAIL_LAMP']
 
@@ -98,7 +98,12 @@ SPEC = Spec(
                   overrider_radius=0.045),
     grille=Grille(half_width=0.50, foot_z=P.z(550), top_z=P.z(494), end_z=P.z(502)),
     belt_z=P.z(432),
+    trim=Trim(plate_z=P.z(520), rear_badge_z=P.z(490), exhaust_x=(-0.45,)),
 )
+
+#: What the checks hold this car to beyond every car's.
+SINGLE_CREST = True
+BUMPER_REACH = (0.02, 0.07)
 
 #: The tail lamp's half-width, its height and the cone's base radius.
 TAIL_LAMP = (0.565, P.z(514), 0.058)

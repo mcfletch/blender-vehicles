@@ -4,6 +4,7 @@ Blender is found at ``$BLENDER``, or as ``blender`` on the PATH.
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import pathlib
@@ -13,6 +14,7 @@ import subprocess
 import pytest
 
 from vehicles import glb
+from vehicles.checks import judge
 
 pytestmark = pytest.mark.blender
 
@@ -94,82 +96,7 @@ def shapes(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFact
                     request.param, str(out)], check=True, capture_output=True, timeout=600)
     return request.param, json.loads(out.read_text())
 
-
-def _widest_by_height(edge: list, bands: int = 12) -> list[float]:
-    bottom, top = min(z for _x, z in edge), max(z for _x, z in edge)
-    height = (top - bottom) / bands
-    widths = []
-    for k in range(bands):
-        xs = [abs(x) for x, z in edge if bottom + k * height <= z < bottom + (k + 1) * height]
-        if xs:
-            widths.append(max(xs))
-    return widths
-
-
-def _highest_by_width(edge: list, bands: int = 8) -> list[float]:
-    wide = 0.9 * max(abs(x) for x, _z in edge)
-    heights = []
-    for k in range(bands):
-        zs = [z for x, z in edge if wide * k / bands <= abs(x) < wide * (k + 1) / bands]
-        if zs:
-            heights.append(max(zs))
-    return heights
-
-
-def test_the_rear_window_only_narrows_from_its_widest_to_its_header(shapes: tuple[str, dict]) -> None:
-    _car, found = shapes
-    widths = _widest_by_height(found['backlight'])
-    above = widths[widths.index(max(widths)):]
-    assert all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths]
-
-
-def test_the_windshield_header_is_one_arc_highest_in_the_middle(shapes: tuple[str, dict]) -> None:
-    _car, found = shapes
-    heights = _highest_by_width(found['windshield'])
-    assert all(b <= a + 0.003 for a, b in zip(heights, heights[1:])), [round(z, 3) for z in heights]
-    assert heights[0] - heights[-1] < 0.05
-
-
-def test_the_fender_line_runs_smoothly_from_headlamp_to_tail(shapes: tuple[str, dict]) -> None:
+def test_the_built_car_passes_every_check(shapes: tuple[str, dict]) -> None:
     car, found = shapes
-    heights = [z for _s, z in found['crest']]
-    bends = [abs(a - 2 * b + c) for a, b, c in zip(heights, heights[1:], heights[2:])]
-    assert max(bends) < 0.012, [(round(s, 2), round(z, 3)) for s, z in found['crest']]
-    if car == 'coupe50':        # one rise and one fall; the fastback dips at its door and rises over its hips by design
-        peak = heights.index(max(heights))
-        assert all(b >= a - 0.006 for a, b in zip(heights[:peak], heights[1:peak + 1])), [round(z, 3) for z in heights]
-        assert all(b <= a + 0.006 for a, b in zip(heights[peak:], heights[peak + 1:])), [round(z, 3) for z in heights]
-
-
-def test_nothing_shows_through_the_side_under_the_windows(shapes: tuple[str, dict]) -> None:
-    _car, found = shapes
-    assert not found['holes']
-
-
-def test_no_cut_is_applied_under_the_body_s_smoothing(shapes: tuple[str, dict]) -> None:
-    _car, found = shapes
-    assert not found['cut_under_smoothing']
-
-
-def test_the_bumpers_sit_close_to_the_nose_and_the_tail(shapes: tuple[str, dict]) -> None:
-    car, found = shapes
-    if car == 'coupe50':        # the reference's bumpers reach 4 to 5 cm past the body
-        assert all(0.02 < reach < 0.07 for reach in found['ends']), [round(r, 3) for r in found['ends']]
-
-
-def test_the_stone_guards_lie_on_the_body(shapes: tuple[str, dict]) -> None:
-    car, found = shapes
-    if car == 'coupe50':
-        assert len(found['buried']) == 2
-    assert all(share == 0.0 for share in found['buried'].values()), found['buried']
-
-
-def test_the_end_panels_run_level_across_the_car(shapes: tuple[str, dict]) -> None:
-    _car, found = shapes
-    assert max(found['twist']) < 0.004, [round(t, 4) for t in found['twist']]
-
-
-def test_the_end_panels_do_not_fold_over_themselves(shapes: tuple[str, dict]) -> None:
-    _car, found = shapes
-    # a fin tip or a lip on the deck faces forward over a few square centimetres
-    assert max(found['folded']) < 0.003, found['folded']
+    failed = [f for f in judge(found, importlib.import_module('cars.' + car)) if not f.ok]
+    assert not failed, '\n'.join('%s: %s' % (f.check, f.measured) for f in failed)

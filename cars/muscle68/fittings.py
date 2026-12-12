@@ -32,7 +32,6 @@ def fittings(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
             x = side * (at(SPEC.body.half_width, s) + 0.003)
             box(car, car.name('marker', name, label), (x, car.y(s), 0.68), (0.008, 0.11, 0.032), car.mat[lens], bevel=0.004)
     recess = _tail(car)
-    _exhaust(car)
     return [recess]
 
 
@@ -56,7 +55,7 @@ def _rounded_rect(half: float, foot: float, top: float, corner: float) -> list[t
 
 def _tail(car: Build) -> bpy.types.Object:
     """A dark panel set into the tail in a chrome surround: three lenses a side, the inner one clear for reversing, chrome ribs
-    across them, the filler cap between, and the number plate below. Returns the recess's cutter."""
+    across them, and the filler cap between. Returns the recess's cutter."""
     half, foot, top = TAIL_PANEL
     length = SPEC.body.length
     tail = car.y(length)
@@ -78,19 +77,4 @@ def _tail(car: Build) -> bpy.types.Object:
                  0.004, car.mat['chrome'], profile=True)
     cap = [(0.0, 0.04), (0.02, 0.039), (0.036, 0.033), (0.04, 0.02), (0.05, 0.02), (0.058, 0.012), (0.062, 0.0)]
     lathe(car, car.name('filler'), cap, car.mat['chrome'], 48, location=(0.0, floor, middle), rotation=REAR)
-    plate = 0.64
-    tube(car, car.name('plate', 'frame'), [(x, tail - 0.012, z) for x, z in _rounded_rect(0.165, plate - 0.06, plate + 0.06, 0.015)],
-         0.006, car.mat['chrome'], profile=True, closed=True)
-    box(car, car.name('plate'), (0.0, tail - 0.004, plate), (0.32, 0.016, 0.11), car.mat['whitewall'], bevel=0.004)
     return front_prism(car, 'cut.tail', outline, length - RECESS, length + 0.2, car.mat['dark'])
-
-
-def _exhaust(car: Build) -> None:
-    """Twin pipes under the tail, each a thick-rimmed tube with a dark bore."""
-    tail = car.y(SPEC.body.length)
-    pipe = [(0.032, -0.13), (0.042, -0.13), (0.044, 0.11), (0.042, 0.125), (0.036, 0.128), (0.033, 0.12), (0.032, -0.02)]
-    bore = [(0.0, -0.02), (0.033, -0.02)]
-    for side, label in ((-1, 'left'), (1, 'right')):
-        where = (side * 0.52, tail + 0.05, 0.305)
-        lathe(car, car.name('exhaust', label), pipe, car.mat['chrome'], 40, location=where, rotation=REAR)
-        lathe(car, car.name('exhaust', label, 'bore'), bore, car.mat['dark'], 40, location=where, rotation=REAR)

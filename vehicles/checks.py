@@ -1,0 +1,196 @@
+"""What a built car is held to: shapes only the mesh shows, measured in Blender, and the judgement of them, outside it.
+
+:func:`watching` and :func:`measure` run in Blender and give plain data;
+:func:`judge` reads that data against a car's limits and needs neither Blender
+nor the mesh. A car's module may set ``WAIVED`` (required parts it does not
+have, each with the reason), ``NO_REFERENCE`` (why there is no side picture to
+compare it with), ``SINGLE_CREST`` (its fender line rises once and
+falls once) and ``BUMPER_REACH`` (how far its bumpers may stand past the body,
+least and most, in metres).
+"""
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Iterator
+from dataclasses import dataclass
+from types import ModuleType
+
+from vehicles.inventory import missing
+from vehicles.profile import at
+
+__all__ = ['Finding', 'judge', 'measure', 'watching']
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One check: its name, whether it passed, what was measured and what to change when it did not."""
+
+    check: str
+    ok: bool
+    measured: str
+    fix: str
+
+
+@contextlib.contextmanager
+def watching() -> Iterator[list[str]]:
+    """While a car is built inside this, the list holds each cut applied to a body still carrying its smoothing."""
+    import vehicles.cabin
+
+    early: list[str] = []
+    real = vehicles.cabin.apply_boolean
+
+    def watched(car, target, other, operation):
+        if any(m.type == 'SUBSURF' for m in target.modifiers):
+            early.append(other.name)
+        real(car, target, other, operation)
+
+    vehicles.cabin.apply_boolean = watched
+    try:
+        yield early
+    finally:
+        vehicles.cabin.apply_boolean = real
+
+
+def measure(car, early: list[str]) -> dict:
+    """The built car's shapes, as JSON-ready data. ``early`` is what :func:`watching` gathered."""
+    import bmesh
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    spec, body = car.spec, car.spec.body
+    found: dict = {'cut_under_smoothing': list(early), 'names': sorted(ob.name for ob in car.visible())}
+    for which in ('backlight', 'windshield'):
+        pane = next(ob for ob in car.collection.objects if ob.name.endswith('glass.' + which))
+        bm = bmesh.new()
+        bm.from_mesh(pane.data)
+        found[which] = [(v.co.x, v.co.z) for v in {v for e in bm.edges if e.is_boundary for v in e.verts}]
+        bm.free()
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+
+    def tree_of(name):
+        ob = car.collection.objects[name]
+        return ob.matrix_world.copy(), BVHTree.FromObject(ob, graph)
+
+    def cast(matrix, tree, origin, direction):
+        inverse = matrix.inverted()
+        hit = tree.ray_cast(inverse @ Vector(origin), inverse.to_3x3() @ Vector(direction))[0]
+        return None if hit is None else matrix @ hit
+
+    def verts(ob):
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        out = [evaluated.matrix_world @ v.co for v in mesh.vertices]
+        evaluated.to_mesh_clear()
+        return out
+
+    shells = [tree_of(car.name('tub')), tree_of(car.name('door', 'left'))]
+    tub = shells[0]
+    crest = []
+    for k in range(int((body.length - 0.9) / 0.05) + 1):
+        s = 0.4 + 0.05 * k
+        x = -(at(body.fender_x, s) * at(body.half_width, s) - 0.01)
+        hits = [cast(m, t, (x, car.y(s), 3.0), (0.0, 0.0, -1.0)) for m, t in shells]
+        crest.append((s, max([h.z for h in hits if h is not None], default=0.0)))
+    found['crest'] = crest
+    belt = spec.cabin.foot_z
+    sides = shells + [tree_of(car.name('cabin'))]
+    holes = []
+    for k in range(int((spec.cabin.back_corner - spec.cabin.a_pillar[0][0]) / 0.05)):
+        s = spec.cabin.a_pillar[0][0] + 0.05 * (k + 0.5)
+        for z in (belt - 0.03, belt - 0.08, belt - 0.14):
+            hits = [cast(m, t, (-2.0, car.y(s), z), (1.0, 0.0, 0.0)) for m, t in sides]
+            deepest = min([h.x for h in hits if h is not None], default=None)
+            if deepest is None or deepest > -0.45:
+                holes.append((round(s, 2), round(z, 2)))
+    found['holes'] = holes
+    bumpers = [v.y for ob in car.collection.objects if ob.name.startswith(car.name('bumper')) for v in verts(ob)]
+    found['ends'] = [max(bumpers) - car.y(0.0), car.y(body.length) - min(bumpers)]
+    buried = {}
+    for ob in car.collection.objects:
+        if 'stoneguard' in ob.name:
+            evaluated = ob.evaluated_get(graph)
+            mesh = evaluated.to_mesh()
+            side = -1.0 if ob.name.endswith('left') else 1.0
+            outward, under = 0, 0
+            for face in mesh.polygons:
+                if face.normal.x * side > 0.5:
+                    centre = evaluated.matrix_world @ face.center
+                    hit = cast(*tub, (side * 2.0, centre.y, centre.z), (-side, 0.0, 0.0))
+                    outward += 1
+                    under += hit is not None and side * centre.x < side * hit.x
+            buried[ob.name] = under / outward if outward else 1.0
+            evaluated.to_mesh_clear()
+    found['buried'] = buried
+    twist, folded = [], []
+    shell = car.collection.objects[car.name('tub')].evaluated_get(graph)
+    mesh = shell.to_mesh()
+    for end, sign in ((0.0, 1.0), (body.length, -1.0)):
+        worst = 0.0
+        for k in range(12):
+            z = at(body.bottom, end) + 0.12 + 0.025 * k
+            hits = [cast(*tub, (-0.3 + 0.025 * j, car.y(end) + sign, z), (0.0, -sign, 0.0)) for j in range(25)]
+            ys = [h.y for h in hits if h is not None]
+            if ys and end == 0.0 and spec.grille is not None and spec.grille.recess and spec.grille.foot_z - 0.02 < z:
+                continue        # the grille's mouth is cut into this part of the nose
+            worst = max(worst, max(ys) - min(ys) if ys else 0.0)
+        twist.append(worst)
+        folded.append(sum(f.area for f in mesh.polygons if abs(car.y(end) - f.center.y) < 0.12 and sign * f.normal.y < -0.6))
+    shell.to_mesh_clear()
+    found['twist'], found['folded'] = twist, folded
+    return found
+
+
+def _widest_by_height(edge: list, bands: int = 12) -> list[float]:
+    bottom, top = min(z for _x, z in edge), max(z for _x, z in edge)
+    height = (top - bottom) / bands
+    widths = [[abs(x) for x, z in edge if bottom + k * height <= z < bottom + (k + 1) * height] for k in range(bands)]
+    return [max(w) for w in widths if w]
+
+
+def _highest_by_width(edge: list, bands: int = 8) -> list[float]:
+    wide = 0.9 * max(abs(x) for x, _z in edge)
+    heights = [[z for x, z in edge if wide * k / bands <= abs(x) < wide * (k + 1) / bands] for k in range(bands)]
+    return [max(h) for h in heights if h]
+
+
+def judge(found: dict, module: ModuleType) -> list[Finding]:
+    """Every check of ``found`` against the limits of the car's ``module``."""
+    out = []
+
+    def check(name: str, ok: bool, measured: object, fix: str) -> None:
+        out.append(Finding(name, bool(ok), str(measured), fix))
+
+    lacking = missing(found['names'], getattr(module, 'WAIVED', {}))
+    check('every required part', not lacking, ', '.join('%s (%s %d of %d)' % (m.label, m.zone, m.found, m.wanted) for m in lacking),
+          'add the part in the car\'s fittings or Trim; WAIVED only for a part the real car has not got')
+    widths = _widest_by_height(found['backlight'])
+    above = widths[widths.index(max(widths)):]
+    check('back window narrows upward', all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths],
+          'Cabin.backlight and back_corner')
+    heights = _highest_by_width(found['windshield'])
+    check('windshield header is one arc', all(b <= a + 0.003 for a, b in zip(heights, heights[1:])) and heights[0] - heights[-1] < 0.05,
+          [round(z, 3) for z in heights], 'Cabin.windshield header against the eave\'s first point')
+    crest = [z for _s, z in found['crest']]
+    bends = [abs(a - 2 * b + c) for a, b, c in zip(crest, crest[1:], crest[2:])]
+    worst = bends.index(max(bends)) + 1
+    check('fender line is smooth', max(bends) < 0.012, 'bend %.3f at s %.2f' % (max(bends), found['crest'][worst][0]),
+          'Body.fender, front_fender.end/end_blend and rear_fender at that s')
+    if getattr(module, 'SINGLE_CREST', False):
+        peak = crest.index(max(crest))
+        check('fender line rises once and falls once',
+              all(b >= a - 0.006 for a, b in zip(crest[:peak], crest[1:peak + 1]))
+              and all(b <= a + 0.006 for a, b in zip(crest[peak:], crest[peak + 1:])), [round(z, 3) for z in crest], 'Body.fender')
+    check('no hole under the windows', not found['holes'], found['holes'][:5],
+          'Cabin.belt_half_width narrower, or the body higher and wider there')
+    check('no cut under smoothing', not found['cut_under_smoothing'], found['cut_under_smoothing'], 'a fault of the library: report it')
+    low, high = getattr(module, 'BUMPER_REACH', (0.0, 0.2))
+    check('bumpers close to the body', all(low < r < high for r in found['ends']), [round(r, 3) for r in found['ends']],
+          'Bumper.reach and standoff')
+    check('trim strips lie on the body', all(share == 0.0 for share in found['buried'].values()), found['buried'],
+          'move the strip\'s outline inside the panel')
+    check('end panels level', max(found['twist']) < 0.004, [round(t, 4) for t in found['twist']], 'Body.nose_rake and tail_rake')
+    check('end panels not folded', max(found['folded']) < 0.003, [round(a, 4) for a in found['folded']],
+          'the sections at that end cross: Body.shoulder, fender, crown near the end')
+    return out

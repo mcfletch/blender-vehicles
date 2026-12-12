@@ -26,6 +26,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument('car', help='a module in cars/, such as coupe50')
     parser.add_argument('--render', action='store_true', help='render the views')
     parser.add_argument('--export', action='store_true', help='write <car>.glb with its levels of detail')
+    parser.add_argument('--check', action='store_true', help='write measure.json and, with --render, the close-ups')
     parser.add_argument('--out', default=None, help='the output directory; out/<car> by default')
     parser.add_argument('--size', type=int, default=1024, help='rendered views are this many pixels square')
     parser.add_argument('--blend', action='store_true', help='also save the built scene as <car>.blend, for looking at in Blender')
@@ -33,21 +34,29 @@ def main(argv: list[str]) -> int:
     import bpy
 
     from vehicles.build import build
+    from vehicles.checks import measure, watching
     from vehicles.lod import export
-    from vehicles.render import render_views
+    from vehicles.render import render_closeups, render_edges, render_views
 
     spec = importlib.import_module('cars.' + args.car).SPEC
     out = os.path.abspath(args.out or os.path.join(HERE, 'out', args.car))
     os.makedirs(out, exist_ok=True)
     report: dict = {'car': args.car}
     started = time.perf_counter()
-    car, _body = build(args.car)
+    with watching() as early:
+        car, _body = build(args.car)
     report['build_seconds'] = round(time.perf_counter() - started, 2)
     report['booleans'] = [list(entry[1:]) for entry in car.log if entry[0] == 'boolean']
+    if args.check:
+        with open(os.path.join(out, 'measure.json'), 'w') as handle:
+            json.dump(measure(car, early), handle)
     if args.render:
         t = time.perf_counter()
         references = os.path.join(HERE, 'references', spec.name)
         report['views'] = render_views(car, out, references if os.path.isdir(references) else None, args.size)
+        if args.check:
+            report['views'] += render_closeups(car, out)
+            render_edges(car, out, references)
         report['render_seconds'] = round(time.perf_counter() - t, 2)
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, args.car + '.blend'))

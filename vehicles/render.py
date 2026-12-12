@@ -10,11 +10,15 @@ from mathutils import Matrix, Vector
 
 from vehicles.scene import Build
 
-__all__ = ['VIEWS', 'render_levels', 'render_views']
+__all__ = ['CLOSEUPS', 'VIEWS', 'render_closeups', 'render_edges', 'render_levels', 'render_views']
 
 #: The standard views: name, direction from the car to the camera, and the lens, mm.
 VIEWS = (('front34', (-0.72, 0.62, 0.22), 70.0), ('rear34', (0.70, -0.62, 0.24), 70.0), ('front', (0.0, 1.0, 0.08), 85.0),
          ('rear', (0.0, -1.0, 0.1), 85.0), ('top', (0.0, 0.0001, 1.0), 50.0), ('cockpit', None, 24.0))
+
+
+#: The views a part is judged in: a toy-like grille, tail or seat shows here and not in the views of the whole car.
+CLOSEUPS = ('close_nose', 'close_tail', 'close_dash', 'close_seats')
 
 
 def _camera(car: Build, name: str) -> bpy.types.Object:
@@ -103,3 +107,61 @@ def render_levels(car: Build, directory: str, count: int, show) -> list[str]:
         _shoot(os.path.join(directory, 'level%d.png' % k))
         written.append(scene.render.filepath)
     return written
+
+
+def render_closeups(car: Build, directory: str) -> list[str]:
+    """Render each of :data:`CLOSEUPS` into ``directory`` and return their paths."""
+    from vehicles.interior import driver_eye
+    scene = bpy.context.scene
+    spec = car.spec
+    nose, tail = car.y(0.0), car.y(spec.body.length)
+    inside = spec.interior
+    eye = driver_eye(car)
+    dash = Vector((-0.15, car.y(inside.dash_s), inside.dash_z - 0.05))
+    shots = {
+        'close_nose': (Vector((0.9, nose + 2.0, 0.95)), Vector((0.05, nose, 0.62)), 70.0),
+        'close_tail': (Vector((-0.9, tail - 2.0, 1.05)), Vector((-0.05, tail, 0.68)), 70.0),
+        'close_dash': (Vector((0.1, eye.y - 0.2, eye.z + 0.02)), dash, 22.0),
+        'close_seats': (Vector((0.35, dash.y - 0.12, inside.dash_z + 0.16)), Vector((-0.2, car.y(inside.seats[0]), 0.6)), 18.0),
+    }
+    written = []
+    for name in CLOSEUPS:
+        position, target, lens = shots[name]
+        cam = _camera(car, 'cam.' + name)
+        cam.data.lens, cam.data.clip_start = lens, 0.02
+        _aim(cam, position, target)
+        scene.camera = cam
+        _shoot(os.path.join(directory, name + '.png'))
+        written.append(scene.render.filepath)
+    return written
+
+
+def render_edges(car: Build, directory: str, references: str) -> str | None:
+    """Render the side view with every part its own flat colour and outlined, as ``edges.png``: the picture traced lines are
+    measured against, where paint on paint and a white roof on white still show their edges."""
+    traced = os.path.join(references, 'contours.json')
+    if not os.path.exists(traced):
+        return None
+    with open(traced) as handle:
+        d = json.load(handle)
+    picture = bpy.data.images.load(os.path.join(references, d['picture']))
+    width, height = picture.size
+    mpp = d['mpp']
+    scene = bpy.context.scene
+    scene.render.resolution_x, scene.render.resolution_y = width, height
+    cam = _camera(car, 'cam.side')
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', max(width, height) * mpp
+    cam.data.sensor_fit = 'AUTO'
+    cam.location = Vector((-10.0, car.y((width / 2 - d['nose_px']) * mpp), (d['ground_py'] - height / 2) * mpp))
+    cam.rotation_euler = (math.pi / 2, 0.0, -math.pi / 2)
+    scene.camera = cam
+    engine = scene.render.engine
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    shading = scene.display.shading
+    shading.light, shading.color_type = 'STUDIO', 'RANDOM'
+    shading.show_object_outline, shading.show_cavity = True, True
+    shading.cavity_type = 'BOTH'
+    path = os.path.join(directory, 'edges.png')
+    _shoot(path)
+    scene.render.engine = engine
+    return path

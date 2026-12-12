@@ -1,0 +1,95 @@
+---
+name: build-car
+description: Build or correct one car model in blender-vehicles until tools/check.py passes and its close-ups have been reviewed. Use for adding a car to the library or fixing one that fails the gate.
+---
+
+# Build a car
+
+One car, start to finish, in `cars/<name>/` and `references/<name>/`. A car is
+numbers and its own fittings; the geometry is the library's.
+
+Set up once a session:
+
+```bash
+export BLENDER=$HOME/opt/blender-5.3.1-linux-x64/blender
+PY=/workspaces/OpenGL-dev/.venv/bin/python
+```
+
+## What you may change
+
+- `cars/<name>/` and `references/<name>/`.
+- Nothing in `vehicles/`, `tools/`, `tests/` or another car. When the car needs
+  geometry the library cannot make, or a check looks wrong, finish what you can
+  and say so in your report: what you needed, on which car, with the picture.
+- Never loosen a limit, add to `WAIVED` for a part the real car has, or move a
+  traced line so a check passes. A traced line moves only when the overlay on
+  the reference shows the trace itself is off.
+
+## Steps
+
+1. Start from the car nearest in shape:
+   `$PY tools/new_car.py <name> --from <car>`. Names are what it is and its
+   year: `wagon64`, `cab58`. The car is an original design; do not name or badge
+   it for a real maker.
+2. References. Put a side picture, square to the car, in `references/<name>/`.
+   With no picture, set `NO_REFERENCE = '<why>'` in the car's module and say in
+   the report that its shape was not compared with anything.
+3. Trace `references/<name>/contours.json` before touching numbers:
+
+   ```json
+   {"picture": "<name>.view1.png", "mpp": 0.00415, "nose_px": 46, "ground_py": 709,
+    "lines": {"roof": [[402, 338], [470, 330]]}}
+   ```
+
+   Trace every name in `vehicles.contours.LINES`, in the picture's pixels. `mpp`
+   comes from a known length such as the wheelbase. Enlarge crops of the
+   picture with Pillow to read the pixels; do not guess them from the whole.
+4. Set the numbers from the traced lines (`docs/PROCESS.md`, sections 2 to 2c):
+   body length and width, wheels, then the profile lines, then the greenhouse,
+   windows first.
+5. Run the gate: `$PY tools/check.py <name>`. It takes about a minute.
+6. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
+   required parts, contour lines, then the surface checks. Each line of the file
+   says what to change.
+7. Look at all four pictures, every time the gate passes:
+   `contours.jpg`, `sheet.jpg`, `closeups.jpg`, and `compare.jpg` where there
+   are fitted cameras. Answer the checklist below for each, from what you see.
+8. Run `$PY -m pytest -q` and `/workspaces/OpenGL-dev/.venv/bin/ruff check .`.
+9. Commit your car's two folders only, with a short subject and point-form
+   bullets, no attribution lines.
+
+## Reading contours.jpg
+
+Top: your trace on the reference. Bottom: the same lines on the build. Green is
+within 4 cm. Check the top first: a red line that misses its edge on the
+reference is a bad trace. A green line can still be wrong where another edge
+happens to run near it, so follow each line by eye too.
+
+## Checklist the gate cannot judge
+
+Nose and tail (`closeups.jpg`, `sheet.jpg`):
+
+- Lamps sit in housings or bezels, none floating or half buried.
+- The grille has a surround with depth, a dark space behind, and bars in the
+  reference's pattern and spacing.
+- The end has the reference's breaks: a lid seam, a lamp panel or recess, a
+  lip, a valance. A plain flat panel fails.
+- The corners are rounded as far as the reference's are.
+
+Body (`sheet.jpg`, `compare.jpg`):
+
+- Each long line (roof, fender, belt) runs smoothly from end to end.
+- No dents, creases, ripples or dark patches that the reference does not have.
+- Window shapes match, and the windshield's rake suits the kind of car.
+
+Cockpit (`closeups.jpg`):
+
+- The dash has the reference's shape and instrument layout.
+- Seats, wheel and pedals are where a driver could use them, and nothing passes
+  through anything else.
+
+## Report
+
+Say: the car, the gate's last line, each checklist item that fails with the
+picture that shows it, what the library could not do, and the commit hash. Do
+not describe a car as finished while an item fails.
