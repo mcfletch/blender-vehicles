@@ -16,6 +16,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from types import ModuleType
 
+import numpy as np
+
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
 from vehicles.roundness import flat
@@ -58,6 +60,116 @@ def watching() -> Iterator[list[str]]:
         yield early
     finally:
         vehicles.cabin.apply_boolean = real
+
+
+def _openings(car, tree_of, cast) -> tuple[list, list]:
+    """What stands in the way of the left side's door openings, and where a shut line between two doors has no post behind it."""
+    from vehicles.doors import leaves
+    from vehicles.profile import inset_polygon
+    inside, spec = car.spec.interior, car.spec
+    shells = [tree_of(ob.name) for ob in car.visible()
+              if ob.name in (car.name('tub'), car.name('cabin'), car.name('headliner'))
+              or ob.name.startswith(car.name('post'))]
+    side = -(inside.half_width - 0.05)        # anything struck outboard of this stands in a doorway
+
+    def struck(s: float, z: float) -> bool:
+        hits = [cast(m, t, (-2.0, car.y(s), z), (1.0, 0.0, 0.0)) for m, t in shells]
+        return any(h is not None and h.x < side for h in hits)
+
+    blocked = []
+    for leaf in leaves(car):
+        outline = inset_polygon(leaf.outline, 0.08)
+        for z in np.arange(inside.floor_z + 0.12, spec.belt_z - 0.01, 0.04):   # above the sill the window pillars cross
+            crossings = sorted(s0 + (s1 - s0) * (z - z0) / (z1 - z0) for (s0, z0), (s1, z1)
+                               in zip(outline, outline[1:] + outline[:1]) if (z0 <= z) != (z1 <= z))
+            for start, end in zip(crossings[::2], crossings[1::2]):
+                blocked += [(leaf.suffix + 'left', round(float(s), 2), round(float(z), 2))
+                            for s in np.arange(start, end, 0.08) if struck(s, z)]
+    unposted = []
+    doors = leaves(car)
+    for ahead in doors[:-1]:
+        for z in np.arange(inside.floor_z + 0.2, spec.belt_z - 0.1, 0.1):
+            s = max(s0 + (s1 - s0) * (z - z0) / (z1 - z0) for (s0, z0), (s1, z1)
+                    in zip(ahead.outline, ahead.outline[1:] + ahead.outline[:1]) if (z0 <= z) != (z1 <= z))
+            if not all(struck(s + d, z) for d in (-0.025, 0.0, 0.025)):
+                unposted.append((round(float(s), 2), round(float(z), 2)))
+    return blocked, unposted
+
+
+def _ledges(car) -> list:
+    """Each post between doors whose top stands further out than the foot of the side window above it, and by how much."""
+    from vehicles.greenhouse import Greenhouse
+    g = Greenhouse(car.spec.cabin)
+    found = []
+    for ob in car.visible():
+        if not ob.name.startswith(car.name('post')):
+            continue
+        top = max(v.co.z for v in ob.data.vertices)
+        head = [v.co for v in ob.data.vertices if v.co.z > top - 1e-4]
+        s = car.spec.nose_y - sum(v.y for v in head) / len(head)
+        out = max(abs(v.x) for v in head) - float(g.x(s, g.c.foot_z))
+        if out > 0.012:
+            found.append((ob.name, round(out, 3)))
+    return found
+
+
+def _pillar_faults(car, tree_of, cast) -> tuple[list, list, list]:
+    """On the left side: where a door stops short of the foot of its window, the heights at which the pillar between two
+    doors is missing, and the pillars that are sheets instead of solids."""
+    import bmesh
+
+    from vehicles.doors import leaves
+    from vehicles.greenhouse import Greenhouse
+    spec, c = car.spec, car.spec.cabin
+    g = Greenhouse(c)
+    start, end = g.window_span()
+
+    def edge(outline, z: float, pick) -> float:
+        return pick(s0 + (s1 - s0) * (z - z0) / (z1 - z0)
+                    for (s0, z0), (s1, z1) in zip(outline, outline[1:] + outline[:1]) if (z0 <= z) != (z1 <= z))
+
+    short = []
+    for leaf in leaves(car):
+        key = leaf.suffix + 'left'
+        parts = [tree_of(ob.name) for ob in car.visible()
+                 if ob.name in (car.name('door', key), car.name('door', key, 'rail'))]
+        low = max(edge(leaf.outline, c.foot_z - 0.03, min), start)
+        high = min(edge(leaf.outline, c.foot_z - 0.03, max), end)
+        for s in np.linspace(low + 0.07, high - 0.07, 6):
+            x = -float(g.x(s, c.foot_z))
+            hits = [cast(m, tr, (x, car.y(s), c.foot_z + 0.05), (0.0, 0.0, -1.0)) for m, tr in parts]
+            top = max((h.z for h in hits if h is not None), default=0.0)
+            if top < c.foot_z - 0.008:
+                short.append((key, round(float(s), 2), round(float(c.foot_z - top), 3)))
+
+    missing_at = []
+    if spec.doors.second is not None and c.pillars:
+        tree, matrix = tree_of(car.name('post', '0', 'left'))
+        outline = leaves(car)[0].outline
+
+        def middle(z: float) -> float:
+            return float(sum(g.pillar_edge(c.pillars[0], back, z) for back in (False, True)) / 2)
+
+        low = c.foot_z - 0.16
+        for z in np.arange(spec.interior.floor_z + 0.2, g.window_top(middle(c.foot_z)) - 0.02, 0.02):
+            z = float(z)
+            if z >= c.foot_z:
+                s = middle(z)
+            else:
+                below = edge(outline, min(z, spec.doors.top_z - 0.05), max)
+                s = below + max((z - low) / (c.foot_z - low), 0.0) * (middle(c.foot_z) - below)
+            if cast(tree, matrix, (-2.0, car.y(s), z), (1.0, 0.0, 0.0)) is None:
+                missing_at.append(round(z, 2))
+
+    sheets = []
+    for ob in car.visible():
+        if ob.name.startswith((car.name('post'), car.name('pillar'))):
+            bm = bmesh.new()
+            bm.from_mesh(ob.data)
+            if any(len(e.link_faces) != 2 for e in bm.edges):
+                sheets.append(ob.name)
+            bm.free()
+    return short, missing_at, sheets
 
 
 def measure(car, early: list[str]) -> dict:
@@ -117,6 +229,9 @@ def measure(car, early: list[str]) -> dict:
             if deepest is None or deepest > -0.45:
                 holes.append((round(s, 2), round(z, 2)))
     found['holes'] = holes
+    found['doorway'], found['posts'] = _openings(car, tree_of, cast)
+    found['door_tops'], found['broken_posts'], found['sheets'] = _pillar_faults(car, tree_of, cast)
+    found['ledges'] = _ledges(car)
     mesh = car.collection.objects[car.name('tub')].data
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -293,6 +408,15 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
               and all(b <= a + 0.006 for a, b in zip(crest[peak:], crest[peak + 1:])), [round(z, 3) for z in crest], 'Body.fender')
     check('no hole under the windows', not found['holes'], found['holes'][:5],
           'Cabin.belt_half_width narrower, or the body higher and wider there')
+    check('the doorways are clear', not found['doorway'], found['doorway'][:5],
+          'something of the body or the greenhouse runs across a door opening: a fault of the library')
+    check('a post stands between the doors', not found['posts'], found['posts'][:5], 'vehicles.doors: the post behind the shut line')
+    check('each door comes up to its window', not found['door_tops'], found['door_tops'][:6], 'vehicles.doors: the rail on the door')
+    check('the pillar between the doors is one piece from floor to roof', not found['broken_posts'], found['broken_posts'][:8],
+          'vehicles.doors: the post behind the shut line')
+    check('pillars are solid', not found['sheets'], found['sheets'], 'vehicles.solids.loft for every pillar')
+    check('each post runs into the window pillar above it', not found['ledges'], found['ledges'],
+          'vehicles.doors: the head of the post')
     check('no cut under smoothing', not found['cut_under_smoothing'], found['cut_under_smoothing'], 'a fault of the library: report it')
     low, high = getattr(module, 'BUMPER_REACH', (0.0, 0.2))
     check('bumpers close to the body', all(low < r < high for r in found['ends']), [round(r, 3) for r in found['ends']],

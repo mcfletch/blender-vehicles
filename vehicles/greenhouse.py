@@ -22,7 +22,10 @@ import numpy as np
 from vehicles.profile import at, catmull
 from vehicles.spec import Cabin
 
-__all__ = ['FRONT', 'MIDDLE', 'REAR', 'Greenhouse']
+__all__ = ['FRONT', 'MIDDLE', 'PILLAR_DEPTH', 'REAR', 'Greenhouse']
+
+#: How thick a window pillar is, from its painted face inward.
+PILLAR_DEPTH = 0.05
 
 #: Columns of the walls along the A pillar, under the eave and down the back window's edge; each includes its two ends.
 FRONT, MIDDLE, REAR = 17, 41, 21
@@ -92,6 +95,22 @@ class Greenhouse:
         foot, head = pillar[0][int(back)], pillar[1][int(back)]
         rise = self.window_top(head) - self.c.foot_z
         return float(foot + (head - foot) * (z - self.c.foot_z) / rise)
+
+    def pillar_rings(self, pillar: tuple, depth: float) -> list[list[tuple[float, float, float]]]:
+        """The right-hand window pillar as cross-sections ``depth`` thick, ``(x, s, z)``, from the belt up into the roof:
+        outer front, outer back, inner back and inner front of each."""
+        foot = self.c.foot_z
+        heads = [self.pillar_edge(pillar, back, self.window_top(pillar[1][int(back)])) for back in (False, True)]
+        rings = []
+        for t in np.linspace(0.0, 1.0, 10):
+            edges = []
+            for back, head in zip((False, True), heads):
+                z = float(foot + t * (self.window_top(head) + 0.012 - foot))
+                s = float(self.pillar_edge(pillar, back, z))
+                edges.append((float(self.x(s, z)) + 0.004, s, z))
+            front, rear = edges
+            rings.append([front, rear, (rear[0] - depth, *rear[1:]), (front[0] - depth, *front[1:])])
+        return rings
 
     def bays(self) -> list[list[tuple[float, float]]]:
         """The outline, ``(s, z)``, of each opening of the side window, front to back, between its pillars: along the belt, up

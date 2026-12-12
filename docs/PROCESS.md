@@ -182,6 +182,12 @@ the edge of a wheel opening.
 
 An estate's back window reaches the tail, so it is held to no lid crown, and
 the walls of its load space near the tail are not counted as a folded end.
+- A window pillar is a solid `PILLAR_DEPTH` thick. The pillar at the shut line
+  between two doors is one solid from the floor to the roof: the post the doors
+  close against, sweeping in at the belt to the foot of the window.
+- Each door has a top rail from its skin in to the foot of its window, which
+  its glass and frame stand on.
+
 
 ## 3. Fitting the three-quarter cameras
 

@@ -16,7 +16,7 @@ from vehicles.profile import Point
 from vehicles.scene import Build
 
 __all__ = ['apply_boolean', 'apply_modifiers', 'box', 'copy_object', 'cut', 'cylinder', 'drop_scaffold', 'front_prism',
-           'mesh_object', 'open_edges', 'scaffold', 'sharpen', 'side_prism']
+           'loft', 'mesh_object', 'open_edges', 'scaffold', 'sharpen', 'side_prism']
 
 SCAFFOLD = 'scaffold'
 
@@ -179,4 +179,20 @@ def cylinder(car: Build, name: str, radius: float, depth: float, location: Seque
         me.materials.append(material)
     ob = car.link(bpy.data.objects.new(name, me), hidden=hidden)
     ob.location, ob.rotation_euler = location, rotation
+    return ob
+
+
+def loft(car: Build, name: str, rings: Sequence[Sequence[Sequence[float]]], material: bpy.types.Material) -> bpy.types.Object:
+    """A closed solid through ``rings``, each the corners of one cross-section in order round it, with its two ends capped."""
+    n = len(rings[0])
+    verts = [tuple(v) for ring in rings for v in ring]
+    faces = [[r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i]
+             for r in range(len(rings) - 1) for i in range(n)]
+    faces += [list(range(n)), list(range(len(verts) - n, len(verts)))]
+    ob = mesh_object(car, name, verts, faces, material)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
     return ob

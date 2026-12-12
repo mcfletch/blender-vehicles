@@ -31,6 +31,11 @@ both. A modelling agent's own reading of its pictures is not acceptance.
   (`vehicles/contours.py`);
 - metal that is not rounded: a flat roof, hood, lid or side, or a square nose
   or tail (`vehicles/roundness.py`);
+- a way in that is blocked: anything of the tub, cabin or headliner across a
+  door opening below the belt line, or no post between a front and a rear door;
+- a door or pillar that is not solid: a door stopping short of the foot of its
+  window, the pillar between two doors broken anywhere from floor to roof, or a
+  pillar that is a sheet;
 - a surface fault: back window or header out of shape, a kink in the fender
   line, a hole under the windows, an end panel twisted or folded, a trim strip
   buried, bumpers standing off, a cut edge shaded smooth

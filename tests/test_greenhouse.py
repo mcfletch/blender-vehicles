@@ -137,3 +137,16 @@ def test_pillars_part_the_side_window_into_bays() -> None:
     assert max(s for s, z in front if z > top - 0.02) < middle - 0.06        # leaning forward as it rises
     for bay in bays:
         assert all(foot <= z <= house.window_top(s) + 1e-9 for s, z in bay)
+
+
+def test_a_pillar_is_a_solid_section_from_the_belt_into_the_roof() -> None:
+    cabin = importlib.import_module('cars.wagon79').SPEC.cabin
+    g = Greenhouse(cabin)
+    rings = g.pillar_rings(cabin.pillars[0], depth=0.05)
+    heights = [ring[0][2] for ring in rings]
+    assert heights[0] == pytest.approx(cabin.foot_z) and heights == sorted(heights)
+    assert heights[-1] > g.window_top(rings[-1][0][1])
+    for front_out, back_out, back_in, front_in in rings:
+        assert front_out[1] < back_out[1]
+        assert front_out[0] - front_in[0] == pytest.approx(0.05)
+        assert back_out[0] - back_in[0] == pytest.approx(0.05)

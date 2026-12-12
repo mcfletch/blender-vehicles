@@ -8,10 +8,11 @@ import bmesh
 import bpy
 import numpy as np
 
-from vehicles.greenhouse import FRONT, MIDDLE, Greenhouse
+from vehicles.doors import leaves
+from vehicles.greenhouse import FRONT, MIDDLE, PILLAR_DEPTH, Greenhouse
 from vehicles.parts import tube
 from vehicles.scene import Build
-from vehicles.solids import apply_boolean, apply_modifiers, mesh_object
+from vehicles.solids import apply_boolean, apply_modifiers, loft, mesh_object
 
 __all__ = ['cabin', 'solid']
 
@@ -98,7 +99,9 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
     apply_modifiers(tub_ob)             # the smoothing first: a cut made under it is smoothed into spikes
     apply_boolean(car, tub_ob, whole, 'DIFFERENCE')
     roof, paint, glass = car.mat[c.roof], car.mat['paint'], car.mat['glass']
-    _patch(car, whole, car.name('cabin'), lambda f: f.material_index in (ROOF, PILLAR, SKIRT), {ROOF: roof, PILLAR: roof, SKIRT: paint})
+    across = _part_skirt(car, whole, c.foot_z - 0.02)
+    _patch(car, whole, car.name('cabin'), lambda f: f.material_index in (ROOF, PILLAR) or
+           (f.material_index == SKIRT and not across(f)), {ROOF: roof, PILLAR: roof, SKIRT: paint})
     windshield = g.windshield()
     backlight = g.backlight()
     for which, patch, grid in (('windshield', WINDSHIELD, windshield), ('backlight', BACKLIGHT, backlight)):
@@ -138,6 +141,32 @@ def cabin(car: Build, tub_ob: bpy.types.Object) -> dict[str, list[bpy.types.Obje
     return door_parts
 
 
+def _part_skirt(car: Build, whole: bpy.types.Object, z: float) -> Callable[[bmesh.types.BMFace], bool]:
+    """Divide the skirt of ``whole`` at each door's edges, read at height ``z``, and return whether a face of it crosses a door
+    opening. A door takes the body's side with it, and a skirt left there would bar the way in."""
+    spans = []
+    for leaf in leaves(car):
+        crossings = [s0 + (s1 - s0) * (z - z0) / (z1 - z0)
+                     for (s0, z0), (s1, z1) in zip(leaf.outline, leaf.outline[1:] + leaf.outline[:1]) if (z0 <= z) != (z1 <= z)]
+        if crossings:
+            spans.append((min(crossings), max(crossings)))
+    bm = bmesh.new()
+    bm.from_mesh(whole.data)
+    for s in sorted({s for span in spans for s in span}):
+        skirt = [f for f in bm.faces if f.material_index == SKIRT]
+        geom = list({v for f in skirt for v in f.verts}) + list({e for f in skirt for e in f.edges}) + skirt
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0.0, car.y(s), 0.0), plane_no=(0.0, 1.0, 0.0), dist=1e-5)
+    bm.to_mesh(whole.data)
+    bm.free()
+
+    def across(f: bmesh.types.BMFace) -> bool:
+        centre = f.calc_center_median()
+        s = car.spec.nose_y - centre.y
+        return abs(centre.x) > 0.4 and any(start < s < end for start, end in spans)
+
+    return across
+
+
 def _glazed(car: Build, g: Greenhouse, whole: bpy.types.Object, side: int, label: str,
             door_parts: dict[str, list[bpy.types.Object]]) -> None:
     """A car with pillars: the pane and the chrome frame of each bay of one side window, and the posts between them. The first
@@ -158,20 +187,12 @@ def _glazed(car: Build, g: Greenhouse, whole: bpy.types.Object, side: int, label
         frame = _framed(car, car.name('frame', 'bay%d' % k, label), outline, 0.008, None)
         if k < len(owners):
             door_parts.setdefault(owners[k], []).extend([pane, *frame])
-    paint = car.mat[c.roof]
     for k, pillar in enumerate(c.pillars):
-        rows = []
-        for t in np.linspace(0.0, 1.0, 10):
-            row = []
-            for back in (False, True):
-                head = g.pillar_edge(pillar, back, g.window_top(pillar[1][int(back)]))
-                z = c.foot_z - 0.004 + t * (g.window_top(head) + 0.012 - c.foot_z)
-                row.append((side * (g.x(g.pillar_edge(pillar, back, z), z) + 0.004), car.y(g.pillar_edge(pillar, back, z)), z))
-            rows.append(row)
-        faces = [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2][::side] for i in range(len(rows) - 1)]
-        post = mesh_object(car, car.name('pillar', '%d' % k, label), [v for row in rows for v in row], faces, paint)
-        for poly in post.data.polygons:
-            poly.use_smooth = True
+        if k < len(owners) - 1:
+            continue                        # between two doors: one piece with the post below it (vehicles.doors)
+        rings = [[(side * x, car.y(s), z) for x, s, z in ring] for ring in g.pillar_rings(pillar, PILLAR_DEPTH)]
+        for poly in loft(car, car.name('pillar', '%d' % k, label), rings, car.mat[c.roof]).data.polygons:
+            poly.use_smooth = False
 
 
 def _framed(car: Build, name: str, outline: list, chrome: float, seal: float | None) -> list[bpy.types.Object]:

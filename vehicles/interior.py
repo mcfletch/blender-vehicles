@@ -393,8 +393,8 @@ def _door_cards(car: Build) -> None:
     an armrest, the window crank and the inside handle."""
     spec = car.spec
     inner = spec.interior.half_width
-    # the card runs from the floor to just under the belt, where the door's top rail meets the glass
-    top = spec.belt_z - 0.025
+    # the card runs from the floor to under the door's top rail, inside the door's skin where that rolls over to the window
+    top = spec.belt_z - 0.075
     for leaf in leaves(car):
         for side, label in ((-1, 'left'), (1, 'right')):
             _door_card(car, leaf, side, leaf.suffix + label, inner, top)
