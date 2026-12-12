@@ -87,6 +87,9 @@ CABIN = Cabin(
     roof='paint',
 )
 
+#: The overall size of its type, metres: the built car is held to within a twentieth of each.
+SIZE = dict(length=5.18, wheelbase=2.95, height=1.60)
+
 SPEC = Spec(
     name='wagon79',
     prefix='estate',
@@ -102,7 +105,8 @@ SPEC = Spec(
             hinge_s=P.s(551), handle=P.line([(700, 498), (718, 498), (735, 498)]),
         ),
     ),
-    interior=Interior(span=(P.s(388) - 0.38, P.s(955)), cut_top=1.02, half_width=0.84, seats=(P.s(505), P.s(665)), dash_s=P.s(388),
+    interior=Interior(upholstery='vinyl', headrests=True, wheel_style='classic',
+                      span=(P.s(388) - 0.38, P.s(955)), cut_top=1.02, half_width=0.84, seats=(P.s(505), P.s(665)), dash_s=P.s(388),
                       dash_z=P.z(490), wheel_s=P.s(505) - 0.21, wheel_z=P.z(499), floor_z=0.34, seat_height=0.16,
                       eye_height=0.74, seat_style='bench', shifter='column', pedals=2, wheel_radius=0.20,
                       gauges=((0.0, 0.07, 'speed'), (-0.13, 0.042, 'fuel'), (0.13, 0.042, 'temperature'))),

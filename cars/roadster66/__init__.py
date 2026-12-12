@@ -98,6 +98,9 @@ CABIN = Cabin(
                      frame_width=0.045, frame_depth=0.035),
 )
 
+#: The overall size of its type, metres: the built car is held to within a twentieth of each.
+SIZE = dict(length=3.60, wheelbase=2.24, height=1.33)
+
 SPEC = Spec(
     name='roadster66',
     prefix='roadster',
@@ -106,7 +109,8 @@ SPEC = Spec(
     cabin=CABIN,
     doors=Doors(front=P.s(474), front_foot=P.s(477), rear=P.s(697), bottom_z=P.z(648), top_z=P.z(478), corner=P.m(24), gap=P.m(1),
                 hinge_s=P.s(480), hinge_z=P.z(580), handle=P.line([(650, 533), (672, 531), (692, 532)]), mirror_s=P.s(507)),
-    interior=Interior(upholstery='leather', wheel_style='sport',
+    interior=Interior(headrests=True,
+                      upholstery='leather', wheel_style='sport',
                       span=(P.s(518) - 0.43, P.s(785)), cut_top=0.90, half_width=0.63, seats=(P.s(624) - 0.05,), dash_s=P.s(518) - 0.05,
                       dash_z=P.z(495), wheel_s=P.s(624) - 0.238, wheel_z=P.z(508), floor_z=0.27, seat_height=0.07, eye_height=0.65,
                       seat_style='bucket', driver_x=-0.33, bucket_width=0.44, back_height=0.50,

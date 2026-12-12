@@ -83,6 +83,9 @@ CABIN = Cabin(
     pillar_gap=P.m(5), rail=P.m(5),
 )
 
+#: The overall size of its type, metres: the built car is held to within a twentieth of each.
+SIZE = dict(length=4.12, wheelbase=2.41, height=1.58)
+
 SPEC = Spec(
     name='coupe50',
     prefix='coupe',
@@ -91,7 +94,8 @@ SPEC = Spec(
     cabin=CABIN,
     doors=Doors(front=P.s(382), front_foot=P.s(370), rear=P.s(632), bottom_z=P.z(622), top_z=P.z(380), corner=P.m(18), gap=P.m(1),
                 hinge_s=P.s(374), hinge_z=P.z(500), handle=P.line([(585, 457), (600, 456), (618, 457)]), mirror_s=P.s(424)),
-    interior=Interior(headrests=False, upholstery='leather', span=(P.s(398) - 0.38, P.s(790)), cut_top=1.06,
+    interior=Interior(seat_style='bench', wheel_style='classic', shifter='column', pedals=2,
+                      headrests=False, upholstery='leather', span=(P.s(398) - 0.38, P.s(790)), cut_top=1.06,
         half_width=0.69, seats=(P.s(520), P.s(700)), dash_s=P.s(398),
                       dash_z=P.z(440), wheel_s=P.s(520) - 0.21, wheel_z=P.z(452),
                       gauges=((0.0, 0.085, 'speed'), (-0.16, 0.042, 'fuel'), (0.16, 0.042, 'temperature'))),

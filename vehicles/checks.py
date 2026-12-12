@@ -32,6 +32,9 @@ HARD_EDGE = 0.6
 #: The least a car's footwell reaches forward of the dash's face, in metres.
 FOOTWELL = 0.35
 
+#: How far, as a share, a car's overall size may be from the figures for its type.
+SIZE_SLACK = 0.05
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -504,6 +507,14 @@ def _hanging(car) -> dict:
     return found
 
 
+def _overall(car) -> dict:
+    """Over everything that is drawn: the length, the height above the ground, and the wheelbase."""
+    from mathutils import Vector
+    corners = [ob.matrix_world @ Vector(c) for ob in car.visible() if ob.type in {'MESH', 'CURVE'} for c in ob.bound_box]
+    return {'length': max(c.y for c in corners) - min(c.y for c in corners), 'height': max(c.z for c in corners),
+            'wheelbase': car.spec.wheels.rear_s - car.spec.wheels.front_s}
+
+
 def measure(car, early: list[str]) -> dict:
     """The built car's shapes, as JSON-ready data. ``early`` is what :func:`watching` gathered."""
     import bmesh
@@ -681,6 +692,7 @@ def measure(car, early: list[str]) -> dict:
     shown = {m.name for ob in car.visible() if ob.type in {'MESH', 'CURVE'} for m in ob.data.materials if m is not None}
     found['lights'] = sorted(k for k, v in car.lights.items() if v['material'] in shown)
     found['dials'] = sorted(d['kind'] for d in car.instruments.get('dials', []))
+    found['size'] = _overall(car)
     found['lamps'] = _lamps_seen(car, graph)
     if opened:
         found['open'] = _open_car(car, graph)
@@ -962,6 +974,16 @@ def judge_clearances(found: dict) -> list[Finding]:
     ]
 
 
+def judge_size(built: dict, stated: dict | None) -> list[Finding]:
+    """The built car's overall length, wheelbase and height against the figures its module states for its type, ``SIZE``."""
+    if not stated:
+        return [Finding('the size of its type is stated', False, 'no SIZE',
+                        'SIZE = dict(length=, wheelbase=, height=) in the car\'s module, metres, from the figures for the type')]
+    return [Finding('the car is as %s as its type' % words, abs(built[key] - stated[key]) <= SIZE_SLACK * stated[key],
+                    '%.2f m against %.2f m' % (built[key], stated[key]), 'Body, Wheels and Cabin.roof_line')
+            for key, words in (('length', 'long'), ('wheelbase', 'long in the wheelbase'), ('height', 'tall'))]
+
+
 def judge(found: dict, module: ModuleType) -> list[Finding]:
     """Every check of ``found`` against the limits of the car's ``module``."""
     out = []
@@ -978,6 +1000,8 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
         check('back window narrows upward', all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths],
               'Cabin.backlight and back_corner')
     out += judge_clearances(found)
+    if 'size' in found:
+        out += judge_size(found['size'], getattr(module, 'SIZE', None))
     if 'open' in found:
         out += judge_open(found['open'])
     heights = _highest_by_width(found['windshield'])

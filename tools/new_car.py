@@ -23,6 +23,9 @@ def new_car(name: str, source: str, root: pathlib.Path = HERE) -> pathlib.Path:
     for path in new.glob('*.py'):
         text = path.read_text().replace('cars.%s' % source, 'cars.%s' % name).replace("name='%s'" % source, "name='%s'" % name)
         text = re.sub(r"prefix='[a-z0-9]+'", "prefix='%s'" % name.rstrip('0123456789'), text)
+        # the choices and the size are the new car's to state: it does not build until it has
+        text = re.sub(r"\b(?:seat_style|upholstery|headrests|wheel_style|shifter|pedals)=(?:'[^']*'|\w+),[ \t]*", '', text)
+        text = re.sub(r"(#:[^\n]*\n)*SIZE = [^\n]*\n\n?", '', text)
         # why the source car has no pictures is not why this one has none
         text = re.sub(r"(#:[^\n]*\n)?NO_REFERENCE = [^\n]*\n\n?", '', text)
         path.write_text(text)

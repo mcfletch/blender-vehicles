@@ -21,3 +21,11 @@ def test_the_copy_is_renamed_throughout(tmp_path: pathlib.Path) -> None:
 def test_a_bad_name_or_source_is_refused(name: str, source: str) -> None:
     with pytest.raises(ValueError):
         new_car(name, source)
+
+
+def test_the_copy_leaves_its_choices_and_size_to_be_stated(tmp_path: pathlib.Path) -> None:
+    shutil.copytree(HERE / 'cars' / 'coupe50', tmp_path / 'cars' / 'coupe50')
+    text = (new_car('wagon64', 'coupe50', tmp_path) / '__init__.py').read_text()
+    for stated in ('seat_style=', 'upholstery=', 'headrests=', 'wheel_style=', 'shifter=', 'pedals=', 'SIZE ='):
+        assert stated not in text
+    compile(text, 'wagon64', 'exec')

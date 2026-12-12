@@ -111,6 +111,9 @@ CABIN = Cabin(
     surround='rubber',
 )
 
+#: The overall size of its type, metres: the built car is held to within a twentieth of each.
+SIZE = dict(length=4.14, wheelbase=2.42, height=2.15)
+
 SPEC = Spec(
     name='cargovan75',
     prefix='van',

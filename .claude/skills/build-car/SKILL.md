@@ -37,6 +37,21 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
    year: `wagon64`, `cab58`. The car is an original design; do not name or badge
    it for a real maker. Every car is
    left-hand drive (`Interior.driver_x` below zero).
+   The copy does not build until you have stated, for your car's type and year,
+   `Interior`'s `seat_style`, `upholstery`, `headrests`, `wheel_style`,
+   `shifter` and `pedals`, and `SIZE`:
+
+   | | to 1959 | 1960s | 1970s on |
+   | --- | --- | --- | --- |
+   | `wheel_style` | `classic` | `classic`, or `sport` in a sports or muscle car | `padded`, or `sport` |
+   | `headrests` | off | off, or on in a sports car | on; off in a van or off-roader |
+   | `upholstery` | `leather` if dear, else `cloth` | `vinyl`; `leather` if dear | `vinyl` or `cloth`; `leather` if dear |
+   | `seat_style` | `bench` | `bench`; `bucket` in a sports car | `bucket`; `bench` in a large saloon or pickup |
+
+   `SIZE = dict(length=, wheelbase=, height=)` is the overall size of the type
+   in metres, written down before a reference is drawn. The type is the
+   North American one unless the brief says otherwise. The gate holds the built
+   car to within a twentieth of each figure.
 2. References. First write five or more hallmarks of the type and decade
    (proportions, glass, trim, wheels, lamps) into the car module's docstring,
    and reject any picture that misses one. Reach the image service only through

@@ -309,19 +309,19 @@ class Interior:
     seat_height: float = 0.20           # the front cushion's base above the floor
     eye_height: float = 0.78            # the driver's eyes above the front cushion's top
     driver_x: float = -0.38             # left-hand drive
-    seat_style: str = 'bench'           # 'bench' or 'bucket' in front; the rear is a bench
+    seat_style: str = field(kw_only=True)           # 'bench' or 'bucket' in front; the rear is a bench
     bucket_width: float = 0.50          # across one bucket seat
     back_height: float = 0.62           # a front seat back from its foot to its top, under the headrest
-    shifter: str = 'column'             # 'column' or 'floor'
-    pedals: int = 2                     # 2 for an automatic, 3 with a clutch
+    shifter: str = field(kw_only=True)             # 'column' or 'floor'
+    pedals: int = field(kw_only=True)                     # 2 for an automatic, 3 with a clutch
     wheel_radius: float = 0.20
-    wheel_style: str = 'classic'        # 'classic' (to the 1950s), 'sport' or 'padded' (1970s on)
+    wheel_style: str = field(kw_only=True)        # 'classic' (to the 1950s), 'sport' or 'padded' (1970s on)
     wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
     recline: float = 20.0               # degrees the seat backs lean rearward from upright
     #: The floor rises in a box over each wheel that stands into the cabin, as a van's does.
     wheel_boxes: bool = False
-    headrests: bool = True              # on the front seats
-    upholstery: str = 'vinyl'           # the seats' surface: 'vinyl', 'cloth' or 'leather'
+    headrests: bool = field(kw_only=True)              # on the front seats
+    upholstery: str = field(kw_only=True)           # the seats' surface: 'vinyl', 'cloth' or 'leather'
     #: Each dial's x offset from the column, radius and kind (``vehicles.dials.KINDS``). Speed and fuel are required.
     gauges: Sequence[tuple[float, float, str]] = ((0.0, 0.075, 'speed'), (0.14, 0.04, 'fuel'))
     gauge_colour: RGBA = (0.62, 1.0, 0.78, 1.0)

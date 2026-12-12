@@ -43,6 +43,8 @@ about 10 seconds against 80; `--view <picture>` renders one picture and judges
 nothing; `--all` takes every car, three at once.
 
 - a required part that is missing (`vehicles/inventory.py`);
+- an overall length, wheelbase or height more than a twentieth from the
+  `SIZE` the car states for its type;
 - a lamp that does not switch by itself, cannot be seen, or hangs off the
   body; no speed or fuel dial;
 - a cockpit a body would not fit: seat backs not leaning back, the wheel not

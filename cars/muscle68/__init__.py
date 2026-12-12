@@ -74,6 +74,9 @@ CABIN = Cabin(
     vent_s=None,
 )
 
+#: The overall size of its type, metres: the built car is held to within a twentieth of each.
+SIZE = dict(length=4.94, wheelbase=2.74, height=1.35)
+
 SPEC = Spec(
     name='muscle68',
     prefix='muscle',
@@ -82,7 +85,8 @@ SPEC = Spec(
     cabin=CABIN,
     doors=Doors(front=2.22, front_foot=2.16, rear=3.24, bottom_z=0.27, top_z=1.31, hinge_s=2.20, hinge_z=0.60,
                 handle=[(3.02, 0.805), (3.08, 0.81), (3.14, 0.805)], mirror_s=2.30, corner=0.04),
-    interior=Interior(wheel_style='sport',
+    interior=Interior(upholstery='vinyl', headrests=True,
+                      wheel_style='sport',
                       span=(1.96, 3.85), cut_top=0.90, half_width=0.775, seats=(2.88, 3.55), dash_s=2.34, dash_z=0.93, wheel_s=2.67,
                       wheel_z=0.87, floor_z=0.22, seat_height=0.12, eye_height=0.72, seat_style='bucket', shifter='floor', pedals=3,
                       wheel_radius=0.19, wheel_tilt=62.0,
