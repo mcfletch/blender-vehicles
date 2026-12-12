@@ -40,7 +40,7 @@ def contours(car: str, out: str) -> list[Finding]:
     path = os.path.join(HERE, 'references', car, 'contours.json')
     if not os.path.exists(path):
         reason = getattr(importlib.import_module('cars.' + car), 'NO_REFERENCE', '')
-        return [Finding('shape compared with a reference', bool(reason), 'not compared: %s' % reason if reason else 'no contours.json',
+        return [Finding('shape compared with a reference', bool(reason), 'NOT COMPARED: %s' % reason if reason else 'no contours.json',
                         'trace references/%s/contours.json from a side picture' % car)]
     with open(path) as handle:
         traced = json.load(handle)
@@ -100,7 +100,8 @@ def main(argv: list[str]) -> int:
                                               '' if f.ok else ' -> ' + f.fix))
     for f in failed:
         print('FAIL %s: %s -> %s' % (f.check, f.measured, f.fix))
-    print('check.py: %s: %d of %d checks fail; %s' % (args.car, len(failed), len(findings), os.path.join(out, 'check.md')))
+    unseen = '; shape NOT compared with any reference' if any('NOT COMPARED' in f.measured for f in findings) else ''
+    print('check.py: %s: %d of %d checks fail%s; %s' % (args.car, len(failed), len(findings), unseen, os.path.join(out, 'check.md')))
     return 1 if failed else 0
 
 

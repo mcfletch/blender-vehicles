@@ -190,7 +190,44 @@ def measure(car, early: list[str]) -> dict:
     shown = {m.name for ob in car.visible() if ob.type in {'MESH', 'CURVE'} for m in ob.data.materials if m is not None}
     found['lights'] = sorted(k for k, v in car.lights.items() if v['material'] in shown)
     found['dials'] = sorted(d['kind'] for d in car.instruments.get('dials', []))
+    found['lamps'] = _lamps_seen(car, graph)
     return found
+
+
+def _lamps_seen(car, graph) -> dict[str, tuple[float, float]]:
+    """For each switchable lamp's lens, the share of it seen from its end of the car, and the share with the car behind it."""
+    import bpy
+    from mathutils import Vector
+
+    switched = {v['material'] for v in car.lights.values()}
+    shown = {ob.name for ob in car.visible()}
+    out = {}
+    for ob in car.visible():
+        if ob.type != 'MESH' or not any(m is not None and m.name in switched for m in ob.data.materials):
+            continue
+        family = ob.name.removesuffix('.lens').removesuffix('.turn')
+        evaluated = ob.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        points = [evaluated.matrix_world @ f.center for f in mesh.polygons]
+        evaluated.to_mesh_clear()
+        points = points[::max(len(points) // 60, 1)]
+        middle = sum((p.y for p in points), 0.0) / len(points)
+        out_of = Vector((0.0, 1.0 if middle > car.y(car.spec.body.length / 2) else -1.0, 0.0))
+
+        def first(origin, direction, skip=None):
+            for _ in range(40):
+                hit, where, _n, _i, found_ob, _m = bpy.context.scene.ray_cast(graph, origin, direction)
+                if not hit:
+                    return None
+                if found_ob.name in shown and not (skip and found_ob.name.startswith(skip)):
+                    return found_ob.name
+                origin = where + direction * 0.001
+            return None
+
+        seen = sum((first(p + out_of * 3.0, -out_of) or '').startswith(family) for p in points)
+        backed = sum(first(p, -out_of, skip=family) is not None for p in points)
+        out[ob.name.split('.', 1)[1]] = (seen / len(points), backed / len(points))
+    return out
 
 
 def _widest_by_height(edge: list, bands: int = 12) -> list[float]:
@@ -243,7 +280,8 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
           'move the strip\'s outline inside the panel')
     check('end panels level', max(found['twist']) < 0.004, [round(t, 4) for t in found['twist']], 'Body.nose_rake and tail_rake')
     check('end panels not folded', max(found['folded']) < 0.003, [round(a, 4) for a in found['folded']],
-          'the sections at that end cross: Body.shoulder, fender, crown near the end')
+          'something within 12 cm of the end faces back into the car: the end sections crossing, or the greenhouse or a panel '
+          'that close to the end')
     check('steering wheel clear of the dash and seats', not found['wheel_touches'] and found['wheel_clearance'] > 0.015,
           'touches %s; nearest %.3f' % (found['wheel_touches'], found['wheel_clearance']),
           'Interior.wheel_s further back, or wheel_radius smaller')
@@ -255,6 +293,12 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     dark = [k for k in LIGHTS if k not in found['lights']]
     check('every lamp switches by itself', not dark, 'no lamp for %s' % ', '.join(dark) if dark else len(found['lights']),
           'give the lamp\'s lens car.light(name, lens) in the car\'s fittings')
+    hidden = {k: round(seen, 2) for k, (seen, _backed) in found['lamps'].items() if seen < 0.3}
+    check('every lamp can be seen', not hidden, 'share seen %s' % hidden if hidden else len(found['lamps']),
+          'the lamp is inside the body: move it out to the surface, or cut its recess')
+    hanging = {k: round(backed, 2) for k, (_seen, backed) in found['lamps'].items() if backed < 0.9}
+    check('no lamp hangs off the body', not hanging, 'share with the car behind %s' % hanging if hanging else len(found['lamps']),
+          'move the lamp inboard, onto the panel')
     check('speed and fuel dials', set(DIALS) <= set(found['dials']), found['dials'], 'Interior.gauges, with a kind for each')
     check('feet go under the dash', min(found['footwell']) >= FOOTWELL, 'reaches %s m past the dash face' %
           [round(d, 2) for d in found['footwell']], 'Interior.span: start it 0.38 m ahead of dash_s')

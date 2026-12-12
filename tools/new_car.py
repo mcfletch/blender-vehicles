@@ -23,6 +23,8 @@ def new_car(name: str, source: str, root: pathlib.Path = HERE) -> pathlib.Path:
     for path in new.glob('*.py'):
         text = path.read_text().replace('cars.%s' % source, 'cars.%s' % name).replace("name='%s'" % source, "name='%s'" % name)
         text = re.sub(r"prefix='[a-z0-9]+'", "prefix='%s'" % name.rstrip('0123456789'), text)
+        # why the source car has no pictures is not why this one has none
+        text = re.sub(r"(#:[^\n]*\n)?NO_REFERENCE = [^\n]*\n\n?", '', text)
         path.write_text(text)
     return new
 
@@ -33,6 +35,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument('--from', dest='source', required=True, help='the car in cars/ to start from')
     args = parser.parse_args(argv)
     print(new_car(args.name, args.source))
+    print('rewrite its docstrings and comments, which still describe %s' % args.source)
     return 0
 
 

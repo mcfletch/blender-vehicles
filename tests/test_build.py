@@ -89,7 +89,7 @@ def test_only_the_finest_dash_glows_and_nothing_built_to_cut_is_shipped(exported
     assert lit and all('.L' not in name for name in lit), lit
 
 
-@pytest.fixture(scope='module', params=['coupe50', 'muscle68'])
+@pytest.fixture(scope='module', params=sorted(p.parent.name for p in (HERE / 'cars').glob('*/__init__.py')))
 def shapes(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> tuple[str, dict]:
     out = tmp_path_factory.mktemp('shapes') / 'outlines.json'
     subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(HERE / 'tests' / 'outlines.py'), '--',

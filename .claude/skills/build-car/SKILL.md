@@ -56,12 +56,23 @@ PY=/workspaces/OpenGL-dev/.venv/bin/python
 7. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
    required parts, contour lines, then the surface checks. Each line of the file
    says what to change.
-8. Look at all four pictures, every time the gate passes:
-   `contours.jpg`, `sheet.jpg`, `closeups.jpg`, and `compare.jpg` where there
-   are fitted cameras. Answer the checklist below for each, from what you see.
+8. Look at the pictures, every time the gate passes: `sheet.jpg` and
+   `closeups.jpg`, and with references `contours.jpg` and `compare.jpg`. Without
+   references, judge against what a real car of the kind has. For each
+   checklist item write what you see in the picture, then pass or fail; "nothing
+   wrong" is not an answer. Count the headlamps and tail lamps in the pictures
+   and find each one. Look for dark gaps between panels, at the foot of the
+   windshield and under the tail, and for parts hanging past the body's edge.
 9. Run `$PY -m pytest -q` and `/workspaces/OpenGL-dev/.venv/bin/ruff check .`.
 10. Commit your car's two folders only, with a short subject and point-form
    bullets, no attribution lines.
+
+## Body kinds
+
+`Doors` cuts one door a side. An estate or wagon is a two-door one, its door
+long, its load area glazed by the quarter windows. A tailgate has no shut line
+of its own; give the tail a break with the lamp panel, a strip or a recess. Do
+not build a car that needs four doors: report it.
 
 ## Reading contours.jpg
 

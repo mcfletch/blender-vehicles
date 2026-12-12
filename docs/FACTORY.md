@@ -9,15 +9,22 @@ A modelling agent takes one car (`.claude/agents/car-modeller.md`, following
 `.claude/skills/build-car/SKILL.md`). It writes only `cars/<name>/` and
 `references/<name>/`, so several run at once without touching each other.
 
-A lead owns `vehicles/`, `tools/` and `tests/`: reviews each car's report and
-pictures, and turns any fault seen twice into a check or a library part.
+A lead owns `vehicles/`, `tools/` and `tests/`: looks at each car's pictures,
+whatever its report says, and turns each new fault into a check or a library
+part.
+
+In the first trial a Haiku agent took a two-door wagon from scratch to a passing
+gate in seven minutes and reported no failing item. The car had both headlamps
+buried in the nose and two tail lamps hanging off the sides. The gate now checks
+both. A modelling agent's own reading of its pictures is not acceptance.
 
 ## The gate
 
 `python tools/check.py <name>` builds the car, renders it, and fails it on:
 
 - a required part that is missing (`vehicles/inventory.py`);
-- a lamp that does not switch by itself, or no speed or fuel dial;
+- a lamp that does not switch by itself, cannot be seen, or hangs off the
+  body; no speed or fuel dial;
 - a cockpit a body would not fit: seat backs not leaning back, the wheel not
   over the driver's lap or cutting the dash, a shallow footwell;
 - a controlling line not traced, or more than 4 cm from the build
@@ -61,6 +68,12 @@ In the order they are worth doing:
 6. Contour lines on the front and rear views, as the side has.
 7. A studio with less exposure; pale paint and chrome wash out in the renders.
 8. Levels of detail sampled from the profile functions instead of decimated.
+
+## Faults no check finds yet
+
+- A gap at the foot of the windshield, where the cowl and the glass part.
+- The underside open below a tailgate, where the cabin's cut reaches under a
+  raised sill.
 
 ## Limits of the checks
 
