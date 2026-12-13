@@ -204,3 +204,13 @@ def test_every_lamp_stands_above_its_bumper(name: str, change: dict) -> None:
     for lamp in lamps(spec, choices):
         top = (spec.bumper.rear_z if lamp.end == 'tail' else spec.bumper.front_z) + 0.075
         assert lamp.z - 0.5 * lamp.height >= top - 0.005, '%s is behind the bumper' % lamp.name
+
+
+def test_an_estate_s_back_window_stands_on_its_tail_however_far_ahead_it_was_traced() -> None:
+    ahead = {**TRACE['lines'], 'backlight': [[px - 60, py] for px, py in TRACE['lines']['backlight']]}
+    size = dict(length=3.65, wheelbase=2.35, height=1.38)
+    spec = derive('wagon79', {**TRACE, 'lines': ahead}, _wagon_choices(size=size))
+    foot_s, foot_z = spec.cabin.backlight[0]
+    end = face(spec.body, 0.0, foot_z - 0.03, tail=True)
+    assert end - foot_s <= 0.06, 'the body stands %.2f m out behind the glass' % (end - foot_s)
+    assert at(spec.body.crown, foot_s - 0.02) >= foot_z, 'a gap under the back window'

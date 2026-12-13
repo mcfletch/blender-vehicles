@@ -231,6 +231,13 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         foot_z = belt - 0.045                               # under the belt, so the body closes over its foot
         foot_s = float(np.interp(foot_z, [z for _s, z in down], [s for s, _z in down]))
         backlight = ((min(foot_s, length - 0.03), foot_z), high_end)
+    elif not lid:                       # an upright tailgate's glass stands on the tail, wherever it was traced
+        tail = sorted(lines['tail'], key=lambda p: p[1])
+        foot_z = belt - 0.045
+        foot_s = min(float(np.interp(belt, [z for _s, z in tail], [s for s, _z in tail])), length - 0.03)
+        (old_s, _z), (head_s, head_z) = backlight
+        shift = max(0.0, foot_s - old_s - 0.03)
+        backlight = ((old_s if shift == 0.0 else foot_s, foot_z), (min(head_s + shift, foot_s - 0.02), head_z))
     (foot_back, header_back) = backlight
 
     def inside(s: float, z: float) -> tuple[float, float]:
@@ -305,7 +312,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     tail_top = float(max(z for _s, z in lines['tail']))
     behind = [(s, min(z, backlight[0][1] - 0.012)) for s, z in deck] if lid and deck else [(length - 0.02, min(tail_top, under))]
     # comes down through the body's top at a clear angle
-    glass = [(backlight[0][0] - 0.02, under)] if slope else []                  # flat up to the hatch's wall, which
+    glass = [] if lid else [(backlight[0][0] - 0.02, under)]                     # flat up to the tailgate's wall, which
     crown = _ascending([(0.0, nose_top - 0.02), *hood, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *glass, *behind,
                         (length, behind[-1][1] - 0.02)])
     # the crest of the fenders: the traced line ahead of the doors, then just under the belt to the tail
