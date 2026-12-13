@@ -15,7 +15,7 @@ from vehicles.checks import HARD_EDGE
 from vehicles.profile import Point
 from vehicles.scene import Build
 
-__all__ = ['apply_boolean', 'apply_modifiers', 'box', 'copy_object', 'cut', 'cylinder', 'drop_scaffold', 'front_prism',
+__all__ = ['apply_boolean', 'apply_modifiers', 'box', 'copy_object', 'cut', 'cylinder', 'drop_scaffold', 'elements', 'front_prism',
            'loft', 'mesh_object', 'open_edges', 'scaffold', 'sharpen', 'side_prism']
 
 SCAFFOLD = 'scaffold'
@@ -106,6 +106,12 @@ def apply_boolean(car: Build, target: bpy.types.Object, other: bpy.types.Object,
         target.data = before.copy()
         bpy.data.meshes.remove(old)
     bpy.data.meshes.remove(before)
+
+
+def elements(faces: Sequence[bmesh.types.BMFace]) -> list:
+    """``faces`` with their edges and vertices, each once and in an order that the faces alone decide, as ``bmesh.ops`` takes
+    them. A set of mesh elements is ordered by their addresses, which differ from one run to the next."""
+    return [*dict.fromkeys(v for f in faces for v in f.verts), *dict.fromkeys(e for f in faces for e in f.edges), *faces]
 
 
 def sharpen(ob: bpy.types.Object, angle: float) -> None:

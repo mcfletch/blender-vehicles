@@ -310,3 +310,16 @@ def test_the_edge_of_the_underside_runs_along_its_line_and_not_round_the_faces(t
     strays = json.loads(out.read_text())
     assert strays
     assert max(strays) < 0.03           # a face at a time, it strays by the best part of a cell
+
+
+def test_two_builds_of_a_car_make_the_same_meshes() -> None:
+    """A mesh that varies from build to build reduces differently too, and the gate then passes by chance."""
+    def printed() -> list[str]:
+        run = subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P',
+                              str(HERE / 'tools' / 'meshprint.py'), '--', 'wagon79'],
+                             check=True, capture_output=True, text=True, timeout=600)
+        return [line for line in run.stdout.splitlines() if line.startswith('MESH ')]
+
+    first = printed()
+    assert first
+    assert printed() == first

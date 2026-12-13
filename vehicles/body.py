@@ -8,7 +8,7 @@ import numpy as np
 from vehicles.openings import WHEELHOUSE_IN
 from vehicles.profile import arch_opening, at, catmull, smooth
 from vehicles.scene import Build
-from vehicles.solids import cut, side_prism
+from vehicles.solids import cut, elements, side_prism
 from vehicles.surface import hood_end, raked, section, stations
 
 __all__ = ['arches', 'tub']
@@ -94,22 +94,20 @@ def _cap(bm: bmesh.types.BMesh, ring: list, y: float) -> list:
     row stays straight across the car, and cells cut from the outline's own inside cannot fold however it is notched."""
     face = bm.faces.new(ring)
     face.normal_update()
-    faces = set(bmesh.ops.triangulate(bm, faces=[face], ngon_method='EAR_CLIP')['faces'])
+    faces = list(bmesh.ops.triangulate(bm, faces=[face], ngon_method='EAR_CLIP')['faces'])     # a list: see solids.elements
     for axis in (0, 2):
         low, high = min(v.co[axis] for v in ring), max(v.co[axis] for v in ring)
         normal = (1.0, 0.0, 0.0) if axis == 0 else (0.0, 0.0, 1.0)
         for value in np.arange(low + CAP_CELL, high - 0.3 * CAP_CELL, CAP_CELL):
             point = (float(value), y, 0.0) if axis == 0 else (0.0, y, float(value))
-            edges = {e for f in faces for e in f.edges}
-            cut = bmesh.ops.bisect_plane(bm, geom=list(faces) + list(edges) + list({v for f in faces for v in f.verts}),
-                                         plane_co=point, plane_no=normal, dist=1e-5)
-            faces.update(g for g in cut['geom'] if isinstance(g, bmesh.types.BMFace))
-            faces = {f for f in faces if f.is_valid}
-    slanted = [e for e in {e for f in faces for e in f.edges}
+            cut = bmesh.ops.bisect_plane(bm, geom=elements(faces), plane_co=point, plane_no=normal, dist=1e-5)
+            made = (g for g in cut['geom'] if isinstance(g, bmesh.types.BMFace))
+            faces = [f for f in dict.fromkeys([*faces, *made]) if f.is_valid]
+    slanted = [e for e in dict.fromkeys(e for f in faces for e in f.edges)
                if len(e.link_faces) == 2 and all(f in faces for f in e.link_faces)
                and abs(e.verts[0].co.z - e.verts[1].co.z) > 1e-4 and abs(e.verts[0].co.x - e.verts[1].co.x) > 1e-4]
     merged = bmesh.ops.dissolve_edges(bm, edges=slanted, use_verts=False)['region']
-    return [f for f in faces | set(merged) if f.is_valid]
+    return [f for f in dict.fromkeys([*faces, *merged]) if f.is_valid]
 
 
 def arches(car: Build, tub_ob: bpy.types.Object) -> None:

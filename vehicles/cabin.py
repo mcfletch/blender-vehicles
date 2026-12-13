@@ -18,7 +18,7 @@ from vehicles.panels import Project, split, thicken
 from vehicles.parts import tube
 from vehicles.profile import Point, inset_polygon
 from vehicles.scene import Build
-from vehicles.solids import apply_boolean, apply_modifiers, loft, mesh_object
+from vehicles.solids import apply_boolean, apply_modifiers, elements, loft, mesh_object
 
 __all__ = ['cabin', 'solid']
 
@@ -258,8 +258,7 @@ def _part_skirt(car: Build, whole: bpy.types.Object, z: float) -> Callable[[bmes
     bm.from_mesh(whole.data)
     for s in sorted({s for _side, *span in spans for s in span}):
         skirt = [f for f in bm.faces if f.material_index == SKIRT]
-        geom = list({v for f in skirt for v in f.verts}) + list({e for f in skirt for e in f.edges}) + skirt
-        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0.0, car.y(s), 0.0), plane_no=(0.0, 1.0, 0.0), dist=1e-5)
+        bmesh.ops.bisect_plane(bm, geom=elements(skirt), plane_co=(0.0, car.y(s), 0.0), plane_no=(0.0, 1.0, 0.0), dist=1e-5)
     bm.to_mesh(whole.data)
     bm.free()
 

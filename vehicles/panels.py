@@ -10,6 +10,7 @@ from mathutils import Vector
 from vehicles.openings import inside
 from vehicles.profile import Point
 from vehicles.scene import Build
+from vehicles.solids import elements
 
 __all__ = ['Project', 'lined', 'split', 'thicken']
 
@@ -26,8 +27,7 @@ def _cut_along(bm: bmesh.types.BMesh, outline: Sequence[Point], project: Project
         if normal.length < 1e-6:
             continue
         faces = [f for f in bm.faces if project(f.calc_center_median()) is not None]
-        geom = [*{v for f in faces for v in f.verts}, *{e for f in faces for e in f.edges}, *faces]
-        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=start, plane_no=normal.normalized(), dist=1e-5)
+        bmesh.ops.bisect_plane(bm, geom=elements(faces), plane_co=start, plane_no=normal.normalized(), dist=1e-5)
 
 
 def split(car: Build, skin: bpy.types.Object, name: str, outline: Sequence[Point], project: Project,
