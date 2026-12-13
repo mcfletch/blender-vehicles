@@ -444,7 +444,8 @@ with a roof at 1.3 m needs a cushion well under the default 0.20 m above the
 floor. `eye_height`, 0.78 m by default and no less than 0.72 m, is the
 driver's eyes above the cushion, and `recline` how far the backs lean. A car
 low by design declares its front head room in `Interior.low_roof`. A derived
-car lowers its own seats to suit its roof. The parts:
+car lowers its own seats to suit its roof, and moves the back seat forward where
+that is not enough. The parts:
 
 - floor pan, tunnel, toe board and firewall;
 - bench or bucket seats;

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import importlib
 import json
 import pathlib
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 from cars.wagon79 import SPEC as HAND
-from vehicles.derive import Choices, derive, lamps, on_end
+from vehicles.derive import LID_DROP, Choices, derive, lamps, on_end
 from vehicles.greenhouse import Greenhouse
 from vehicles.modernise import end_profile
 from vehicles.profile import at
@@ -311,3 +312,11 @@ def test_every_hood_is_pressed_flatter_in_its_years_and_curved_outside_them() ->
 def test_a_creased_car_s_nose_has_a_sharp_top_edge_and_a_curved_one_s_does_not() -> None:
     assert _derived('wagon79', body='saloon', year=1975)[0].body.nose_edge
     assert not _derived('wagon79', body='saloon', year=2020)[0].body.nose_edge
+
+
+@pytest.mark.parametrize('car', ['sedan76', 'compact84'])
+def test_the_wings_beside_a_boot_lid_stand_no_more_than_its_crown_below_it(car: str) -> None:
+    body = importlib.import_module('cars.' + car).SPEC.body
+    foot = importlib.import_module('cars.' + car).SPEC.cabin.backlight[0][0]
+    for s in np.linspace(foot + 0.05, body.length - 0.25, 6):
+        assert at(body.crown, s) - at(body.fender, s) <= LID_DROP + 0.01

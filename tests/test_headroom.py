@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import math
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -12,12 +13,15 @@ from vehicles.headroom import (
     HEAD_HALF,
     HEADREST_BEHIND,
     HEADREST_UP,
+    LEAST,
+    LEG_ROOM,
     LINING,
     SEAT_BACK,
     headrest_shift,
     headroom,
     least,
     over,
+    seat_for_heads,
 )
 
 CARS = os.path.join(os.path.dirname(__file__), '..', 'cars')
@@ -48,3 +52,14 @@ def test_a_headrest_stands_close_behind_the_driver_s_head(car: str) -> None:
         along = inside.back_height + HEADREST_UP
         pad = inside.seats[0] + SEAT_BACK + along * math.sin(math.radians(inside.recline)) - headrest_shift(inside)
         assert pad - inside.head()[1] <= HEADREST_BEHIND + 0.01
+
+
+def test_a_derived_back_seat_that_cannot_go_lower_moves_forward_under_the_roof() -> None:
+    spec = importlib.import_module('cars.sedan76').SPEC
+    inside = spec.interior
+    front, back = inside.seats
+    pushed = replace(spec, interior=replace(inside, seats=(front, back + 0.3), rear_drop=0.0, seat_height=0.09))
+    assert headroom(pushed, 1) < LEAST[1]
+    seated = seat_for_heads(pushed, sill=inside.floor_z, lowest=0.09)
+    assert headroom(seated, 1) >= LEAST[1]
+    assert seated.interior.seats[1] - front >= LEG_ROOM

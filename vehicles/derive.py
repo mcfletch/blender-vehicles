@@ -17,7 +17,7 @@ import numpy as np
 
 from vehicles.contours import LINES
 from vehicles.era import FLUSH, KINDS, MODERN, SMOOTH, style
-from vehicles.headroom import ADULT_EYE, LEAST, headroom
+from vehicles.headroom import ADULT_EYE, seat_for_heads
 from vehicles.modernise import end_profile, modernise
 from vehicles.profile import Picture, Point, at
 from vehicles.spec import (
@@ -353,7 +353,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     screen = sorted(lines['windshield'], key=lambda p: p[1])
     back = sorted(lines['backlight'], key=lambda p: p[1])
     windshield, backlight = (screen[0], screen[-1]), (back[0], back[-1])
-    brow = at(roof, windshield[1][0] + BROW) - 0.03             # the roof turns down to meet the header from above it
+    brow = at(roof, windshield[1][0] + BROW) - 0.04             # the roof turns down to meet the header from above it
     if windshield[1][1] > brow:
         windshield = (windshield[0], _to_height(*windshield, brow))
     # the glass stands on the hood, however far under it the foot was traced
@@ -473,7 +473,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         traced = _rising([p for p in traced if p[0] < door_front - 0.5], nose_top - 0.06)
         traced += _eased(traced[-1] if traced else (0.0, nose_top - 0.06), (door_front, under))
     # the fenders run under a boot lid's own line, so that the lid is crowned between them
-    beside = [(s, min(z, under) - LID_DROP) for s, z in deck if backlight[0][0] + 0.1 < s < length - 0.15] if lid else []
+    beside = [(s, min(z - LID_DROP, under)) for s, z in deck if backlight[0][0] + 0.1 < s < length - 0.15] if lid else []
     crest = _ascending([(0.0, nose_top - 0.06), *traced, *([] if over_hood else [(door_front, under)]),
                         (backlight[0][0] - 0.2, under), *beside, (length, min(tail_top, under) - 0.045)])
     half_width = ((0.0, half - 0.055), (0.12, half - 0.015), (0.3 * length, half), (0.72 * length, half), (length - 0.3, half - 0.01),
@@ -512,7 +512,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         hood_shut=(0.06, foot_s - 0.02),
         trunk_shut=backlight[0][0] + 0.08 if lid else None,
         panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0), cowl=(foot_s - 0.35, foot_s + 1.0, 0.15),
-        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08 if curved else 0.023, 0.085 if slope or integral else 0.07),
+        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08 if curved else 0.025, 0.085 if slope or integral else 0.07),
         tail_rake=tail_rake, rake_length=0.3,
         plan_round=(0.14 if curved else 0.13, 0.15), end_bow=(0.042, 0.033), hood_form=form, nose_edge=0.0 if curved else 0.9)
 
@@ -578,24 +578,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
                   rear_badge_x=0.42 * half if choices.modern and tailgate else 0.0),
         swages=(_ascending([p for p in line if 0.1 < p[0] < length - 0.1]),) if crease else (),
         belt_z=belt, trace_offset=offset, colours=colours)
-    return _seat_for_heads(modernise(spec, kinds, choices.year), sill)
-
-
-def _seat_for_heads(spec: Spec, sill: float) -> Spec:
-    """``spec`` with its occupants as low as their heads need under the roof: the front cushion brought down, then the floor to
-    no lower than ``sill``; then the back cushion below the front's."""
-    short = LEAST[0] - (headroom(spec, 0) or LEAST[0])
-    if short > 0:
-        inside = spec.interior
-        cushion = min(short + 0.005, max(inside.seat_height - LOWEST_SEAT, 0.0))
-        floor = min(short + 0.005 - cushion, max(inside.floor_z - sill, 0.0))
-        spec = replace(spec, interior=replace(inside, seat_height=inside.seat_height - cushion, floor_z=inside.floor_z - floor))
-    room = headroom(spec, 1)
-    if room is None or room >= LEAST[1]:
-        return spec
-    inside = spec.interior
-    drop = min(LEAST[1] - room + 0.005, max(inside.seat_height - 0.08, 0.0))
-    return replace(spec, interior=replace(inside, rear_drop=drop))
+    return seat_for_heads(modernise(spec, kinds, choices.year), sill, LOWEST_SEAT)
 
 
 def load(name: str, choices: Choices) -> Spec:
