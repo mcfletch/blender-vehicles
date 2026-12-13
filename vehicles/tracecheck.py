@@ -17,6 +17,8 @@ __all__ = ['measured_size', 'problems', 'scale_advice']
 WITHIN = 0.05
 #: How far a boot lid's traced line may stand above the back window's foot, metres.
 LID_RISE = 0.08
+#: The least the back window's foot stands behind the side windows of a car with a boot, metres: the rear pillar.
+PILLAR = 0.15
 
 
 def measured_size(trace: Mapping) -> dict[str, float]:
@@ -69,6 +71,12 @@ def problems(trace: Mapping, size: Mapping[str, float], body: str, picture: tupl
         if (foot - min(y for _x, y in lines['deck'])) * trace['mpp'] > LID_RISE:
             out.append("'deck' rises above the foot of the back window (y %d): a boot lid starts there. Draw 'backlight' along the "
                        'rear glass as the side view shows it, from the roof down to the lid, and \'deck\' from its foot back.' % foot)
+        low = max(lines['backlight'], key=lambda point: point[1])
+        rear = max(x for x, _y in lines['side window'])
+        if (low[0] - rear) * trace['mpp'] < PILLAR:
+            out.append("'backlight' runs along the back of the 'side window' (which reaches x %d): the back window is behind the "
+                       'rear pillar. Trace the outline of the body from the back of the roof down to the boot lid, and move '
+                       "'deck' and 'roof' to meet it." % rear)
     roof = sorted(map(tuple, lines['roof']))
     over = [(x, y) for x, y in lines['side window']
             if roof[0][0] <= x <= roof[-1][0] and y < np.interp(x, [p[0] for p in roof], [p[1] for p in roof]) - 2]

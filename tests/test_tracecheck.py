@@ -87,3 +87,9 @@ def test_figures_within_a_twentieth_need_no_advice() -> None:
 def test_what_a_car_module_states_is_read_without_running_it() -> None:
     source = "SIZE = dict(length=4.0, wheelbase=2.4, height=1.4)\nCHOICES = Choices(body='estate', doors=4, size=SIZE)\n"
     assert stated(source) == (dict(length=4.0, wheelbase=2.4, height=1.4), 'estate')
+
+
+def test_a_back_window_traced_along_the_side_window_s_rear_edge_is_said() -> None:
+    change = {'backlight': [[700, 530], [650, 445]], 'deck': [[745, 532], [880, 545]]}
+    assert 'side window' in found(change)
+    assert found(change, body='hatchback') == ''
