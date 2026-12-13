@@ -15,7 +15,7 @@ from vehicles.greenhouse import Greenhouse
 from vehicles.modernise import end_profile
 from vehicles.profile import at
 from vehicles.roundness import flat
-from vehicles.surface import face, section
+from vehicles.surface import face, hood_end, section
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
 TRACE = json.loads((HERE / 'references' / 'wagon79' / 'contours.json').read_text())
@@ -320,3 +320,42 @@ def test_the_wings_beside_a_boot_lid_stand_no_more_than_its_crown_below_it(car: 
     foot = importlib.import_module('cars.' + car).SPEC.cabin.backlight[0][0]
     for s in np.linspace(foot + 0.05, body.length - 0.25, 6):
         assert at(body.crown, s) - at(body.fender, s) <= LID_DROP + 0.01
+
+
+@pytest.mark.parametrize('car', ['hatch79', 'compact84'])
+def test_a_crease_pressed_in_the_side_stays_below_the_top_of_the_wing(car: str) -> None:
+    spec = importlib.import_module('cars.' + car).SPEC
+    assert spec.swages
+    for s, z in spec.swages[0]:
+        assert z <= at(spec.body.fender, s) - 0.015
+
+
+def test_a_small_hatch_has_a_flat_hood_and_a_black_grille_tall_enough_to_see() -> None:
+    spec = importlib.import_module('cars.hatch79').SPEC
+    form, grille = spec.body.hood_form, spec.grille
+    assert not form.ridge and not grille.peak and form.flat <= 0.15 and form.drop <= 0.008
+    assert grille.top_z - grille.foot_z >= 0.085
+    assert grille.finish == 'trim' and grille.surround == 'plastic'
+    assert spec.trim.badge_z == pytest.approx(0.5 * (grille.foot_z + grille.top_z))      # no room for it above the grille
+
+
+DERIVED = ['compact84', 'coupe72', 'evsedan24', 'hatch79', 'sedan76', 'suv90']
+
+
+@pytest.mark.parametrize('car', DERIVED)
+def test_the_hood_s_edge_and_creases_run_from_the_nose_to_the_windshield_with_no_divot(car: str) -> None:
+    body = importlib.import_module('cars.' + car).SPEC.body
+    along = np.linspace(0.2, hood_end(body) - 0.05, 24)
+    sections = [section(body, float(s)) for s in along]
+    for line in ('groove', 'hood_crease'):
+        heights = [half[marks[line]][1] for half, marks in sections if line in marks]
+        if heights:
+            slopes = np.diff(heights) / np.diff(along)
+            # a line may bend over, getting less steep; it does not turn back up
+            assert max(slopes[k] - slopes[:k + 1].min() for k in range(len(slopes))) <= 0.1, line
+
+
+@pytest.mark.parametrize('car', DERIVED)
+def test_a_crease_pressed_along_the_side_is_long_enough_to_draw(car):
+    for line in importlib.import_module('cars.' + car).SPEC.swages:
+        assert len(line) > 1 and line[-1][0] - line[0][0] >= 0.4

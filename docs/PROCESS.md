@@ -438,7 +438,7 @@ along several stations are the build's.
 Every car gets the same parts, sized by `Interior`, `Doors` and `Wheels` in its
 spec. The occupants are adults, and `vehicles.headroom` gives the room they
 need from the middle of a seat cushion to the lining or glass above them:
-0.97 m in front and 0.87 m in the back. `Interior.floor_z` and `seat_height`
+0.95 m in front and 0.87 m in the back. `Interior.floor_z` and `seat_height`
 set how low a seat is, and `rear_drop` how much lower the back one is; a car
 with a roof at 1.3 m needs a cushion well under the default 0.20 m above the
 floor. `eye_height`, 0.78 m by default and no less than 0.72 m, is the

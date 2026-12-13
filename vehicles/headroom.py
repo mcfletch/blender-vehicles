@@ -12,7 +12,7 @@ __all__ = ['ADULT_EYE', 'HEADREST_BEHIND', 'HEADREST_UP', 'HEAD_HALF', 'LEAST', 
            'least', 'over', 'seat_for_heads']
 
 #: The least from a seat's cushion to the glass or lining above an adult's head, metres: in front, and in the back.
-LEAST = (0.97, 0.87)
+LEAST = (0.95, 0.87)
 #: An adult driver's eyes above the front cushion's top, at the least, metres (``Interior.eye_height``).
 ADULT_EYE = 0.72
 #: From the middle of a head to its top, metres.

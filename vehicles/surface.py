@@ -116,7 +116,7 @@ def _hood_top(body: Body, s: float, e: float, ze: float, zc: float) -> tuple[lis
     back = min(max(s / reach, 0.0), 1.0) if reach else 1.0
     c, r = form.crease_nose + (form.crease - form.crease_nose) * back, form.ridge or 0.3
     shares = (0.5 * (1 + c), c + 0.025, c, c - 0.025, r + 0.075, r + 0.045, r, 0.5 * r, 0.0)
-    pressed = smooth((reach - s) / 0.25) if reach else 0.0                                          # not on the deck
+    pressed = smooth((reach - s) / form.fade) if reach else 0.0                                          # not on the deck
     step = pressed * min(form.step, 0.5 * max(zc - ze, 0.0)) if form.ridge else 0.0
 
     def height(f: float) -> float:

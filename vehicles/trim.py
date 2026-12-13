@@ -1,6 +1,8 @@
 """What every car wears, built from its :class:`~vehicles.spec.Trim`: number plates, badges, exhaust pipes and wipers."""
 from __future__ import annotations
 
+import math
+
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -36,6 +38,8 @@ def trim(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     parts += _plate(car, 'front', 0.0, front_y, front_z)
     for name, x, z, front in (('front', 0.0, badge_z, True), ('rear', t.rear_badge_x, rear_badge_z, False)) if t.badges else ():
         y = _surface(car, shell, x, z, front)
+        if front:               # on a grille standing proud of the body, where it lies across one
+            y = max(y, _frontmost(car, graph, x, z))
         sign = 1.0 if front else -1.0
         badge = lathe(car, car.name('badge', name), [(0.0, 0.012), (0.03, 0.01), (0.042, 0.004), (0.045, -0.004)],
                       car.mat['chrome'], 40, location=(x, y, z), rotation=rotation_to((0.0, sign, 0.0)))
@@ -57,6 +61,14 @@ def _on_door(car: Build, parts: list[bpy.types.Object], x: float, z: float) -> l
             for part in parts:
                 part['group'] = 'door.' + key
     return parts
+
+
+def _frontmost(car: Build, graph, x: float, z: float) -> float:
+    """The ``y`` of the foremost thing of the car seen from ahead about ``(x, z)``, over a badge's height."""
+    ahead = car.y(-1.0)
+    hits = [bpy.context.scene.ray_cast(graph, (x, ahead, z + dz), (0.0, -1.0, 0.0))[:2]
+            for dz in (-0.03, -0.015, 0.0, 0.015, 0.03)]
+    return max((where.y for hit, where in hits if hit), default=-math.inf)
 
 
 def _surface(car: Build, shell: BVHTree, x: float, z: float, front: bool) -> float:

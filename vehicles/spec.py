@@ -65,6 +65,7 @@ class HoodForm:
     step: float = 0.018                 # the ridge's height, metres, at most half the crown
     fender_edge: float = 0.6            # how sharp the top of each fender is beside the hood, 0 to 1
     end: float | None = None            # s the pressing runs back to; the hood's rear shut line when None
+    fade: float = 0.25                  # metres over which the pressing dies out, up to ``end``
 
 
 @dataclass

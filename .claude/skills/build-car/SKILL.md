@@ -130,7 +130,8 @@ holds each line to the built car.
 
 The hood's pressing follows the year. Where your pictures show otherwise, set
 `hood=` in the car's `Choices`: `'creased'` (a raised centre panel, the look of
-1955 to 2009), `'ridged'` (a wide centre ridge the grille picks up) or
+1955 to 2009), `'flat'` (nearly flat with light folds, the look of a small
+hatchback of those years), `'ridged'` (a wide centre ridge the grille picks up) or
 `'curved'` (one rounded surface).
 
 ## 6. Build and judge

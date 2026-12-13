@@ -50,7 +50,11 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 #: How far under a boot lid's traced line the fenders beside it run, metres.
 LID_DROP = 0.065
 #: The least a front seat cushion's base stands above the floor, metres.
-LOWEST_SEAT = 0.09
+#: The shortest crease worth pressing along a side, in metres.
+SWAGE = 0.4
+#: How far under the top of the wing a crease in the side has to lie, in metres.
+SWAGE_UNDER = 0.015
+LOWEST_SEAT = 0.07
 
 
 @dataclass
@@ -81,7 +85,7 @@ class Choices:
     bumpers: str | None = None          # 'chrome', 'plastic' or 'body'
     whitewalls: bool | None = None      # by the year when None
     gearbox: str = 'automatic'          # or 'manual'
-    hood: str | None = None             # 'creased', 'ridged' or 'curved'; curved before 1955 and from 2010 when None
+    hood: str | None = None             # 'creased', 'ridged', 'flat' or 'curved'; by the year and body when None
     cladding: bool | None = None
     rails: bool | None = None
     wheels: str | None = None           # 'bowl', 'dish', 'wire', 'alloy' or 'aero'
@@ -146,6 +150,13 @@ def _to_height(foot: Point, header: Point, z: float) -> Point:
     return foot[0] + (header[0] - foot[0]) * (z - foot[1]) / (header[1] - foot[1]), z
 
 
+def _side_crease(line: Sequence[Point], crest: Sequence[Point], length: float) -> list[Point]:
+    """The crease traced along the side as ``line``, clear of each end and where it lies below the wing's ``crest``: empty
+    where that leaves less than ``SWAGE`` metres of it."""
+    out = _ascending([(s, z) for s, z in line if 0.1 < s < length - 0.1 and z <= at(crest, s) - SWAGE_UNDER])
+    return out if len(out) > 1 and out[-1][0] - out[0][0] >= SWAGE else []
+
+
 def on_end(body: Body, x: float, z: float, tail: bool = False) -> tuple[float, float]:
     """``(s, z)`` on the nose or the tail at ``x`` from the middle, ``z`` high, or as near under it as the end's face reaches:
     where a lamp asked for there can be mounted."""
@@ -170,20 +181,28 @@ def _one_crown(line: Sequence[Point]) -> list[Point]:
     return sorted(keep)
 
 
-def _rising(line: Sequence[Point], start: float) -> list[Point]:
-    """``line`` never falling from ``start`` on."""
-    out, level = [], start
+def _bent_over(line: Sequence[Point]) -> list[Point]:
+    """``line`` raised wherever it would turn back up, so that along ``s`` its slope only ever falls: the upper side of the
+    hull of its points. A hood bends over towards the windshield and has no hollow on the way."""
+    out: list[Point] = []
     for s, z in line:
-        level = max(level, z)
-        out.append((s, level))
+        while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (z - out[-2][1]) - (out[-1][1] - out[-2][1]) * (s - out[-2][0])) >= 0:
+            out.pop()
+        out.append((s, z))
     return out
 
 
-def _eased(start: Point, end: Point) -> list[Point]:
-    """Points on a curve from ``start`` up to ``end``, ``end`` among them, that arrives level: the line runs on without a
-    corner."""
-    return [(start[0] + (end[0] - start[0]) * f, start[1] + (end[1] - start[1]) * (1.0 - (1.0 - f) ** 2))
-            for f in (0.2, 0.4, 0.6, 0.8, 1.0)]
+def _wing_beside(hood: Sequence[Point], end: float, under: float, nose_top: float) -> list[Point]:
+    """The top of the wing from the nose back to ``end`` for a car whose wing is read off its ``hood``: 90 mm under the
+    hood's line at the nose, closing evenly to nothing at the doors, so that it bends where the hood bends and nowhere else. It
+    never falls: a dip in the trace would kink or starve it."""
+    line = _ascending(_bent_over([*(p for p in hood if p[0] < end - 0.2), (end, under)]))
+    level, out = nose_top - 0.06, []
+    for s in np.linspace(0.04, end, 14):
+        deep = 0.09 * (1 - s / end)                  # evenly, or the wing line turns where the hood does not
+        level = max(level, min(at(line, s) - deep, under))
+        out.append((float(s), float(level)))
+    return out
 
 
 def _bar(points: Sequence[Point]) -> float:
@@ -395,7 +414,8 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     front_foot_s = min(s for s, _z in low or window)
     front_top_s = min(s for s, z in window if z > window_top - 0.05)
     top_s = max(front_top_s + 0.04, windshield[1][0] + 0.03)
-    a_pillar = ((front_foot_s - 0.075, belt), (top_s, min(window_top + 0.025, windshield[1][1] - 0.012)))
+    # the glass wraps back to the pillar, so the pillar's foot is behind the middle of the glass's
+    a_pillar = ((max(front_foot_s - 0.075, windshield[0][0] + 0.02), belt), (top_s, min(window_top + 0.025, windshield[1][1] - 0.012)))
     end_top_s = max(s for s, z in window if z > window_top - 0.05)
     eave_end = min(end_top_s + 0.1, header_back[0] - 0.02)
     eave = [a_pillar[1], *[(s, at(roof, s) - 0.06) for s in np.linspace(a_pillar[1][0] + 0.15, eave_end, 4)]]
@@ -459,22 +479,27 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     tail_top = float(max(z for _s, z in lines['tail']))
     behind = [(s, min(z, backlight[0][1] - 0.012)) for s, z in deck] if lid and deck else [(length - 0.02, min(tail_top, under))]
     # comes down through the body's top at a clear angle
-    glass = [] if lid else [(backlight[0][0] - 0.02, under)]                     # flat up to the tailgate's wall, which
-    crown = _ascending([(0.0, nose_top - 0.02), *hood, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *glass, *behind,
+    # flat up to the tailgate's wall, which comes down through the body's top at a clear angle
+    glass = [] if lid else [(backlight[0][0] - 0.02, min(under, backlight[0][1] + 0.003))]
+    lip = nose_top - (0.005 if choices.body == 'hatchback' else 0.02)        # a small hatch's hood runs straight to its nose
+    # the trace's wobbles are not hollows in the hood, which runs into the foot of the glass just under it
+    top = _bent_over([(0.0, lip), *(p for p in hood if p[0] < foot_s - 0.05), (foot_s, windshield[0][1] - 0.01)])
+    crown = _ascending([*top, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *glass, *behind,
                         (length, behind[-1][1] - 0.02)])
     # the crest of the fenders: the traced line ahead of the doors, then just under the belt to the tail
     # a line traced well under the belt is a rib pressed in the side, not the top of the fender
     line = lines.get('fender line') or []
     crease = bool(line) and float(np.median([z for _s, z in line])) < belt - 0.1
-    traced = [(s, min(z, under)) for s, z in ([(s, z - 0.045) for s, z in hood] if crease or not line else line)
-              if 0.0 < s < door_front - 0.2]
     over_hood = crease or not line
-    if over_hood:       # a wing read off the hood rises from the nose to the glass: a dip in the trace kinks or starves it
-        traced = _rising([p for p in traced if p[0] < door_front - 0.5], nose_top - 0.06)
-        traced += _eased(traced[-1] if traced else (0.0, nose_top - 0.06), (door_front, under))
+    if over_hood:
+        traced = _wing_beside(hood, door_front, under, nose_top)
+    else:
+        traced = [(s, min(z, under)) for s, z in line if 0.0 < s < door_front - 0.2]
     # the fenders run under a boot lid's own line, so that the lid is crowned between them
     beside = [(s, min(z - LID_DROP, under)) for s, z in deck if backlight[0][0] + 0.1 < s < length - 0.15] if lid else []
-    crest = _ascending([(0.0, nose_top - 0.06), *traced, *([] if over_hood else [(door_front, under)]),
+    wing = ([(0.0, nose_top - 0.06), *traced] if over_hood else
+            _bent_over([(0.0, nose_top - 0.06), *[p for p in traced if p[0] > 0.0], (door_front, under)]))
+    crest = _ascending([*wing,
                         (backlight[0][0] - 0.2, under), *beside, (length, min(tail_top, under) - 0.045)])
     half_width = ((0.0, half - 0.055), (0.12, half - 0.015), (0.3 * length, half), (0.72 * length, half), (length - 0.3, half - 0.01),
                   (length, half - 0.035))
@@ -486,14 +511,22 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     nose_bottom = min(bumper_z['front'] - 0.14, nose_top - 0.51, at(shoulder, 0.05) - 0.32)
     front_foot = front_s - radius - 0.1
     front_foot_z = min(sill - 0.035, at(shoulder, front_foot) - 0.32)
-    hood_style = choices.hood or ('creased' if 1955 <= choices.year < 2010 else 'curved')
+    # a chin no steeper than 1 in 2 back from the nose, or the underside of a low nose faces back into the car
+    nose_bottom = max(nose_bottom, front_foot_z - 0.5 * front_foot)
+    angular = 'flat' if choices.body == 'hatchback' else 'creased'      # a small hatch is flat panels and light folds
+    hood_style = choices.hood or (angular if 1955 <= choices.year < 2010 else 'curved')
     curved = hood_style == 'curved'
-    form = (HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0) if curved else
+    form = (HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0, fade=0.45) if curved else
             HoodForm(flat=0.25, crease=0.82, crease_nose=0.76, drop=0.0, ridge=0.5, step=0.03, fender_edge=0.9))
+    if hood_style == 'flat':
+        form = HoodForm(flat=0.1, crease=0.84, crease_nose=0.82, drop=0.007, fender_edge=0.7)
     if hood_style == 'ridged':
         form = HoodForm(ridge=0.42, crease_nose=0.7)
     bottom = _ascending([(0.0, nose_bottom), (front_foot, front_foot_z), (rear_s + radius + 0.1, sill - 0.035),
                          (length - 0.25, sill - 0.01), (length, max(sill + 0.04, bumper_z['rear'] - 0.1))])
+    boxy = choices.body == 'hatchback' and hood_style == 'flat'
+    if boxy:                    # an upright, nearly straight nose with no painted chin under its bumper
+        bottom = [(0.0, max(nose_bottom, min(front_foot_z - 0.01, at(shoulder, 0.0) - 0.31))), *bottom[1:]]
     nose_rake: tuple = ()
     if integral:                # the ends run down to the foot of their traced outlines, and follow them
         low_nose = [*lines['nose'], *lines['front bumper']]
@@ -511,7 +544,9 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         sweep=((0.7 * length, sill), (length, belt - 0.3)),
         hood_shut=(0.06, foot_s - 0.02),
         trunk_shut=backlight[0][0] + 0.08 if lid else None,
-        panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0), cowl=(foot_s - 0.35, foot_s + 1.0, 0.15),
+        panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0),
+        # the arch is under the glass, so the hood keeps its own shape
+        cowl=(foot_s + 0.05, foot_s + 1.0, 0.15),
         tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08 if curved else 0.025, 0.085 if slope or integral else 0.07),
         tail_rake=tail_rake, rake_length=0.3,
         plan_round=(0.14 if curved else 0.13, 0.15), end_bow=(0.042, 0.033), hood_form=form, nose_edge=0.0 if curved else 0.9)
@@ -543,10 +578,14 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         eye_height=float(np.clip(roof_z - floor - seat_height - 0.08 - 0.2, ADULT_EYE, 0.76)), wheel_radius=0.19,
         gauges=((0.0, 0.07, 'speed'), (-0.13, 0.042, 'fuel'), (0.13, 0.042, 'temperature'))))
 
-    grille_top = min(bumper_z['front'] + _bar_top(bumper) + 0.215, nose_top - 0.05)
-    grille_foot = min(bumper_z['front'] + _bar_top(bumper) + 0.035, grille_top - 0.05)
+    low_nosed = nose_top < 0.75                 # the grille then fills what there is between the bumper and the hood's lip
+    grille_top = min(bumper_z['front'] + _bar_top(bumper) + 0.215, nose_top - (0.012 if low_nosed else 0.05))
+    grille_foot = min(bumper_z['front'] + _bar_top(bumper) + (0.01 if low_nosed else 0.035), grille_top - 0.05)
     grille = Grille(half_width=0.5 * half, foot_z=grille_foot, top_z=grille_top, end_z=grille_top, round=14.0, proud=0.02,
                     uprights=21, bars=tuple((v, 0.005) for v in (-0.5, 0.0, 0.5)), recess=0.04)
+    if material == 'plastic' and choices.body == 'hatchback':      # an economy car's grille is moulded black, not plated
+        grille = replace(grille, finish='trim', surround='plastic', uprights=0, half_width=0.43 * half, recess=0.03,
+                         bars=tuple((v, 0.007) for v in (-0.66, -0.33, 0.0, 0.33, 0.66)))
     if form.ridge:                          # the grille steps up to meet the ridge
         grille = replace(grille, top_z=grille_top - 0.03, end_z=grille_top - 0.03, peak=0.74 * half * form.ridge,
                          peak_rise=0.03)
@@ -575,10 +614,14 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         grille=grille, cladding=cladding, rack=rack,
         bright='plastic' if choices.modern else 'chrome',
         trim=Trim(plate_z=bumper_z['rear'] + _bar_top(bumper) + 0.085 if tailgate else None, exhaust_x=(0.3 * half,),
-                  rear_badge_x=0.42 * half if choices.modern and tailgate else 0.0),
-        swages=(_ascending([p for p in line if 0.1 < p[0] < length - 0.1]),) if crease else (),
+                  rear_badge_x=0.42 * half if choices.modern and tailgate else 0.0,
+                  badge_z=0.5 * (grille.foot_z + grille.top_z) if boxy else None),
+        # pressed in the side, so it ends where the wing comes down to it, as at a low nose
+        swages=tuple(filter(None, [_side_crease(line, crest, length)] if crease else [])),
         belt_z=belt, trace_offset=offset, colours=colours)
-    return seat_for_heads(modernise(spec, kinds, choices.year), sill, LOWEST_SEAT)
+    spec = modernise(spec, kinds, choices.year)
+    underside = at(spec.body.bottom, spec.interior.seats[0]) + 0.005        # the lowest a floor pan may lie
+    return seat_for_heads(spec, min(sill, underside), LOWEST_SEAT)
 
 
 def load(name: str, choices: Choices) -> Spec:
