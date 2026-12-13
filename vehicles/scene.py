@@ -189,7 +189,10 @@ def _principled(name: str, colour: RGBA, rough: float, metal: float = 0.0, coat:
     m.use_backface_culling = False
     if transmission > 0:
         # glass transmits: KHR_materials_transmission in the export, drawn as glass over the opaque picture by the engine.
-        # EEVEE shows what is behind it only by tracing, and each pane is one thin sheet.
+        # Each pane is one sheet, so it is thin walled, as glTF has transmission with no volume: a sheet taken for the face
+        # of a block of glass mirrors the dash at a driver who looks through a raked windshield. EEVEE shows what is behind
+        # it only by tracing.
+        b.inputs['Thin Wall'].default_value = True
         b.inputs['IOR'].default_value = 1.5
         m.use_raytrace_refraction = True
         m.thickness_mode = 'SLAB'

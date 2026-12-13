@@ -18,7 +18,7 @@ from types import ModuleType
 
 import numpy as np
 
-from vehicles import levels
+from vehicles import fit, levels
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
 from vehicles.roundness import flat
@@ -705,6 +705,7 @@ def measure(car, early: list[str]) -> dict:
                                      for p in ob.data.polygons)
     found['door_tops'], found['broken_posts'], found['sheets'] = _pillar_faults(car, tree_of, cast)
     found['short_frames'], found['open_panels'], found['door_clashes'], found['bay_glass'] = _door_faults(car, graph)
+    found['fit'] = fit.measure(car, graph)
     found['ledges'] = _ledges(car)
     found['thick_doors'] = _thick_doors(car, graph)
     found['bridged_lines'], found['handles_off'] = _shut_lines(car), _handles_off(car)
@@ -1153,6 +1154,8 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
         check('back window narrows upward', all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths],
               'Cabin.backlight and back_corner')
     out += judge_clearances(found)
+    if 'fit' in found:
+        out += [Finding(*fault) for fault in fit.faults(found['fit'])]
     if 'tailgate' in found:
         out += judge_tailgate(found['tailgate'])
     if 'size' in found:
