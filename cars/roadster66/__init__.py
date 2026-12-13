@@ -69,7 +69,7 @@ BODY = Body(
 )
 
 WHEELS = Wheels(
-    front_s=P.s(217), rear_s=P.s(806), axle_z=P.z(653), radius=0.353, track=0.69, width=0.19, whitewall=None, hubcap='wire',
+    front_s=P.s(217), rear_s=P.s(806), axle_z=P.z(653), radius=0.353, track=0.665, width=0.19, whitewall=None, hubcap='wire',
     wheelhouse_lift=P.m(4),
     front_arch=P.line([(119, 700), (120, 660), (125, 615), (140, 581), (167, 553), (200, 546), (233, 547), (268, 558), (293, 580),
                        (313, 613), (323, 648), (330, 700)]),

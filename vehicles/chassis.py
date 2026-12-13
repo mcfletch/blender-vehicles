@@ -13,6 +13,7 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+from vehicles.axles import axle
 from vehicles.parts import rotation_to
 from vehicles.profile import at
 from vehicles.scene import Build
@@ -78,11 +79,21 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     for k, (a, b) in enumerate(zip(elbows, elbows[1:])):
         pipe('exhaust%d' % k, a, b, 0.028, steel)
     pipe('muffler', hung(w.rear_s - 1.0, 0.22, 0.04), hung(w.rear_s - 0.55, 0.22, 0.04), 0.07, steel)
-    pipe('shaft', hung(w.front_s + 0.6, 0.0, 0.03), hung(w.rear_s, 0.0, 0.03), 0.035, dark)
-    for axle, s in (('front', w.front_s), ('rear', w.rear_s)):
-        reach = w.track - 0.5 * w.width
-        pipe('axle.' + axle, hung(s, -reach, 0.02), hung(s, reach, 0.02), 0.035, dark)
-    block('differential', w.rear_s, 0.0, (0.24, 0.22, 0.09))
+    lines = {end: axle(w, belly(s)) for end, s in (('front', w.front_s), ('rear', w.rear_s))}
+    pipe('shaft', hung(w.front_s + 0.6, 0.0, 0.03), Vector((0.0, car.y(w.rear_s), lines['rear'].z)), 0.035, dark)
+    for end, s in (('front', w.front_s), ('rear', w.rear_s)):
+        line = lines[end]
+        pipe('axle.' + end, Vector((-line.reach, car.y(s), line.z)), Vector((line.reach, car.y(s), line.z)), 0.045, dark)
+        if line.strut_top is not None:
+            for side, label in ((-1, 'left'), (1, 'right')):
+                x = side * (line.reach - 0.14)
+                pipe('strut.%s.%s' % (end, label), Vector((x, car.y(s), line.z)), Vector((x, car.y(s), line.strut_top)),
+                     0.04, dark)
+    if lines['rear'].strut_top is None:
+        block('differential', w.rear_s, 0.0, (0.24, 0.22, 0.09))
+    else:
+        parts.append(box(car, car.name('chassis', 'differential'), (0.0, car.y(w.rear_s), lines['rear'].z), (0.24, 0.22, 0.18),
+                         dark, bevel=0.0))
     block('sump', w.front_s + 0.15, 0.0, (0.34, 0.5, 0.08))
     block('tank', min(w.rear_s + 0.5, length - 0.45), -0.18, (0.55, 0.36, 0.07))
     for side, label in ((-1, 'left'), (1, 'right')):

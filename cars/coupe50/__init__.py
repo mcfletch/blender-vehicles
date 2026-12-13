@@ -56,7 +56,7 @@ BODY = Body(
 )
 
 WHEELS = Wheels(
-    front_s=P.s(218), rear_s=P.s(798), axle_z=P.z(627), radius=0.34, track=0.66, wheelhouse_lift=P.m(4),
+    front_s=P.s(218), rear_s=P.s(798), axle_z=P.z(627), radius=0.34, track=0.62, wheelhouse_lift=P.m(4),
     # the front opening is half a teardrop: a long low slope up from behind the bumper to its crown and a steep fall behind the tyre
     front_arch=P.line([(118, 680), (119, 618), (126, 598), (140, 572), (160, 550), (185, 537), (215, 531), (245, 534), (268, 543),
                        (286, 558), (299, 580), (306, 605), (309, 630), (310, 680)]),
