@@ -481,6 +481,8 @@ class Spec:
     #: Ribs pressed into each side and painted with it, each a line on the side view, parted at the doors' shut lines.
     swages: Sequence[Sequence[Point]] = ()
     colours: dict[str, RGBA] = field(default_factory=dict)
+    #: How far behind the reference side picture's ``nose_px`` the body's own nose is, where a trace is measured from a bumper.
+    trace_offset: float = 0.0
     #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.
     finishes: dict[str, dict[str, float]] = field(default_factory=dict)
     #: The coarser levels, in decreasing detail, and the share of the window's height each level is drawn from, finest first.

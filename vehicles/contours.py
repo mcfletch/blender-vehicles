@@ -11,7 +11,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from scipy import ndimage
 
 __all__ = ['CLOSED_LINES', 'LINES', 'Line', 'TOP_LINES', 'edges', 'lines_for', 'measure']
 
@@ -42,12 +41,16 @@ class Line:
 
 def edges(picture: np.ndarray, threshold: float = 0.04) -> np.ndarray:
     """Where ``picture``, ``(height, width, channels)`` of 0 to 1, changes sharply."""
+    from scipy import ndimage  # not in Blender's Python, which reads this module for its line names
+
     steps = [np.hypot(ndimage.sobel(picture[..., k], 0), ndimage.sobel(picture[..., k], 1)) / 4.0 for k in range(picture.shape[2])]
     return np.max(steps, axis=0) > threshold
 
 
 def measure(render: np.ndarray, lines: Mapping[str, Sequence[tuple[float, float]]]) -> dict[str, Line]:
     """Each of ``lines``, polylines of ``(px, py)``, measured against the edges of ``render``."""
+    from scipy import ndimage
+
     distance = ndimage.distance_transform_edt(~edges(render))
     out = {}
     for name, points in lines.items():

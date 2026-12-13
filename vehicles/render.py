@@ -350,7 +350,7 @@ def _edges(car: Build, path: str, references: str, d: dict) -> str:
     cam = _camera(car, 'cam.side')
     cam.data.type, cam.data.ortho_scale = 'ORTHO', max(width, height) * mpp
     cam.data.sensor_fit = 'AUTO'
-    cam.location = Vector((-10.0, car.y((width / 2 - d['nose_px']) * mpp), (d['ground_py'] - height / 2) * mpp))
+    cam.location = Vector((-10.0, car.y((width / 2 - d['nose_px']) * mpp - car.spec.trace_offset), (d['ground_py'] - height / 2) * mpp))
     cam.rotation_euler = (math.pi / 2, 0.0, -math.pi / 2)
     scene.camera = cam
     engine = scene.render.engine

@@ -41,6 +41,14 @@ available (Haiku), with a brief that names the car and the skill and nothing
 more. What a builder gets wrong for want of being told goes into the skill, a
 library check or a library part.
 
+## Derived and hand-drawn cars
+
+A saloon, coupe, hatchback or estate is derived: `vehicles.derive` turns the
+traced side view and a `Choices` into the whole `Spec`, and
+`vehicles.standard` gives it lamps and a fuel flap, so its module holds no
+geometry. Fix a fault in such a car in the derivation, with a test, and every
+derived car has the fix. Vans and open cars are drawn by hand.
+
 ## Running several at once
 
 - Library jobs run one at a time, each in a worktree of its own, and are merged

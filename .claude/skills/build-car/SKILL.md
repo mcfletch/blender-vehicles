@@ -46,7 +46,32 @@ full run is two minutes, more on a busy machine), and wait for it. Never start a
 second copy while one is running. Do not end your turn while anything you started
 is still running.
 
-## Steps
+## Which route
+
+A saloon, coupe, hatchback or estate is **derived**: you trace its side picture
+and state a few choices, and the library draws the rest. Use this route. A car
+copied and drawn by hand (`--from`, steps 1 to 5 below) is for vans, open cars
+and shapes the derivation cannot make.
+
+### A derived car
+
+1. `$PY tools/new_car.py <name>` writes `cars/<name>/`. Names are what it is and
+   its year: `hatch79`, `cab58`. The design is original: no maker's name or badge.
+2. Get the pictures, as step 2 under Steps says, and write the hallmarks into the
+   module's docstring.
+3. Trace `references/<name>/contours.json`, as step 3 says. Beyond the named
+   lines, take care that:
+   - `front bumper` and `rear bumper` run along each bumper's top or down its
+     face, and reach its outermost point;
+   - `nose` and `tail` follow the body behind the bumper, not the bumper;
+   - `deck` is the slope from the roof to the tail on a hatchback or estate.
+4. State `SIZE` and `CHOICES` in the module. Add no other numbers.
+5. Run the gate as steps 6 to 9 say. A failing `line:` check means that line is
+   traced wrong: look at `contours.jpg` and correct the trace. Any other failure
+   is the library's: report it, do not work round it.
+6. Commit and report, as steps 10 and Report say.
+
+## Steps (a car drawn by hand)
 
 1. Start from the car nearest in shape:
    `$PY tools/new_car.py <name> --from <car>`. Names are what it is and its
