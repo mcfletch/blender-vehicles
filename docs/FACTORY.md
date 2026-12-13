@@ -5,7 +5,8 @@ first two cars got wrong and what catches it now, and what is still missing.
 
 ## Roles
 
-A modeller takes one car, following `.claude/skills/build-car/SKILL.md`. There
+A modeller takes one car, following `.claude/skills/build-car/SKILL.md`, and
+checks its trace with `tools/trace.py` before building. There
 are two kinds of job, by what the roster says the car needs.
 
 A car the library can already build - the modeller writes only `cars/<name>/`
