@@ -109,10 +109,11 @@ nothing; `--all` takes every car, three at once.
   height of the cab door's, or an open sliding door not held by its arms on
   their tracks at two heights or more;
 - a door or pillar that is not solid: a door stopping short of the foot of its
-  window, the pillar between two doors broken anywhere from floor to roof, or a
+  window anywhere from its front edge to its rear, the pillar between two doors broken anywhere from floor to roof, or a
   pillar that is a sheet;
 - anything but the undercarriage, a wheel or dark underside seen from below,
   or an undercarriage over 500 triangles (`vehicles/chassis.py`);
+- roof lining in the headliner's cloth below the belt;
 - anything within 14 cm of the middle of the driver's head, which is where the
   cutaway's figure has it, with a folding top stowed, raised or between; and
   undercarriage reaching more than 8 cm under the body's bottom line beyond the
@@ -158,6 +159,9 @@ at their top.
 | An open recess in the deck with the top up, or its lid showing with the top down | a stowage well with nothing over it, or a lid dropped no lower than the well's floor | the well and lid checks |
 | Seat corners standing out through a soft top | bucket seats sized for a closed cabin | the seats check |
 | A game opens the file with the soft top up | new shape keys start at full weight | `tests/test_build.py` |
+| A hole at the foot of the windshield, ahead of the front window | the top of a door ran only as far as its window | the door-top check, at both ends of each door |
+| A pale sliver of headliner beside the end of the dash | the lining copied the greenhouse's skirt below the belt | the headliner check |
+| Saw teeth in the paint under the nose and tail | the underside's material given face by face | `tests/test_build.py` |
 | A wheel showing through the load floor | the wheel box sized from an opening the tyre stands above | the underside-through-the-tailgate check |
 | A chassis rail standing above the cabin floor | the rail's height taken from the body's bottom line behind the cabin | the underside-through-the-tailgate check |
 | A door whose origin is at the world's origin in the file | its pivot read before the scene was updated | `tests/test_build.py` |

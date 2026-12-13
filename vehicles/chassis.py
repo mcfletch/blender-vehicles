@@ -7,6 +7,9 @@ the body round it take the same dark material.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -19,6 +22,9 @@ __all__ = ['chassis']
 
 #: The sides of a pipe or a shaft.
 SIDES = 6
+
+#: The share of an edge near its end within which the underside's edge goes through that end.
+SNAP = 0.25
 
 
 def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
@@ -83,10 +89,47 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
         block('rail.' + label, 0.5 * (w.front_s + w.rear_s), side * (between - 0.06), (0.07, w.rear_s - w.front_s, 0.045))
 
     body.data.materials.append(dark)
-    slot = len(body.data.materials) - 1
-    for face in body.data.polygons:
-        s = min(max(spec.nose_y - face.center.y, 0.0), length)
-        overhang = not first <= s <= last                          # where the body rolls up to meet a bumper
-        if face.normal.z < (-0.4 if overhang else -0.6) and face.center.z < w.axle_z + 0.2:
-            face.material_index = slot
+
+    def overhang(co: Vector) -> bool:
+        """Whether ``co`` is past the ends of the pan, where the body rolls up to meet a bumper."""
+        return not first <= min(max(spec.nose_y - co.y, 0.0), length) <= last
+
+    def lit(co: Vector, normal: Vector) -> float:
+        """Below 0 where the body is part of the underside: facing down, and no higher than a little over the axles."""
+        return max(normal.z + (0.4 if overhang(co) else 0.6), co.z - (w.axle_z + 0.2))
+
+    # the edge of the dark is in view under the ends, so the faces it crosses there are divided along it
+    _split_where(body.data, lit, len(body.data.materials) - 1, overhang)
     return parts
+
+
+def _split_where(mesh: bpy.types.Mesh, value: Callable[[Vector, Vector], float], slot: int,
+                 divide: Callable[[Vector], bool]) -> None:
+    """Give the material ``slot`` to the part of ``mesh`` where ``value``, of a point and the surface's normal there, is below 0.
+    Where ``divide`` holds of both ends of an edge ``value`` changes sign along, the faces are divided along the line, so the
+    material's edge runs smoothly over them; elsewhere a face takes the material of most of it."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.normal_update()
+    values = {v: value(v.co, v.normal) for v in bm.verts}
+    for edge in list(bm.edges):
+        a, b = edge.verts
+        if values[a] * values[b] >= 0 or not (divide(a.co) and divide(b.co)):
+            continue
+        share = values[a] / (values[a] - values[b])
+        if min(share, 1.0 - share) < SNAP:          # near enough an end that the line goes through it
+            values[a if share < 0.5 else b] = 0.0
+            continue
+        _new, vert = bmesh.utils.edge_split(edge, a, share)
+        values[vert] = 0.0
+    for face in list(bm.faces):
+        on = [v for v in face.verts if values[v] == 0.0]
+        if len(on) == 2 and any(values[v] < 0 for v in face.verts) and any(values[v] > 0 for v in face.verts) \
+                and bm.edges.get(on) is None:
+            _face, loop = bmesh.utils.face_split(face, *on)
+            loop.edge.smooth = True
+    for face in bm.faces:
+        if sum(values[v] for v in face.verts) < 0:
+            face.material_index = slot
+    bm.to_mesh(mesh)
+    bm.free()

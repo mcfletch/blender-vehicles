@@ -567,7 +567,8 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
 
     Each vertex moves by ``depth`` at most, so the lining stays inside the shell
     even along the crown, where the shell's slices close to a ridge of thin faces
-    whose normals a mitred offset (a solidify) would turn into spikes.
+    whose normals a mitred offset (a solidify) would turn into spikes. Above the
+    belt it wears the headliner's cloth, below it the trim of the door cards.
     """
     bm = bmesh.new()
     bm.from_mesh(shell.data)
@@ -586,23 +587,16 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
     bm.to_mesh(me)
     bm.free()
     me.materials.clear()
-    me.materials.append(car.mat['headliner'])
-    me.materials.append(car.mat['paint'])
-    me.materials.append(car.mat['interior'])
+    for material in ('headliner', 'interior', 'paint'):
+        me.materials.append(car.mat[material])
     bay = car.spec.bay
-    # behind the seats of a car with a tailgate, the wall below the belt is in view from the tail and is trimmed
-    trimmed = car.spec.interior.seats[-1] if d.tailgate is not None and bay is None else math.inf
-    for p in me.polygons:        # a load bay's walls and roof are bare paint
-        s = car.spec.nose_y - p.center.y
-        if not closed:
-            p.material_index = 0
-        elif bay is not None and s > bay.bulkhead_s:
-            p.material_index = 1
-        elif s > trimmed and p.center.z < car.spec.cabin.foot_z and p.material_index == 0:
+    for p in me.polygons:        # below the belt the wall is trimmed; a load bay's walls and roof are bare paint
+        if closed and bay is not None and car.spec.nose_y - p.center.y > bay.bulkhead_s:
             p.material_index = 2
-    if not closed:
+        else:
+            p.material_index = int(p.center.z < car.spec.cabin.foot_z - 0.005)
+    if bay is None:
         me.materials.pop(index=2)
-        me.materials.pop(index=1)
     ob = car.link(bpy.data.objects.new(car.name('headliner'), me))
     ob.matrix_world = shell.matrix_world
     return ob
