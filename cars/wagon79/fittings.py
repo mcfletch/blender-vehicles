@@ -8,7 +8,7 @@ import numpy as np
 from cars.wagon79 import PICTURE as P
 from cars.wagon79 import SPEC
 from vehicles.greenhouse import Greenhouse
-from vehicles.parts import dome, lathe, rotation_to, spear, tube
+from vehicles.parts import dome, fuel_flap, lathe, rotation_to, spear, tube
 from vehicles.scene import Build
 from vehicles.solids import box
 from vehicles.surface import face
@@ -62,9 +62,7 @@ def fittings(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
             marker.data.materials[0] = car.mat[lens]
         for axle, arch in (('front', SPEC.wheels.front_arch), ('rear', SPEC.wheels.rear_arch)):
             spear(car, body, car.name('arch', axle, label), side, [(s, z_arch + 0.022) for s, z_arch in arch], radius=0.01)
-        flap = [P.point(px, py) for px, py in ((797, 483), (830, 483), (830, 505), (797, 505), (797, 483))]
-        flap_line = spear(car, body, car.name('flap', label), side, flap, radius=0.003)
-        flap_line.data.materials[0] = car.mat['dark']
+    fuel_flap(car, body, [P.point(px, py) for px, py in ((797, 483), (830, 483), (830, 505), (797, 505), (797, 483))])
     _vent_posts(car)
     _keyhole(car)
     return []

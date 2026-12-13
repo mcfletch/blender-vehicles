@@ -6,6 +6,43 @@ steering wheel that turn on their own nodes, a full interior with a glowing
 instrument cluster at the finest level, and a `vehicle` manifest in the root
 node's extras naming what a game drives.
 
+## The cars
+
+Every car is a glTF 2.0 binary (`.glb`), CC0, left-hand drive, with the cabin,
+dash and underside modelled. Its manifest names the wheels, doors, steering
+wheel, lamps, gauge needles and the paint material, so a game can turn, open,
+light and repaint them.
+
+Triangles are what the whole car draws at each level of detail. The levels
+change as the car's height on screen falls below a quarter of the window, then
+8% and 2.5%; the last one has no cabin.
+
+The pictures are ray-traced (Cycles) renders.
+
+<!-- cars: written by tools/showcase.py -->
+| Picture | Car | Length × width × height, m | LODs | Triangles, near to far | glB | Seats and moving parts |
+| --- | --- | --- | --- | --- | --- | --- |
+| <img src="docs/cars/cargovan75.jpg" width="320" alt="cargovan75"> | a mid-1970s European cab-forward cargo van with a blind load bay<br>`cargovan75` | 3.94 × 2.15 × 2.15<br>wheelbase 2.42 | 4 | 352k<br>77k<br>21k<br>6.6k | 13 MB<br>33 materials<br>2 textures | 5 doors (1 sliding), 2 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/coupe50.jpg" width="320" alt="coupe50"> | a 1950s two-tone hardtop coupe<br>`coupe50` | 3.95 × 1.80 × 1.58<br>wheelbase 2.41 | 4 | 309k<br>69k<br>18k<br>4.9k | 11 MB<br>29 materials<br>2 textures | 2 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/fullvan75.jpg" width="320" alt="fullvan75"> | a mid-1970s American full-size cargo van with a blind load bay<br>`fullvan75` | 4.75 × 2.24 × 2.15<br>wheelbase 3.14 | 4 | 338k<br>76k<br>20k<br>6.5k | 13 MB<br>33 materials<br>2 textures | 5 doors (1 sliding), 2 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/muscle68.jpg" width="320" alt="muscle68"> | a late-1960s two-door fastback<br>`muscle68` | 4.78 × 2.09 × 1.36<br>wheelbase 2.74 | 4 | 326k<br>73k<br>19k<br>5.2k | 12 MB<br>34 materials<br>2 textures | 2 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/roadster66.jpg" width="320" alt="roadster66"> | a 1960s two-seat open sports car<br>`roadster66` | 3.51 × 1.75 × 1.33<br>wheelbase 2.24 | 4 | 261k<br>62k<br>18k<br>5.9k | 10 MB<br>29 materials<br>2 textures | 2 doors, 2 seats, 4 wheels, steering wheel, 4 dials, soft top |
+| <img src="docs/cars/wagon79.jpg" width="320" alt="wagon79"> | a late-1970s full-size four-door estate wagon with woodgrain sides<br>`wagon79` | 4.86 × 2.15 × 1.61<br>wheelbase 2.95 | 4 | 416k<br>87k<br>23k<br>7.9k | 15 MB<br>34 materials<br>3 textures | 4 doors, tailgate, 4 seats, 4 wheels, steering wheel, 3 dials |
+<!-- cars: end -->
+
+## Sitting in a car
+
+Each place in a car is a node carrying
+[`OMI_seat`](https://github.com/omigroup/gltf-extensions/tree/main/extensions/2.0/OMI_seat),
+named `<prefix>.seat.driver`, `.seat.front_passenger` and, in a car with a second
+row, `.seat.rear_left` and `.seat.rear_right`. The node sits where the hips go.
+Its `back`, `knee` and `foot` points, in metres from the node, say where the rest
+of the avatar goes, facing from `back` to `knee`, and `angle` is between the
+spine and that line. The points fit an adult with a 0.45 m thigh and lower leg.
+
+`OMI_seat` does not say which seat drives, so the manifest's `seats` lists each
+node with its `role` and the `door` it is reached by.
+
 ## Licences
 
 The scripts use Blender's Python API and are GPL-3.0-or-later (`LICENSE`), like

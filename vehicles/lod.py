@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 import bpy
 from mathutils import Matrix, Vector
 
-from vehicles import glb
+from vehicles import glb, seats
 from vehicles.convertible import soft_top
 from vehicles.interior import driver_eye, steering_axis
 from vehicles.levels import GROUP_LEVELS, GROUP_TOLERANCE, drawn_at, held, proud, scheduled, segments
@@ -283,6 +283,7 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
         for node in document.get('nodes', []):
             if node.get('name') == spec.prefix:
                 node.setdefault('extras', {})['vehicle'] = manifest(car, found)
+        seats.annotate(document, spec.prefix, seats.places(spec.interior), lambda x, s, z: _gl((x, car.y(s), z)))
 
     glb.rewrite(path, change)
     return counts

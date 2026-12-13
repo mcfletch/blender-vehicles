@@ -16,6 +16,7 @@ import pytest
 
 from vehicles import glb
 from vehicles.checks import judge
+from vehicles.levels import SPENT
 
 pytestmark = pytest.mark.blender
 
@@ -39,11 +40,11 @@ def exported(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, dict]:
     return report, document
 
 
-def test_every_level_of_every_group_has_fewer_triangles_than_the_one_before(exported: tuple[dict, dict]) -> None:
+def test_every_level_of_every_group_is_lighter_than_the_one_before_until_little_is_left(exported: tuple[dict, dict]) -> None:
     report, _document = exported
     for group, counts in report['triangles'].items():
         assert len(counts) >= (1 if group.startswith('needle.') else 2), group     # a needle is a few triangles at any distance
-        assert all(b < a for a, b in zip(counts, counts[1:])), (group, counts)
+        assert all(b < a or b == a <= SPENT for a, b in zip(counts, counts[1:])), (group, counts)
 
 
 def test_each_carrier_names_its_coarser_levels_and_a_coverage_for_each(exported: tuple[dict, dict]) -> None:

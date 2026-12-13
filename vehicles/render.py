@@ -8,8 +8,10 @@ import os
 from collections.abc import Iterator
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
+from vehicles import framing
 from vehicles.convertible import set_top
 from vehicles.lod import groups
 from vehicles.openings import motion, pose
@@ -91,6 +93,13 @@ def _height(spec) -> float:
     return max(z for _s, z in spec.cabin.roof_line)
 
 
+def _corners(target: Vector) -> np.ndarray:
+    """The corners of the boxes round everything that is rendered, from ``target``."""
+    bpy.context.view_layer.update()
+    return np.array([ob.matrix_world @ Vector(corner) - target for ob in bpy.context.scene.collection.all_objects
+                     if ob.type in ('MESH', 'CURVE') and not ob.hide_render for corner in ob.bound_box])
+
+
 def render_views(car: Build, directory: str, references: str | None = None, size: int = 1024) -> list[str]:
     """Render the car's views into ``directory`` and return their paths.
 
@@ -140,11 +149,12 @@ def render_views(car: Build, directory: str, references: str | None = None, size
             _aim(cam, eye, eye + Vector((0.0, 1.0, -0.12)))
         else:
             d = Vector(direction).normalized()
-            distance = reach * lens / 18.0 * (0.6 if name in ('front', 'rear') else 1.0)
-            if name in ('front', 'rear'):
-                distance = max(distance, 1.25 * top * lens / 36.0)       # a tall body is framed by its height
+            if name.endswith('34'):
+                distance = framing.distance(_corners(middle), direction, lens)
             elif name == 'top':
-                distance += max(0.0, top - 1.45)
+                distance = reach * lens / 18.0 + max(0.0, top - 1.45)
+            else:
+                distance = max(0.6 * reach * lens / 18.0, 1.25 * top * lens / 36.0)      # a tall body is framed by its height
             _aim(cam, middle + d * distance, middle)
         scene.camera = cam
         _shoot(os.path.join(directory, name + '.png'))

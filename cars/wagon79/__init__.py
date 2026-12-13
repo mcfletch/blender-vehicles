@@ -107,7 +107,7 @@ SPEC = Spec(
             hinge_s=P.s(551), handle=P.line([(700, 498), (718, 498), (735, 498)]),
         ),
     ),
-    interior=Interior(upholstery='vinyl', headrests=True, wheel_style='classic',
+    interior=Interior(upholstery='vinyl', headrests=True, wheel_style='padded',
                       span=(P.s(388) - 0.38, P.s(955)), cut_top=1.02, half_width=0.84, seats=(P.s(505), P.s(665)), dash_s=P.s(388),
                       dash_z=P.z(490), wheel_s=P.s(505) - 0.21, wheel_z=P.z(499), floor_z=0.34, seat_height=0.16,
                       eye_height=0.74, seat_style='bench', shifter='column', pedals=2, wheel_radius=0.20,

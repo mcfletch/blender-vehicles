@@ -31,6 +31,11 @@ def test_a_level_no_lighter_than_the_one_before_is_found() -> None:
     assert _failed({**SOUND, 'door.left': [20_000, 4_000, 4_000, 400]}) == ['each level of detail is lighter than the one before']
 
 
+def test_a_group_already_a_few_hundred_triangles_may_stay_as_it_is() -> None:
+    assert _failed({**SOUND, 'door.left': [20_000, 400, 165, 165]}) == []
+    assert _failed({**SOUND, 'door.left': [20_000, 400, 165, 166]}) == ['each level of detail is lighter than the one before']
+
+
 def test_a_car_over_a_distances_budget_is_found() -> None:
     heavy = {**SOUND, 'body': [200_000, 40_000, 9_000, BUDGETS[3]]}
     assert _failed(heavy) == ['the car is light enough at the furthest distance']

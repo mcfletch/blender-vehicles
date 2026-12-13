@@ -18,6 +18,10 @@ works in a git worktree on a branch of its own, `factory/<name>`, and commits
 there. The lead merges it and checks every car (`tools/check.py --all`) before
 the next library job starts.
 
+When a car is merged, the lead renders its picture and runs `tools/showcase.py`,
+which writes the README's table; `tests/test_showcase.py` fails while a car is
+missing from it.
+
 A reviewer who did not build the car (`.claude/agents/car-reviewer.md`) then
 answers a fixed set of questions from its pictures, numbered on contact sheets
 by `tools/review.py`. A lead reads the answers and the pictures, turns each new
@@ -26,6 +30,16 @@ fault into a check or a library part, and merges.
 A modeller's own reading of its pictures is not acceptance. In one trial a small
 model reported nothing failing on a car with both headlamps buried in the nose
 and two tail lamps hanging off the sides.
+
+## Who builds
+
+A car job is meant to be within reach of a small model, down to one run locally,
+so that a game driven by a local model can make a vehicle it is missing from
+this repository and the `build-car` skill, often with pictures of the car it
+wants. Car jobs run on the smallest model
+available (Haiku), with a brief that names the car and the skill and nothing
+more. What a builder gets wrong for want of being told goes into the skill, a
+library check or a library part.
 
 ## Running several at once
 
@@ -47,8 +61,8 @@ list below. `--quick` judges the same list without rendering the pictures, in
 about 15 seconds against 100; `--view <picture>` renders one picture and judges
 nothing; `--all` takes every car, three at once.
 
-- a level of detail missing from any group, one no lighter than the one
-  before, or more triangles than the budget at any distance
+- a level of detail missing from any group, one heavier than the one before
+  (or, above 500 triangles, no lighter), or more triangles than the budget at any distance
   (`vehicles/levels.py`): 450,000 near, 90,000 middle, 25,000 far and 8,000 at
   the furthest, where the cabin is not drawn;
 - a coarser level that does not look like the full car: more than 1%, 1.5% or

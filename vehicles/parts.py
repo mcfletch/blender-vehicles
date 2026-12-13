@@ -19,7 +19,7 @@ from vehicles.spec import Scoop
 from vehicles.surface import body_half_width, raked, tumble
 
 __all__ = [
-    'arch_lip', 'bumper', 'dome', 'grille', 'hood_scoop', 'lamp',
+    'arch_lip', 'bumper', 'dome', 'fuel_flap', 'grille', 'hood_scoop', 'lamp',
     'lathe', 'onto_body', 'rotation_to', 'side_mirror', 'spear', 'tube', 'wheel',
 ]
 
@@ -305,6 +305,13 @@ def onto_body(car: Build, body: bpy.types.Object, points: Sequence[Point], side:
 def spear(car: Build, body: bpy.types.Object, name: str, side: int, points: Sequence[Point], radius: float = 0.008) -> bpy.types.Object:
     """A thin chrome strip along the side through ``points``, ``(s, z)``, standing a little proud of the paint."""
     return tube(car, name, onto_body(car, body, along(points, 24), side, 0.006), radius, car.mat['chrome'])
+
+
+def fuel_flap(car: Build, body: bpy.types.Object, outline: Sequence[Point]) -> bpy.types.Object:
+    """The fuel filler's flap, a dark shut line round ``outline``, ``(s, z)``, on the driver's side. A car has one."""
+    line = spear(car, body, car.name('flap', 'left'), -1, outline, radius=0.003)
+    line.data.materials[0] = car.mat['dark']
+    return line
 
 
 def grille(car: Build) -> list[bpy.types.Object]:

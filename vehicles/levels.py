@@ -33,6 +33,8 @@ GROUP_LEVELS: dict[str, tuple[int | None, float | None]] = {
 #: The distances, nearest first, and the most triangles a whole car may draw at each.
 DISTANCES = ('near', 'middle', 'far', 'furthest')
 BUDGETS = (450_000, 90_000, 25_000, 8_000)
+#: A group's level of this many triangles or fewer may be drawn at the next level too, having nothing left to give up.
+SPENT = 500
 
 
 #: The most of the car's picture that may depart from the full car's at each coarser level, nearest first, and the largest
@@ -147,7 +149,8 @@ def faults(triangles: dict[str, list[int]], coverage: Sequence[float]) -> list[t
     levels = 1 + max(len(counts) for group, counts in triangles.items() if group == 'body')
     short = sorted(group for group, counts in triangles.items()
                    if len(counts) < (GROUP_LEVELS[group.split('.')[0]][0] or len(coverage)))
-    flat = sorted(group for group, counts in triangles.items() if any(b >= a for a, b in zip(counts, counts[1:])))
+    flat = sorted(group for group, counts in triangles.items()
+                  if any(b > a or (b == a and a > SPENT) for a, b in zip(counts, counts[1:])))
     out = [('every group has all its levels of detail', not short and levels > 1, ', '.join(short)),
            ('each level of detail is lighter than the one before', not flat, ', '.join(flat))]
     for name, total, budget in zip(DISTANCES, drawn(triangles, coverage), BUDGETS):
