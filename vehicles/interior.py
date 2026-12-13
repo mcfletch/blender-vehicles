@@ -52,13 +52,16 @@ def hollow(car: Build, body: bpy.types.Object) -> bpy.types.Object:
     # ahead of the windshield the body's top is the hood, which the cut stays under
     ahead = [min(at(car.spec.body.crown, s), at(car.spec.body.fender, s)) for s in np.linspace(s0, foot, 8)] if s0 < foot else []
     low = min([top, *(z - 0.04 for z in ahead)])
+    def room(name: str, front: float, back: float, roof: float) -> bpy.types.Object:
+        return box(car, name, (0.0, (car.y(front) + car.y(back)) / 2, 0.5 * (floor + roof)),
+                   (2 * inside.half_width, back - front, roof - floor), car.mat['interior'], bevel=0.06, hidden=True)
+
     if low < top:
-        outline = [(s0, floor), (s0, low), (foot, low), (foot, top), (s1, top), (s1, floor)]
-        c = side_prism(car, 'cut.cabin', outline, -inside.half_width, inside.half_width, car.mat['interior'])
-        c.hide_viewport = c.hide_render = True
+        # two rooms: the footwell under the hood, reaching back into the cabin, which is as high as cut_top
+        cut(car, body, room('cut.footwell', s0, foot + 0.15, low))
+        c = room('cut.cabin', foot, s1, top)
     else:
-        c = box(car, 'cut.cabin', (0.0, (car.y(s0) + car.y(s1)) / 2, 0.5 * (floor + top)),
-                (2 * inside.half_width, s1 - s0, top - floor), car.mat['interior'], bevel=0.06, hidden=True)
+        c = room('cut.cabin', s0, s1, top)
     cut(car, body, c)
     return c
 
