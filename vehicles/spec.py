@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from vehicles.profile import Point, Table
 
 __all__ = [
-    'BarnDoors', 'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'LoadBay', 'OpenTop',
+    'BarnDoors', 'Body', 'Bumper', 'Cabin', 'Cladding', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'LoadBay', 'OpenTop',
     'Rack', 'RearDoor', 'RearFender', 'Scoop', 'SlidingDoor', 'SoftTop', 'Spec', 'Tailgate', 'Trim', 'Wheels', 'Woodgrain',
 ]
 
@@ -123,7 +123,8 @@ class Wheels:
     rear_arch: Sequence[Point]
     width: float = 0.21
     whitewall: tuple[float, float] | None = (0.58, 0.84)   # the white band's inner and outer radius, as shares of ``radius``
-    hubcap: str = 'bowl'                # 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap; 'wire': spokes
+    #: 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap; 'wire': a wire wheel; 'alloy': six cast spokes
+    hubcap: str = 'bowl'
     wheelhouse_lift: float = 0.0166
     steer_degrees: float = 35.0
 
@@ -236,6 +237,17 @@ class Rack:
     half_width: float
     bars: Sequence[float] = ()
     height: float = 0.07
+    material: str = 'chrome'
+
+
+@dataclass
+class Cladding:
+    """Plastic cladding (:mod:`vehicles.cladding`): a flare ``width`` across round each wheel opening, and along each side
+    between them a band from the body's foot up to ``top_z``."""
+
+    top_z: float
+    width: float = 0.09
+    material: str = 'trim'
 
 
 @dataclass
@@ -332,6 +344,7 @@ class Interior:
     seat_height: float = 0.20           # the front cushion's base above the floor
     eye_height: float = 0.78            # the driver's eyes above the front cushion's top
     driver_x: float = -0.38             # left-hand drive
+    dash: str = 'paint'                 # the material of the dash and its glovebox
     seat_style: str = field(kw_only=True)           # 'bench' or 'bucket' in front; the rear is a bench
     bucket_width: float = 0.50          # across one bucket seat
     back_height: float = 0.62           # a front seat back from its foot to its top, under the headrest
@@ -417,6 +430,7 @@ class Grille:
     bars: Sequence[tuple[float, float]] = ((-0.5, 0.008), (0.0, 0.015), (0.5, 0.008))   # (height share, radius) of each bar
     recess: float = 0.0                 # how deep a mouth is cut into the nose for it; 0 hangs it on the nose
     finish: str = 'chrome'              # the material of the uprights and bars
+    surround: str = 'chrome'            # and of the collar and the bead round the opening
 
 
 @dataclass
@@ -478,6 +492,10 @@ class Spec:
     #: Chrome strips along each side, each a line on the side view, parted at the doors' shut lines.
     mouldings: Sequence[Sequence[Point]] = ()
     rack: Rack | None = None
+    cladding: Cladding | None = None
+    #: The material of the bright work: door handles, wiper arms, plate frames and lamp bezels.
+    bright: str = 'chrome'
+    mirror: str = 'round'               # the door mirrors: 'round' on a stalk, or 'box' housings
     bay: LoadBay | None = None
     #: Ribs pressed into each side and painted with it, each a line on the side view, parted at the doors' shut lines.
     swages: Sequence[Sequence[Point]] = ()

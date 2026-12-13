@@ -261,7 +261,8 @@ def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carrie
     s = leaf.hinge_s
     hinge = Vector((side * at(spec.body.half_width, s), car.y(s), spec.doors.hinge_z))
     _placed(car, door, hinge)
-    parts.append(tube(car, car.name('door', leaf.key, 'handle'), grip, 0.009, car.mat['chrome']))
+    parts.append(tube(car, car.name('door', leaf.key, 'handle'), grip, 0.009 if car.spec.bright == 'chrome' else 0.016,
+                      car.mat[car.spec.bright]))
     if leaf.key in ('left', 'right'):
         parts += side_mirror(car, leaf.key, side)
     for part in [*parts, *carried]:
@@ -299,7 +300,7 @@ def _barn_doors(car: Build, body: bpy.types.Object, carried: dict[str, list[bpy.
         if key == 'barn_right' and at_s is not None:
             y = car.y(at_s) - 0.02
             parts.append(tube(car, car.name('door', key, 'handle'), [(x - 0.04, y, barn.handle_z), (x + 0.04, y, barn.handle_z)],
-                              0.011, car.mat['chrome'], profile=True))
+                              0.011, car.mat[car.spec.bright], profile=True))
         for k, z in enumerate((barn.bottom_z + 0.14, spec.cabin.foot_z - 0.1)):        # the hinges' knuckles
             knuckle_s = face(spec.body, side * (barn.half_width + 0.012), z, tail=True)
             if knuckle_s is not None:

@@ -48,7 +48,7 @@ is still running.
 
 ## Which route
 
-A saloon, coupe, hatchback or estate is **derived** (a sport utility or a minivan
+A saloon, coupe, hatchback, estate or sport utility is **derived** (a minivan
 with a tailgate is an estate, and a small city car is a hatchback): you trace its side picture
 and state a few choices, and the library draws the rest. Use this route. A car
 copied and drawn by hand (`--from`, steps 1 to 5 below) is for vans, open cars
@@ -65,8 +65,34 @@ and shapes the derivation cannot make.
    - `front bumper` and `rear bumper` run along each bumper's top or down its
      face, and reach its outermost point;
    - `nose` and `tail` follow the body behind the bumper, not the bumper;
+   - `tail` on a car with a tailgate runs from the rear end of the roof down to
+     the bumper: the back window stands on this line;
+   - `front arch` and `rear arch` are the edge of the opening the tyre stands
+     in, the inner edge of any cladding round it;
+   - `sill` is the foot of the body's side, or of the cladding along it;
    - `deck` is the slope from the roof to the tail on a hatchback or estate.
-4. State `SIZE` and `CHOICES` in the module. Add no other numbers.
+4. State `SIZE` and `CHOICES` in the module. Add no other numbers. `SIZE`'s
+   height is to the roof panel; roof rails may stand up to 8 cm over it.
+
+   | Choice | Values | Left unsaid |
+   | --- | --- | --- |
+   | `body` | `saloon`, `coupe`, `hatchback`, `estate`, `utility` (a sport utility) | required |
+   | `doors`, `year`, `paint` | 2 or 4; the model year; `'#rrggbb'` | required |
+   | `headlamps` | `round`, `rectangular` | `round` |
+   | `tail_lamps` | `upright`, `wide` | `upright` |
+   | `bumpers` | `chrome`, `plastic` | chrome before 1975, then plastic |
+   | `gearbox` | `automatic`, `manual` | `automatic` |
+   | `dear`, `sporting` | leather; bucket seats and a sports wheel | off |
+   | `cladding` | flares round the wheels and a band along the sides | on for a `utility` |
+   | `rails` | roof rails | on for a `utility` |
+   | `wheels` | `bowl`, `dish`, `wire`, `alloy` | `alloy` on a utility from 1980; else `bowl` before 1975, then `dish` |
+   | `trim` | `'#rrggbb'` of the bumpers, cladding and rails | dark grey with cladding, else near black |
+
+   The year sets the rest. From 1985 a car has black handles and wipers, black
+   round the glass, box mirrors, a moulded dash, a grille of dark bars between
+   lamps level with it, deep moulded plastic bumpers and grey cloth; an estate's or a utility's
+   tail lamps (`upright`) stand tall from the bumper to the belt. Earlier cars
+   have chrome.
 5. Run the gate as steps 6 to 9 say. A failing `line:` check means that line is
    traced wrong: look at `contours.jpg` and correct the trace. Any other failure
    is the library's: report it, do not work round it. Where the car comes out

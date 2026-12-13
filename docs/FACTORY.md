@@ -43,8 +43,10 @@ library check or a library part.
 
 ## Derived and hand-drawn cars
 
-A saloon, coupe, hatchback or estate is derived: `vehicles.derive` turns the
-traced side view and a `Choices` into the whole `Spec`, and
+A saloon, coupe, hatchback, estate or sport utility is derived:
+`vehicles.derive` turns the traced side view and a `Choices` into the whole
+`Spec` (the body kind and the year choose the period's lamps, grille, bumpers,
+mirrors and trim, and a utility's cladding, rails and alloy wheels), and
 `vehicles.standard` gives it lamps and a fuel flap, so its module holds no
 geometry. Fix a fault in such a car in the derivation, with a test, and every
 derived car has the fix. Vans and open cars are drawn by hand.
@@ -204,7 +206,7 @@ to gain first: a lead adds that, then an agent builds the car.
 | `ev_super` | modern electric supercar | low, angular, wide, mid-cabin | creased flat facets (an exception to the rounding minimums), scissor or butterfly doors, air intakes |
 | `hatch79` | small hatchback | plain, upright, economical, two doors and a hatch | nothing |
 | `compact84` | small four-door saloon | the ordinary family car, square-shouldered, modest chrome or black trim | plastic bumpers and trim |
-| `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | wheel-arch cladding |
+| `suv90` | sport utility | tall, two-box, four doors, roof rails, high ground clearance | nothing: derived, body `utility` |
 | `minivan88` | minivan | one-box, tall glass, three rows of seats | glazing in a sliding door |
 | `cargovan75` | European cargo van | cab forward, short wheelbase, slab sided, blind load bay | built |
 | `fullvan75` | American full-size cargo van | long wheelbase, tall roof, short sloped nose, blind load bay | built |

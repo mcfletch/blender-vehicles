@@ -81,8 +81,8 @@ def _plate(car: Build, end: str, middle: float, y: float, z: float) -> list[bpy.
     """A number plate in a chrome frame."""
     half, high = 0.16, 0.055
     edge = [(-half, -high), (half, -high), (half, high), (-half, high)]
-    frame = tube(car, car.name('plate', end, 'frame'), [(middle + x, y, z + dz) for x, dz in edge], 0.007, car.mat['chrome'], profile=True,
-                 closed=True)
+    frame = tube(car, car.name('plate', end, 'frame'), [(middle + x, y, z + dz) for x, dz in edge], 0.007, car.mat[car.spec.bright],
+                 profile=True, closed=True)
     face = box(car, car.name('plate', end), (middle, y, z), (2 * half, 0.012, 2 * high), car.mat['whitewall'], bevel=0.003)
     return [frame, face]
 
@@ -117,6 +117,6 @@ def _wipers(car: Build, graph: bpy.types.Depsgraph) -> None:
     for side, pivot in (('left', -0.45), ('right', 0.12)):
         tip = pivot + 0.36
         tube(car, car.name('wiper', side, 'arm'), [on_glass(pivot, 0.03), on_glass(pivot + 0.12, 0.09), on_glass(pivot + 0.2, 0.13)],
-             0.006, car.mat['chrome'])
+             0.006, car.mat[car.spec.bright])
         tube(car, car.name('wiper', side, 'blade'), [on_glass(x, 0.13) for x in (tip - 0.34, tip - 0.17, tip)], 0.007,
              car.mat['rubber'])

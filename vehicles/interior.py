@@ -217,11 +217,11 @@ def _dash(car: Build) -> None:
     low = max(dz - 0.22, inside.floor_z + 0.385)       # a low car's dash is shallower, to leave the feet their room
     profile = [(cowl_s + 0.02, cowl_z - 0.015), (ds + 0.03, dz + 0.07), (ds + 0.06, dz + 0.05), (ds + 0.06, dz + 0.0),
                (ds + 0.04, max(dz - 0.16, low + 0.03)), (ds - 0.02, low), (cowl_s - 0.25, low)]
-    panel = side_prism(car, car.name('dash'), profile, -w, w, car.mat['paint'])
+    panel = side_prism(car, car.name('dash'), profile, -w, w, car.mat[inside.dash])
     panel.hide_viewport = panel.hide_render = False
     # the profile's front is the windshield's foot on the centre line; a wrapped windshield's foot runs back at its sides, so the
     # panel is kept inside the greenhouse, or it stands out through the cowl ahead of the glass
-    within = solid(car, Greenhouse(spec.cabin), 'cut.dash', profile[-1][1] - 0.1, car.mat['paint'])
+    within = solid(car, Greenhouse(spec.cabin), 'cut.dash', profile[-1][1] - 0.1, car.mat[inside.dash])
     apply_boolean(car, panel, within, 'INTERSECT')
     bpy.data.objects.remove(within, do_unlink=True)
     b = panel.modifiers.new('bevel', 'BEVEL')
@@ -247,11 +247,12 @@ def _dash(car: Build) -> None:
     # the passenger side: the glovebox door and the clock, the radio in the middle, knobs along the lower edge
     far = -math.copysign(1.0, x0)
     glove_x = far * max(abs(x0) + 0.04, 0.42)
-    _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.28, 0.012, 0.13), car.mat['paint'], bevel=0.006))
+    _tag(box(car, car.name('glovebox'), (glove_x, car.y(face_s + 0.004), dz - 0.06), (0.28, 0.012, 0.13), car.mat[inside.dash],
+             bevel=0.006))
     _tag(lathe(car, car.name('glovebox', 'button'), [(0.0, 0.012), (0.01, 0.011), (0.012, 0.0)], car.mat['chrome'], 16,
                location=(glove_x, car.y(face_s + 0.01), dz + 0.0), rotation=rot))
     _gauge(car, car.name('clock'), Vector((far * 0.205, car.y(face_s + 0.012), dz - 0.055)), 0.042, rot, out, ticks=12)
-    _tag(box(car, car.name('radio'), (0.0, car.y(face_s + 0.01), dz - 0.07), (0.26, 0.02, 0.07), car.mat['chrome'], bevel=0.006))
+    _tag(box(car, car.name('radio'), (0.0, car.y(face_s + 0.01), dz - 0.07), (0.26, 0.02, 0.07), car.mat[spec.bright], bevel=0.006))
     _tag(box(car, car.name('radio', 'dial'), (0.0, car.y(face_s + 0.021), dz - 0.07), (0.14, 0.004, 0.03), car.mat['gauge'], bevel=0.0))
     for k, x in enumerate((-0.1, 0.1)):
         _tag(_knob(car, car.name('radio', 'knob%d' % k), (x, car.y(face_s + 0.02), dz - 0.07), rot, 0.016))
@@ -259,7 +260,7 @@ def _dash(car: Build) -> None:
         if abs(x) > 0.15:
             _tag(_knob(car, car.name('knob%d' % k), (float(x), car.y(face_s + 0.01), dz - 0.15), rot, 0.013))
     # the heater controls: a chrome plate with three levers, under the radio
-    _tag(box(car, car.name('heater'), (0.0, car.y(face_s), dz - 0.16), (0.2, 0.01, 0.04), car.mat['chrome'], bevel=0.004))
+    _tag(box(car, car.name('heater'), (0.0, car.y(face_s), dz - 0.16), (0.2, 0.01, 0.04), car.mat[spec.bright], bevel=0.004))
     for k, x in enumerate((-0.06, 0.0, 0.06)):
         _tag(tube(car, car.name('heater', 'lever%d' % k), [(x, car.y(face_s + 0.005), dz - 0.16), (x, car.y(face_s + 0.035), dz - 0.15)],
                   0.004, car.mat['ivory']))
@@ -576,7 +577,7 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
     if closed:           # where a door takes the wall with it, the lining meets the skin round the opening
         for f in bm.faces:
             f.material_index = 0
-        lined(bm, depth, 1)
+        lined(bm, depth, 1, inset=0.008)         # inside the glass, and behind the paint's cut edge
     else:
         bm.normal_update()
         for v in bm.verts:

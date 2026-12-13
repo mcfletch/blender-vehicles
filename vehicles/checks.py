@@ -688,7 +688,8 @@ def measure(car, early: list[str]) -> dict:
         crest.append((s, max([h.z for h in hits if h is not None], default=0.0)))
     found['crest'] = crest
     belt = spec.cabin.foot_z
-    sides = shells + [tree_of(car.name('cabin'))]
+    posts = [tree_of(ob.name) for ob in car.collection.objects if ob.name.startswith(car.name('post')) and ob.name.endswith('left')]
+    sides = shells + posts + [tree_of(car.name('cabin'))]
     holes = []
     for k in range(int((spec.cabin.back_corner - spec.cabin.a_pillar[0][0]) / 0.05)):
         s = spec.cabin.a_pillar[0][0] + 0.05 * (k + 0.5)

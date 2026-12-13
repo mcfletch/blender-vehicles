@@ -38,6 +38,8 @@ MATERIALS: dict[str, dict[str, Any]] = {
     'canvas': dict(colour=(0.04, 0.036, 0.032, 1), rough=0.85),     # a convertible's soft top
     'plastic': dict(colour=(0.03, 0.03, 0.03, 1), rough=0.35),
     'ivory': dict(colour=(0.82, 0.78, 0.66, 1), rough=0.25),
+    'trim': dict(colour=(0.07, 0.075, 0.082, 1), rough=0.6),         # a modern car's moulded grey plastic
+    'alloy': dict(colour=(0.55, 0.56, 0.58, 1), rough=0.32, metal=1.0),
     'dial': dict(colour=(0.05, 0.05, 0.05, 1), rough=0.3),
     # the gauges' faces glow: their colour comes from the car's interior.gauge_colour
     'gauge': dict(colour=(0.08, 0.1, 0.09, 1), rough=0.3, emission=(0.62, 1.0, 0.78, 1), strength=3.0),
