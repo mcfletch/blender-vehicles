@@ -59,6 +59,14 @@ def test_a_roof_drawn_on_down_the_back_window_is_said() -> None:
     assert 'back window' in found({'roof': [[400, 420], [650, 430], [740, 525]]})
 
 
+def test_a_deck_drawn_up_the_back_window_is_said() -> None:
+    assert "'deck' rises" in found({'deck': [[660, 435], [745, 532], [880, 545]]})
+
+
+def test_a_hatch_deck_runs_up_to_the_roof() -> None:
+    assert found({'deck': [[660, 435], [745, 532], [880, 545]]}, body='hatchback') == ''
+
+
 def test_a_side_window_above_the_roof_is_said() -> None:
     assert 'side window' in found({'side window': [[350, 525], [420, 400], [700, 530]]})
 

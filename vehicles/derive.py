@@ -24,6 +24,8 @@ __all__ = ['BODIES', 'Choices', 'Lamp', 'derive', 'lamps', 'load', 'on_end']
 #: The kinds of body: a saloon and a coupe have a boot lid, a hatchback and an estate a tailgate.
 BODIES = ('saloon', 'coupe', 'hatchback', 'estate')
 HERE = pathlib.Path(__file__).resolve().parent.parent
+#: How far under a boot lid's traced line the fenders beside it run, metres.
+LID_DROP = 0.065
 
 
 @dataclass
@@ -46,6 +48,7 @@ class Choices:
     headlamps: str = 'round'            # or 'rectangular'
     tail_lamps: str = 'upright'         # or 'wide'
     bumpers: str | None = None          # 'chrome' or 'plastic'; by the year when None
+    whitewalls: bool | None = None      # by the year when None
     gearbox: str = 'automatic'          # or 'manual'
 
     def __post_init__(self) -> None:
@@ -213,9 +216,10 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     crowns = {end: max(lines[end + ' arch'], key=lambda p: p[1]) for end in ('front', 'rear')}
     radius = float(np.clip(0.5 * np.mean([z for _s, z in crowns.values()]) + 0.005, 0.26, 0.40))
     front_s, rear_s = crowns['front'][0], crowns['rear'][0]
+    whitewalls = choices.year < 1970 if choices.whitewalls is None else choices.whitewalls
     wheels = Wheels(front_s=front_s, rear_s=rear_s, axle_z=radius - 0.005, radius=radius, track=half - 0.16, width=0.2,
                     front_arch=_ascending(lines['front arch']), rear_arch=_ascending(lines['rear arch']),
-                    whitewall=(0.66, 0.8) if choices.year < 1970 else None, hubcap='bowl' if choices.year < 1975 else 'dish')
+                    whitewall=(0.66, 0.8) if whitewalls else None, hubcap='bowl' if choices.year < 1975 else 'dish')
 
     # -- the lines of the glass --
     belt = float(np.median([z for _s, z in lines['belt']]))
@@ -321,7 +325,9 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     crease = bool(line) and float(np.median([z for _s, z in line])) < belt - 0.1
     traced = [(s, min(z, under)) for s, z in ([(s, z - 0.045) for s, z in hood] if crease or not line else line)
               if 0.0 < s < door_front - 0.2]
-    crest = _ascending([(0.0, nose_top - 0.06), *traced, (door_front, under), (backlight[0][0] - 0.2, under),
+    # the fenders run under a boot lid's own line, so that the lid is crowned between them
+    beside = [(s, min(z, under) - LID_DROP) for s, z in deck if backlight[0][0] + 0.1 < s < length - 0.15] if lid else []
+    crest = _ascending([(0.0, nose_top - 0.06), *traced, (door_front, under), (backlight[0][0] - 0.2, under), *beside,
                         (length, min(tail_top, under) - 0.045)])
     half_width = ((0.0, half - 0.055), (0.12, half - 0.015), (0.3 * length, half), (0.72 * length, half), (length - 0.3, half - 0.01),
                   (length, half - 0.035))

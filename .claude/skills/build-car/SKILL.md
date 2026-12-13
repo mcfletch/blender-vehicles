@@ -13,13 +13,12 @@ van or an open car, or to add parts to the library, read by-hand.md instead.
 You write two things, in `cars/<name>/` and `references/<name>/`. Change nothing
 else.
 
-```bash
-export BLENDER=$HOME/opt/blender-5.3.1-linux-x64/blender
-PY=/workspaces/OpenGL-dev/.venv/bin/python
-```
+In the commands below `$PY` stands for `/workspaces/OpenGL-dev/.venv/bin/python`.
+Write the path out: a variable set in one command is gone in the next. The tools
+find Blender themselves.
 
-Run every command in the foreground with a ten-minute timeout and wait for it.
-Never run two copies of the gate at once.
+Run every command in the foreground with a timeout of 600000 ms and wait for
+it. Never run two copies of the gate at once.
 
 ## 1. Start the car
 
@@ -36,7 +35,8 @@ $PY tools/refs.py <name> "<kind, year, doors, paint, trim>" --only side
 ```
 
 Look at it. Count the doors. Try another `--seed` until it shows the car asked
-for. Reach the image service only through `tools/refs.py`.
+for, at the proportions of its type. Reach the image service only through
+`tools/refs.py`, with `--url <address>` where `$IMAGE_SERVICE` is not set.
 
 ## 3. State what the car is
 
@@ -46,7 +46,11 @@ In `cars/<name>/__init__.py`:
 - `SIZE`: length, wheelbase and height of the type, in metres;
 - `CHOICES`: `body` (saloon, coupe, hatchback, estate), `doors` (2 or 4),
   `year`, `paint` as `'#rrggbb'`, `headlamps` (round, rectangular), `tail_lamps`
-  (upright, wide), `gearbox`, and `dear` or `sporting` where the car is.
+  (upright, wide), `gearbox`, and `dear=True` or `sporting=True` where the car
+  is (both are False otherwise). Take `paint` from a flat, lit panel of the side
+  picture, clear of highlights and shadow. A car before 1975 gets chrome
+  bumpers and one before 1970 whitewall tyres; where the picture differs, say
+  so with `bumpers` ('chrome', 'plastic') and `whitewalls` (True, False).
 
 Add no other numbers.
 
@@ -69,15 +73,15 @@ guess them from the whole.
 | --- | --- |
 | `roof` | the top of the roof, from the windshield's top to the back window's top |
 | `windshield` | the glass's front edge, bottom to top |
-| `backlight` | the back window's edge, bottom to top |
+| `backlight` | the rear glass as the side view shows it, bottom to top; on a saloon or coupe its foot is where the boot lid starts |
 | `side window` | the top and ends of the side glass |
 | `belt` | the bottom of the side glass |
 | `hood` | the top of the hood, nose to windshield |
-| `deck` | a saloon's boot lid; a hatchback's slope from roof to tail; not on an estate |
+| `deck` | a saloon's or coupe's boot lid, from the back window's foot to the tail; a hatchback's slope from roof to tail; not on an estate |
 | `nose` | the body's front, down to the top of the bumper |
 | `tail` | the body's back, down to the top of the bumper |
 | `sill` | the bottom of the body between the wheels |
-| `fender line` | the crease or crown running along the side |
+| `fender line` | the ridge along the top of the fenders, just under the side windows, or a crease pressed lower in the side; a chrome strip is neither |
 | `front arch`, `rear arch` | the wheel openings, one end over to the other |
 | `front bumper`, `rear bumper` | along the top or down the face, out to its furthest point |
 
@@ -90,7 +94,12 @@ $PY tools/trace.py <name>
 It takes seconds. Correct each thing it says, look at `out/<name>/trace.jpg`,
 and run it again until it says `nothing to correct`. A line it calls off its
 edge, that `trace.jpg` shows lying on the right edge, may stay. Where it says to
-change `mpp` or `SIZE`, do that: the picture wins over the figures.
+change `mpp` or `SIZE`, do that and run it again: the picture wins over the
+figures. A picture far from its type's proportions is better drawn again with
+another `--seed`, and traced again.
+
+A trace with nothing to correct can still fail a `line:` check in step 6, which
+holds each line to the built car.
 
 ## 6. Build and judge
 
@@ -102,7 +111,8 @@ The last line says how many checks fail, and `out/<name>/check.md` lists them.
 
 - A `line:` check: that line is traced wrong. Correct the trace (step 5).
 - Any other check: the library's fault. Do not change your numbers or traces to
-  get round it. Put it in your report.
+  get round it. Run the full gate, look at the pictures, and report it (step 8):
+  that completes your job, with the car uncommitted.
 
 When the quick gate says 0, run `$PY tools/check.py <name>` and open
 `out/<name>/sheet.jpg` beside your pictures. Write down each way the model

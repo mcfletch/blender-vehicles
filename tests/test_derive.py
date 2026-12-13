@@ -11,6 +11,7 @@ from cars.wagon79 import SPEC as HAND
 from vehicles.derive import Choices, derive, lamps, on_end
 from vehicles.greenhouse import Greenhouse
 from vehicles.profile import at
+from vehicles.roundness import flat
 from vehicles.surface import face, section
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
@@ -214,3 +215,16 @@ def test_an_estate_s_back_window_stands_on_its_tail_however_far_ahead_it_was_tra
     end = face(spec.body, 0.0, foot_z - 0.03, tail=True)
     assert end - foot_s <= 0.06, 'the body stands %.2f m out behind the glass' % (end - foot_s)
     assert at(spec.body.crown, foot_s - 0.02) >= foot_z, 'a gap under the back window'
+
+
+def test_a_boot_lid_is_crowned_between_the_fenders() -> None:
+    trace = json.loads((HERE / 'references' / 'sedan76' / 'contours.json').read_text())
+    size = dict(length=5.09, wheelbase=2.95, height=1.57)
+    spec = derive('sedan76', trace, Choices(body='saloon', doors=4, year=1976, paint='#132447', size=size))
+    assert 'lid crown' not in [name for name, *_rest in flat(spec)]
+
+
+def test_whitewalls_go_by_the_year_unless_the_picture_says() -> None:
+    assert _wagon(year=1958).wheels.whitewall and not _wagon(year=1979).wheels.whitewall
+    assert _wagon(year=1979, whitewalls=True).wheels.whitewall
+    assert not _wagon(year=1958, whitewalls=False).wheels.whitewall

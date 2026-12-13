@@ -6,14 +6,13 @@ from __future__ import annotations
 
 import importlib
 import json
-import os
 import pathlib
-import shutil
 import subprocess
 import sys
 
 import pytest
 
+from tools import find_blender
 from vehicles import glb
 from vehicles.checks import judge
 from vehicles.levels import SPENT
@@ -24,9 +23,9 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 
 
 def _blender() -> str:
-    blender = os.environ.get('BLENDER') or shutil.which('blender')
+    blender = find_blender.find()
     if not blender:
-        pytest.fail('these tests build the car in Blender: set $BLENDER to its executable, or put blender on the PATH')
+        pytest.fail('these tests build the car in Blender: ' + find_blender.MISSING)
     return blender
 
 

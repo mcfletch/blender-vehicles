@@ -11,8 +11,8 @@ a cutaway with a figure in the driver's seat), the sheets of
 ``tools/sheet.py`` and, where the car has ``references/<car>/contours.json``,
 ``contours.jpg``: each traced line drawn on the reference and on the build,
 green where the build has it and red where it does not; and for a convertible
-``top.jpg``, its soft top down, half way and up. Blender is found at
-``$BLENDER``, or as ``blender`` on the PATH.
+``top.jpg``, its soft top down, half way and up. :mod:`tools.find_blender` says
+where Blender is looked for.
 """
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ import argparse
 import importlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -32,7 +31,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from tools import sheet  # noqa: E402  the repository root has to be on the path first
+from tools import find_blender, sheet  # noqa: E402  the repository root has to be on the path first
 from tools.batch import cars  # noqa: E402
 from vehicles.checks import Finding, judge, judge_levels  # noqa: E402
 from vehicles.contours import TOP_LINES, lines_for, measure  # noqa: E402
@@ -179,9 +178,9 @@ def main(argv: list[str]) -> int:
         parser.error('name the cars to check, or give --all')
     if args.out and len(names) > 1:
         parser.error('--out is for one car')
-    blender = os.environ.get('BLENDER') or shutil.which('blender')
+    blender = find_blender.find()
     if not blender:
-        parser.error('set $BLENDER to the Blender executable, or put blender on the PATH')
+        parser.error(find_blender.MISSING)
 
     def one(car: str) -> tuple[int, str]:
         return gate(blender, car, os.path.abspath(args.out or os.path.join(HERE, 'out', car)), args.quick, args.view)
