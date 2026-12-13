@@ -600,7 +600,7 @@ value `v`, turn the needle node about `axis` by
 `unit`. Speed is in km/h, 0 to 200; fuel and temperature run 0 to 1. A game may redraw the texture to
 change the faces. The texture and needles are live at the finest level.
 
-The coupe at levels 0 to 3 draws 309k, 42k, 14k and 7k triangles.
+The coupe at levels 0 to 3 draws 309k, 40k, 13k and 6k triangles.
 
 Every boolean is followed by `vehicles.solids.sharpen`, which marks the edges
 that meet at a hard angle. Without it the smooth shading runs across a cut's
