@@ -22,12 +22,16 @@ The pictures are ray-traced (Cycles) renders.
 <!-- cars: written by tools/showcase.py -->
 | Picture | Car | Length × width × height, m | LODs | Triangles, near to far | glB | Seats and moving parts |
 | --- | --- | --- | --- | --- | --- | --- |
-| <img src="docs/cars/cargovan75.jpg" width="320" alt="cargovan75"> | a mid-1970s European cab-forward cargo van with a blind load bay<br>`cargovan75` | 3.94 × 2.15 × 2.15<br>wheelbase 2.42 | 4 | 352k<br>77k<br>21k<br>6.6k | 13 MB<br>33 materials<br>2 textures | 5 doors (1 sliding), 2 seats, 4 wheels, steering wheel, 3 dials |
-| <img src="docs/cars/coupe50.jpg" width="320" alt="coupe50"> | a 1950s two-tone hardtop coupe<br>`coupe50` | 3.95 × 1.80 × 1.58<br>wheelbase 2.41 | 4 | 309k<br>69k<br>18k<br>4.9k | 11 MB<br>30 materials<br>2 textures | 2 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
-| <img src="docs/cars/fullvan75.jpg" width="320" alt="fullvan75"> | a mid-1970s American full-size cargo van with a blind load bay<br>`fullvan75` | 4.75 × 2.24 × 2.15<br>wheelbase 3.14 | 4 | 338k<br>76k<br>21k<br>6.5k | 13 MB<br>33 materials<br>2 textures | 5 doors (1 sliding), 2 seats, 4 wheels, steering wheel, 3 dials |
-| <img src="docs/cars/muscle68.jpg" width="320" alt="muscle68"> | a late-1960s two-door fastback<br>`muscle68` | 4.78 × 2.09 × 1.36<br>wheelbase 2.74 | 4 | 326k<br>73k<br>19k<br>5.2k | 12 MB<br>34 materials<br>2 textures | 2 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
-| <img src="docs/cars/roadster66.jpg" width="320" alt="roadster66"> | a 1960s two-seat open sports car<br>`roadster66` | 3.51 × 1.75 × 1.33<br>wheelbase 2.24 | 4 | 261k<br>62k<br>18k<br>5.9k | 10 MB<br>29 materials<br>2 textures | 2 doors, 2 seats, 4 wheels, steering wheel, 4 dials, soft top |
-| <img src="docs/cars/wagon79.jpg" width="320" alt="wagon79"> | a late-1970s full-size four-door estate wagon with woodgrain sides<br>`wagon79` | 4.86 × 2.15 × 1.61<br>wheelbase 2.95 | 4 | 416k<br>87k<br>23k<br>7.9k | 15 MB<br>34 materials<br>3 textures | 4 doors, tailgate, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/cargovan75.jpg" width="320" alt="cargovan75"> | a mid-1970s European cab-forward cargo van with a blind load bay<br>`cargovan75` | 3.94 × 2.15 × 2.15<br>wheelbase 2.42 | 4 | 349k<br>37k<br>13k<br>6.3k | 13 MB<br>33 materials<br>2 textures | 5 doors (1 sliding), 2 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/coupe50.jpg" width="320" alt="coupe50"> | a 1950s two-tone hardtop coupe<br>`coupe50` | 3.95 × 1.80 × 1.58<br>wheelbase 2.41 | 4 | 309k<br>40k<br>13k<br>6.4k | 12 MB<br>30 materials<br>2 textures | 2 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/evsedan24.jpg" width="320" alt="evsedan24"> | an electric four-door saloon of 2024<br>`evsedan24` | 4.26 × 2.04 × 1.50<br>wheelbase 2.78 | 4 | 272k<br>42k<br>15k<br>7.6k | 11 MB<br>33 materials<br>2 textures | 4 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/fullvan75.jpg" width="320" alt="fullvan75"> | a mid-1970s American full-size cargo van with a blind load bay<br>`fullvan75` | 4.75 × 2.24 × 2.15<br>wheelbase 3.14 | 4 | 338k<br>35k<br>13k<br>5.6k | 13 MB<br>33 materials<br>2 textures | 5 doors (1 sliding), 2 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/muscle68.jpg" width="320" alt="muscle68"> | a late-1960s two-door fastback<br>`muscle68` | 4.78 × 2.09 × 1.36<br>wheelbase 2.74 | 4 | 326k<br>29k<br>13k<br>5.9k | 12 MB<br>34 materials<br>2 textures | 2 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/roadster66.jpg" width="320" alt="roadster66"> | a 1960s two-seat open sports car<br>`roadster66` | 3.51 × 1.75 × 1.33<br>wheelbase 2.24 | 4 | 261k<br>29k<br>12k<br>5.4k | 10 MB<br>29 materials<br>2 textures | 2 doors, 2 seats, 4 wheels, steering wheel, 4 dials, soft top |
+| <img src="docs/cars/saloon68.jpg" width="320" alt="saloon68"> | a 1968 British grand touring saloon with four doors<br>`saloon68` | 4.65 × 1.92 × 1.56<br>wheelbase 2.87 | 4 | 339k<br>32k<br>13k<br>5.5k | 13 MB<br>30 materials<br>2 textures | 4 doors, 4 seats, 4 wheels, steering wheel, 4 dials |
+| <img src="docs/cars/sedan76.jpg" width="320" alt="sedan76"> | a mid-1970s full-size American four-door saloon<br>`sedan76` | 4.90 × 2.08 × 1.58<br>wheelbase 2.95 | 4 | 328k<br>32k<br>11k<br>4.8k | 12 MB<br>31 materials<br>2 textures | 4 doors, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/suv90.jpg" width="320" alt="suv90"> | a 1990 four-door sport utility<br>`suv90` | 4.47 × 2.08 × 1.76<br>wheelbase 2.79 | 4 | 352k<br>37k<br>15k<br>6.6k | 14 MB<br>33 materials<br>2 textures | 4 doors, tailgate, 4 seats, 4 wheels, steering wheel, 3 dials |
+| <img src="docs/cars/wagon79.jpg" width="320" alt="wagon79"> | a late-1970s full-size four-door estate wagon with woodgrain sides<br>`wagon79` | 4.86 × 2.15 × 1.61<br>wheelbase 2.95 | 4 | 415k<br>71k<br>15k<br>7.6k | 16 MB<br>34 materials<br>3 textures | 4 doors, tailgate, 4 seats, 4 wheels, steering wheel, 3 dials |
 <!-- cars: end -->
 
 ## Sitting in a car
@@ -74,7 +78,7 @@ each file says so in `asset.copyright`. Only the models go into the games.
 Blender 5.3 or later, run headless:
 
 ```bash
-python tools/check.py coupe50         # the gate; BLENDER=/path/to/blender
+python tools/check.py coupe50         # the gate; finds Blender, or BLENDER=/path/to/blender
 blender -b --factory-startup -P tools/run.py -- coupe50 --render --export
 python tools/sheet.py coupe50
 blender -b --factory-startup -P tools/sections.py -- coupe50

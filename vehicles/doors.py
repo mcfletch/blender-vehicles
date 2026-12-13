@@ -111,15 +111,16 @@ def _posts(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
 
 
 def _rail(car: Build, body: bpy.types.Object, leaf: Door, side: int, key: str) -> bpy.types.Object:
-    """The top of a door: a solid from its skin in to the foot of its window, which the glass and its frame stand on."""
+    """The top of a door: a solid from its skin in to the foot of its window, from the door's front edge to its rear, which the
+    glass and its frame stand on. Past an end of the window it stays under the foot of the pillar there."""
     c = car.spec.cabin
     window = Greenhouse(c)
     start, end = window.window_span()
     spans = _crossings(leaf.outline, c.foot_z - 0.03)
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     rings = []
-    for s in np.linspace(max(min(spans), start) + 0.006, min(max(spans), end) - 0.006, 16):
-        glass = float(window.x(s, c.foot_z))
+    for s in np.linspace(min(spans) + 0.006, max(spans) - 0.006, 16):
+        glass = float(window.x(min(max(s, start), end), c.foot_z))
         hit = tree.ray_cast(Vector((side * (glass + 0.06), car.y(s), c.foot_z + 0.3)), Vector((0, 0, -1)))[0]
         skin = min((hit.z if hit is not None else c.foot_z - 0.03) - 0.012, c.foot_z - 0.012)
         section = ((glass - 0.012, c.foot_z + 0.004), (glass + 0.012, c.foot_z + 0.004), (glass + 0.06, skin),
@@ -268,9 +269,10 @@ def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carrie
     s = leaf.hinge_s
     hinge = Vector((side * at(spec.body.half_width, s), car.y(s), spec.doors.hinge_z))
     _placed(car, door, hinge)
-    parts += handle if flush else [tube(car, car.name('door', leaf.key, 'handle'), grip, 0.009, car.mat['chrome'])]
+    parts += handle if flush else [tube(car, car.name('door', leaf.key, 'handle'), grip,
+                                        0.009 if spec.bright == 'chrome' else 0.016, car.mat[spec.bright])]
     if leaf.key in ('left', 'right'):
-        mirror = pod_mirror if spec.doors.mirror_style == 'pod' else side_mirror
+        mirror = pod_mirror if spec.mirror == 'pod' else side_mirror
         parts += mirror(car, leaf.key, side)
     for part in [*parts, *carried]:
         _hang(part, door, hinge)
@@ -307,7 +309,7 @@ def _barn_doors(car: Build, body: bpy.types.Object, carried: dict[str, list[bpy.
         if key == 'barn_right' and at_s is not None:
             y = car.y(at_s) - 0.02
             parts.append(tube(car, car.name('door', key, 'handle'), [(x - 0.04, y, barn.handle_z), (x + 0.04, y, barn.handle_z)],
-                              0.011, car.mat['chrome'], profile=True))
+                              0.011, car.mat[car.spec.bright], profile=True))
         for k, z in enumerate((barn.bottom_z + 0.14, spec.cabin.foot_z - 0.1)):        # the hinges' knuckles
             knuckle_s = face(spec.body, side * (barn.half_width + 0.012), z, tail=True)
             if knuckle_s is not None:

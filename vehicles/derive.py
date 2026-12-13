@@ -16,19 +16,37 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from vehicles.contours import LINES
-from vehicles.era import KINDS, style
+from vehicles.era import FLUSH, KINDS, MODERN, SMOOTH, style
 from vehicles.modernise import end_profile, modernise
 from vehicles.profile import Picture, Point, at
-from vehicles.proportion import SLACK, to_length
-from vehicles.rooflines import back_window_under, trim_after
-from vehicles.spec import Body, Bumper, Cabin, Doors, Grille, Interior, RearDoor, Spec, Tailgate, Trim, Wheels
+from vehicles.spec import (
+    Body,
+    Bumper,
+    Cabin,
+    Cladding,
+    Doors,
+    Grille,
+    Interior,
+    Rack,
+    RearDoor,
+    Spec,
+    Tailgate,
+    Trim,
+    Wheels,
+)
 from vehicles.surface import face
 
 __all__ = ['BODIES', 'Choices', 'Lamp', 'derive', 'lamps', 'load', 'on_end']
 
-#: The kinds of body: a saloon and a coupe have a boot lid, a hatchback and an estate a tailgate.
-BODIES = ('saloon', 'coupe', 'hatchback', 'estate')
+#: The kinds of body: a saloon and a coupe have a boot lid; a hatchback, an estate and a utility (a sport utility) a tailgate.
+BODIES = ('saloon', 'coupe', 'hatchback', 'estate', 'utility')
+#: How far back from the windshield's header the roof curves down to meet it, m.
+BROW = 0.14
+#: The colours of a modern car's cabin, as seen.
+CABIN_COLOURS = {'seat': '#686a6e', 'interior': '#3d4044', 'headliner': '#b4b2aa', 'carpet': '#2c2d30'}
 HERE = pathlib.Path(__file__).resolve().parent.parent
+#: How far under a boot lid's traced line the fenders beside it run, metres.
+LID_DROP = 0.065
 
 
 @dataclass
@@ -39,7 +57,12 @@ class Choices:
     and may give ``width``, the body's. ``paint`` is the colour as seen, such as
     ``'#c8102e'``. ``dear`` is for a car with leather; ``sporting`` for bucket
     seats and a sports wheel. ``power`` is 'petrol' or 'electric'. ``roof`` is the colour of a roof painted apart from the
-    body, ``#rrggbb``, or '' for one colour. The kinds of part left at None are the year's (:func:`vehicles.era.style`).
+    body, ``#rrggbb``, or '' for one colour.
+
+    The rest is chosen by the year, the body and the power where left at None: the kinds of part
+    (:func:`vehicles.era.style`); ``cladding`` round the wheels and along the sides and ``rails`` on the roof, which a utility
+    has; ``wheels``, a kind of :attr:`vehicles.spec.Wheels.hubcap`; and ``trim``, the colour of a modern car's bumpers,
+    cladding and rails.
     """
 
     body: str
@@ -52,11 +75,15 @@ class Choices:
     headlamps: str | None = None        # 'round', 'rectangular' or 'blade'
     tail_lamps: str | None = None       # 'upright', 'wide' or 'bar'
     bumpers: str | None = None          # 'chrome', 'plastic' or 'body'
+    whitewalls: bool | None = None      # by the year when None
     gearbox: str = 'automatic'          # or 'manual'
+    cladding: bool | None = None
+    rails: bool | None = None
+    wheels: str | None = None           # 'bowl', 'dish', 'wire', 'alloy' or 'aero'
+    trim: str | None = None             # '#rrggbb'
     power: str = 'petrol'               # or 'electric'
-    wheels: str | None = None           # 'bowl', 'dish' or 'aero'
     handles: str | None = None          # 'bar' or 'flush'
-    mirrors: str | None = None          # 'round' or 'pod'
+    mirrors: str | None = None          # 'round', 'box' or 'pod'
     dash: str | None = None             # 'dials' or 'screens'
     roof: str = ''
 
@@ -68,6 +95,28 @@ class Choices:
                 raise ValueError('%s must be one of %s: %r' % (name, ', '.join(map(str, allowed)), value))
         if self.roof and not re.fullmatch(r'#[0-9a-fA-F]{6}', self.roof):
             raise ValueError("roof must be a colour such as '#101014': %r" % self.roof)
+
+    @property
+    def modern(self) -> bool:
+        return self.year >= MODERN
+
+    @property
+    def clad(self) -> bool:
+        return self.cladding if self.cladding is not None else self.body == 'utility'
+
+    @property
+    def railed(self) -> bool:
+        return self.rails if self.rails is not None else self.body == 'utility'
+
+    @property
+    def hubcap(self) -> str:
+        if self.wheels is not None:
+            return self.wheels
+        if self.power == 'electric' and self.year >= FLUSH:
+            return 'aero'
+        if self.body == 'utility' and self.year >= 1980:
+            return 'alloy'
+        return 'bowl' if self.year < 1975 else 'dish'
 
 
 def _linear(colour: str) -> tuple[float, float, float, float]:
@@ -84,6 +133,11 @@ def _ascending(points: Sequence[Point]) -> list[Point]:
         if not out or s - out[-1][0] > 0.01:
             out.append((s, z))
     return out
+
+
+def _to_height(foot: Point, header: Point, z: float) -> Point:
+    """The point at height ``z`` on the line of the glass from ``foot`` through ``header``."""
+    return foot[0] + (header[0] - foot[0]) * (z - foot[1]) / (header[1] - foot[1]), z
 
 
 def on_end(body: Body, x: float, z: float, tail: bool = False) -> tuple[float, float]:
@@ -150,6 +204,17 @@ class Lamp:
     round: bool = False
 
 
+def _bar_top(bumper: Bumper) -> float:
+    """How far above its middle a bumper's section reaches."""
+    return max(z for _x, z in bumper.section)
+
+
+def _section(half: float) -> tuple[Point, ...]:
+    """A bumper's section ``half`` high either side of its middle: a flat face with rounded edges."""
+    return ((0.0, -half), (0.05, 0.004 - half), (0.062, 0.025 - half), (0.062, half - 0.025), (0.05, half - 0.004), (0.0, half),
+            (-0.015, 0.5 * half), (-0.015, -0.5 * half))
+
+
 def _flush(body: Body, x: float, z: float, width: float, height: float, tail: bool) -> float | None:
     """``s`` for a lamp whose whole face lies on the end of ``body``: its proudest corner, so that no paint stands over it.
     None where the end has no room for it."""
@@ -167,15 +232,27 @@ def lamps(spec: Spec, choices: Choices) -> list[Lamp]:
     gate = spec.doors.tailgate
     kinds = style(choices)
     high = spec.grille.top_z if spec.grille else at(spec.body.crown, 0.1) - 0.05
-    low = spec.bumper.front_z + 0.07
+    foot = spec.grille.foot_z if spec.grille else high - 0.14
+    low = spec.bumper.front_z + _bar_top(spec.bumper) - 0.005
     round_ = kinds.headlamps == 'round'
-    wide, tall = (0.14, 0.14) if round_ else (0.16, 0.1)
-    mid = max(high - 0.04, low + 0.5 * tall + 0.005)
+    wide, tall = (0.14, 0.14) if round_ else (0.21, 0.14) if choices.modern else (0.16, 0.1)
+    turn_width, turn_tall = (0.085, tall) if choices.modern else (0.075, 0.08)
+    # a modern car's lamps stand level with its grille; an older car's hang from the grille's top
+    mid = 0.5 * (foot + high) if choices.modern else high - 0.04
+    mid = max(mid, low + 0.5 * tall + 0.005)
     front = [Lamp('headlamp', 'nose', 0.64 * half, 0.0, mid, wide, tall, 'lens_clear', round_),
-             Lamp('turn.front', 'nose', 0.64 * half + 0.5 * wide + 0.045, 0.0, mid, 0.075, 0.08, 'lens_amber')]
-    base = spec.bumper.rear_z + 0.105
+             Lamp('turn.front', 'nose', 0.64 * half + 0.5 * wide + 0.5 * turn_width + 0.008, 0.0, mid, turn_width, turn_tall,
+                  'lens_amber')]
+    base = spec.bumper.rear_z + _bar_top(spec.bumper) + 0.03
     corner = max(0.78 * half, gate.half_width + 0.065 if gate else 0.0)
-    if kinds.tail_lamps == 'upright':
+    if choices.modern and gate and kinds.tail_lamps == 'upright':
+        # a tall cluster at each corner, from the bumper to under the belt
+        whole = spec.belt_z - 0.1 - (base - 0.03)        # under the roll at the top of the tail
+        rear, foot = [], base - 0.03
+        for name, share, lens in (('reverse', 0.22, 'lens_clear'), ('turn.rear', 0.2, 'lens_amber'), ('tail', 0.58, 'lens_red')):
+            rear.append(Lamp(name, 'tail', corner, 0.0, foot + 0.5 * share * whole, 0.11, share * whole, lens))
+            foot += share * whole
+    elif kinds.tail_lamps == 'upright':
         rear = [Lamp('reverse', 'tail', corner, 0.0, base, 0.09, 0.055, 'lens_clear'),
                 Lamp('tail', 'tail', corner, 0.0, base + 0.095, 0.09, 0.125, 'lens_red'),
                 Lamp('turn.rear', 'tail', corner, 0.0, base + 0.195, 0.09, 0.07, 'lens_amber')]
@@ -196,7 +273,7 @@ def _cluster(spec: Spec, wanted: list[Lamp]) -> list[Lamp]:
     tail = wanted[0].end == 'tail'
     least = spec.doors.tailgate.half_width if tail and spec.doors.tailgate else 0.0
     middle = float(np.mean([lamp.z for lamp in wanted]))
-    floor = (spec.bumper.rear_z if tail else spec.bumper.front_z) + 0.07       # the bumper's top edge
+    floor = (spec.bumper.rear_z if tail else spec.bumper.front_z) + _bar_top(spec.bumper) - 0.005
     for share in (1.0, 0.85, 0.7):
         for inboard in (0.0, 0.02, 0.04, 0.07, 0.1):
             for down in np.arange(0.0, 0.2, 0.01):
@@ -213,6 +290,7 @@ def _cluster(spec: Spec, wanted: list[Lamp]) -> list[Lamp]:
 
 
 def _interior(c: Choices, choices: dict) -> Interior:
+    dash = 'interior' if c.modern else 'paint'
     if c.year < 1960:
         wheel, headrests, upholstery, seat = 'classic', False, 'leather' if c.dear else 'cloth', 'bench'
     elif c.year < 1970:
@@ -222,7 +300,7 @@ def _interior(c: Choices, choices: dict) -> Interior:
     else:
         wheel, headrests = 'sport' if c.sporting else 'padded', True
         upholstery, seat = 'leather' if c.dear else 'cloth', 'bucket'
-    return Interior(seat_style=seat, upholstery=upholstery, headrests=headrests, wheel_style=wheel,
+    return Interior(dash=dash, seat_style=seat, upholstery=upholstery, headrests=headrests, wheel_style=wheel,
                     shifter='floor' if c.gearbox == 'manual' or c.sporting else 'column', pedals=3 if c.gearbox == 'manual' else 2,
                     **choices)
 
@@ -241,30 +319,27 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     offset = min(s for s, _z in lines['front bumper'] + lines['nose']) + reach
     lines = {key: [(s - offset, z) for s, z in points] for key, points in lines.items()}
     length = max(s for s, _z in lines['rear bumper'] + lines['tail']) - reach
-    # a picture short of its type's length is made up in the overhangs, outside the wheel openings
-    target = choices.size.get('length')
-    stretch = to_length(min(s for s, _z in lines['front arch']), max(s for s, _z in lines['rear arch']), length,
-                        target - 2 * reach if target else None, SLACK)
-    knots: tuple = ()
-    if stretch is not None:
-        lines = {key: [(stretch(s), z) for s, z in points] for key, points in lines.items()}
-        knots = tuple((s + offset, stretch(s) + offset - stretch.shift) for s, _to in stretch.knots)
-        offset, length = offset - stretch.shift, stretch(length)
     width = choices.size.get('width') or min(1.94, 1.06 + 0.17 * length)
     half = 0.5 * width
     lid = choices.body in ('saloon', 'coupe')
 
     # -- wheels: each arch's crown is over its axle, two wheel radii up --
     crowns = {end: max(lines[end + ' arch'], key=lambda p: p[1]) for end in ('front', 'rear')}
+    utility = choices.body == 'utility'
     crown_z = float(np.mean([z for _s, z in crowns.values()]))
-    modern = choices.year >= 1995             # wide low-profile tyres on big rims, flush with the body and close in their arches
-    radius = float(np.clip(0.5 * crown_z - 0.02, 0.26, 0.41) if modern else np.clip(0.5 * crown_z + 0.005, 0.26, 0.40))
+    low_profile = choices.year >= SMOOTH and not utility       # wide tyres on big rims, flush with the body and close in the arches
+    # a utility's tyres stand well below its arches; another car's half fill the height of them, a later one's nearly all of it
+    radius = float(np.clip(0.44 * crown_z if utility else 0.5 * crown_z - 0.02 if low_profile else 0.5 * crown_z + 0.005,
+                           0.26, 0.41 if low_profile else 0.40))
+    tyre = 0.245 if utility else 0.235 if low_profile else 0.2
     front_s, rear_s = crowns['front'][0], crowns['rear'][0]
-    wheels = Wheels(front_s=front_s, rear_s=rear_s, axle_z=radius - 0.005, radius=radius,
-                    track=half - (0.135 if modern else 0.16), width=0.235 if modern else 0.2,
-                    rim=0.76 if kinds.wheels == 'aero' else 0.7 if modern else 0.56,
+    # a utility's tyres come out to its flanks
+    track = half - (0.01 + 0.5 * tyre if utility else 0.135 if low_profile else 0.16)
+    whitewalls = choices.year < 1970 and not utility if choices.whitewalls is None else choices.whitewalls
+    wheels = Wheels(front_s=front_s, rear_s=rear_s, axle_z=radius - 0.005, radius=radius, track=track, width=tyre,
+                    rim=0.76 if choices.hubcap == 'aero' else 0.7 if low_profile else 0.56,
                     front_arch=_ascending(lines['front arch']), rear_arch=_ascending(lines['rear arch']),
-                    whitewall=(0.66, 0.8) if choices.year < 1970 else None, hubcap=kinds.wheels)
+                    whitewall=(0.66, 0.8) if whitewalls else None, hubcap=choices.hubcap)
 
     # -- the lines of the glass --
     belt = float(np.median([z for _s, z in lines['belt']]))
@@ -272,20 +347,29 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     screen = sorted(lines['windshield'], key=lambda p: p[1])
     back = sorted(lines['backlight'], key=lambda p: p[1])
     windshield, backlight = (screen[0], screen[-1]), (back[0], back[-1])
+    brow = at(roof, windshield[1][0] + BROW) - 0.03             # the roof turns down to meet the header from above it
+    if windshield[1][1] > brow:
+        windshield = (windshield[0], _to_height(*windshield, brow))
     deck = _ascending(lines.get('deck') or [])
-    slope = not lid and bool(deck) and max(z for _s, z in deck) > belt + 0.15
+    upper = deck or lines['tail']        # an estate has no deck to trace: its back window stands on the line of its tail
+    slope = not lid and max(z for _s, z in upper) > belt + 0.15
     if slope:                           # a hatch's glass runs down the tail itself, from the roof's end to the belt
-        high_end = max(deck, key=lambda p: p[1])
-        down = sorted(deck, key=lambda p: p[1])             # s by height, to find where the tail's line meets the belt
-        foot_z = belt - 0.045                               # under the belt, so the body closes over its foot
+        high_end = max(upper, key=lambda p: p[1])
+        down = sorted(upper, key=lambda p: p[1])            # s by height, to find where the tail's line meets the belt
+        # under the belt, so the body closes over its foot; a utility's glass stops at its body's top, on the tailgate
+        foot_z = belt - (0.025 if utility else 0.045)
         foot_s = float(np.interp(foot_z, [z for _s, z in down], [s for s, _z in down]))
-        backlight = ((min(foot_s, length - 0.03), foot_z), high_end)
-    # the traced roof is the car's outline: where it runs on over the back window, the glass lies under it
-    under_roof = back_window_under(roof, backlight) if lid else None
-    backlight = under_roof or backlight
+        foot = (min(foot_s, length - 0.03), foot_z)
+        edge = at(roof, high_end[0]) - 0.045                # a header under the roof's side edge lifts the sides over the middle
+        backlight = (foot, _to_height(foot, high_end, edge) if high_end[1] < edge else high_end)
+    elif not lid:                       # an upright tailgate's glass stands on the tail, wherever it was traced
+        tail = sorted(lines['tail'], key=lambda p: p[1])
+        foot_z = belt - (0.025 if utility else 0.045)
+        foot_s = min(float(np.interp(belt, [z for _s, z in tail], [s for s, _z in tail])), length - 0.03)
+        (old_s, _z), (head_s, head_z) = backlight
+        shift = max(0.0, foot_s - old_s - 0.03)
+        backlight = ((old_s if shift == 0.0 else foot_s, foot_z), (min(head_s + shift, foot_s - 0.02), head_z))
     (foot_back, header_back) = backlight
-    if under_roof:
-        roof = trim_after(roof, header_back[0])
 
     def inside(s: float, z: float) -> tuple[float, float]:
         """A traced window point kept clear of the roof above it and the back window behind it."""
@@ -332,89 +416,95 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     elif choices.doors == 4 and end_top_s > arch_front + 0.45:
         pillars += (((arch_front + 0.09, arch_front + 0.23), (arch_front - 0.09, arch_front + 0.05)),)
 
+    wider = (1.02, 1.07) if utility else (1.0, 1.0)          # a utility's sides stand more upright, to a broader roof
     cabin = Cabin(
         roof_line=roof, windshield=windshield, a_pillar=a_pillar, eave=_ascending(eave), side_window=window,
         backlight=backlight, back_corner=backlight[0][0] - 0.04, foot_z=belt,
-        belt_half_width=((a_pillar[0][0], 0.805 * half), (a_pillar[0][0] + 0.7, 0.815 * half),
-                         (backlight[0][0] - 0.35, 0.81 * half), (backlight[0][0], 0.79 * half)),
-        eave_half_width=((a_pillar[1][0], 0.715 * half), (a_pillar[1][0] + 0.7, 0.735 * half), (eave_end, 0.70 * half)),
-        pillars=pillars, vent_s=None, roof='paint')
+        belt_half_width=((a_pillar[0][0], 0.805 * wider[0] * half), (a_pillar[0][0] + 0.7, 0.815 * wider[0] * half),
+                         (backlight[0][0] - 0.35, 0.81 * wider[0] * half), (backlight[0][0], 0.79 * wider[0] * half)),
+        eave_half_width=((a_pillar[1][0], 0.715 * wider[1] * half), (a_pillar[1][0] + 0.7, 0.735 * wider[1] * half),
+                         (eave_end, 0.70 * wider[1] * half)),
+        pillars=pillars, vent_s=None, roof='paint', brow=BROW)
 
     # -- bumpers, then the body between them --
     bumper_z = {end: _bar(lines[end + ' bumper']) for end in ('front', 'rear')}
     nose_height = at(_ascending([p for p in lines['hood'] if p[0] > 0.0]), 0.1)
     bumper_z['front'] = min(bumper_z['front'], nose_height - 0.2)
-    ends = (max(0.18, max(s for s, _z in lines['front bumper'])), min(length - 0.18, min(s for s, _z in lines['rear bumper'])))
+    material = kinds.bumpers
+    integral = material == 'body'
+    if choices.clad:            # the bumpers carry the cladding round each end as far as the wheels
+        ends = (min(s for s, _z in wheels.front_arch), max(s for s, _z in wheels.rear_arch))
+    else:
+        ends = (max(0.18, max(s for s, _z in lines['front bumper'])), min(length - 0.18, min(s for s, _z in lines['rear bumper'])))
+    moulded = choices.modern and material == 'plastic'          # a deep moulded bumper, the colour of the car's other trim
     bumper = Bumper(front_z=bumper_z['front'], rear_z=bumper_z['rear'], wrap=ends, bow=0.02, standoff=0.03,
                     swell=0.0, corner_radius=0.05, overriders=(), brackets=(-0.6, -0.2, 0.2, 0.6), integral=integral,
-                    material='chrome' if kinds.bumpers == 'chrome' else 'plastic',
-                    section=((0.0, -0.075), (0.05, -0.072), (0.062, -0.05), (0.062, 0.05), (0.05, 0.072), (0.0, 0.075),
-                             (-0.015, 0.04), (-0.015, -0.04)))
+                    material='trim' if moulded else 'chrome' if material == 'chrome' else 'plastic',
+                    section=_section((0.11 if utility else 0.095) if moulded else 0.075))
 
     foot_s = windshield[0][0]
     hood = _ascending([p for p in lines['hood'] if p[0] > 0.0])
     under = belt - 0.02                 # the body's top under the glass
     nose_top = at(hood, 0.1)
     tail_top = float(max(z for _s, z in lines['tail']))
-    behind = [(s, min(z, backlight[0][1] - 0.012)) for s, z in deck if not under_roof or s > backlight[0][0]] if lid else []
-    behind = behind or [(length - 0.02, min(tail_top, under))]
-    if under_roof:      # the short lid behind the glass stands crowned between its wings
-        behind = [(length - 0.4, backlight[0][1]), (length - 0.02, min(tail_top, under))]
+    behind = [(s, min(z, backlight[0][1] - 0.012)) for s, z in deck] if lid and deck else [(length - 0.02, min(tail_top, under))]
     # comes down through the body's top at a clear angle
-    glass = [(backlight[0][0] - 0.02, under)] if slope else []                  # flat up to the hatch's wall, which
+    glass = [] if lid else [(backlight[0][0] - 0.02, under)]                     # flat up to the tailgate's wall, which
     crown = _ascending([(0.0, nose_top - 0.02), *hood, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *glass, *behind,
                         (length, behind[-1][1] - 0.02)])
     # the crest of the fenders: the traced line ahead of the doors, then just under the belt to the tail
     # a line traced well under the belt is a rib pressed in the side, not the top of the fender
     line = lines.get('fender line') or []
-    crease = bool(line) and float(np.median([z for _s, z in line])) < belt - 0.1 and max(s for s, _z in line) > door_front + 0.5
-    over_hood = crease or not line or max(s for s, _z in line) <= door_front + 0.5 and min(z for _s, z in line) < belt - 0.2
-    traced = [(s, min(z, under)) for s, z in ([(s, z - 0.045) for s, z in hood] if over_hood else line)
+    crease = bool(line) and float(np.median([z for _s, z in line])) < belt - 0.1
+    traced = [(s, min(z, under)) for s, z in ([(s, z - 0.045) for s, z in hood] if crease or not line else line)
               if 0.0 < s < door_front - 0.2]
+    over_hood = crease or not line
     if over_hood:       # a wing read off the hood rises from the nose to the glass: a dip in the trace kinks or starves it
         traced = _rising([p for p in traced if p[0] < door_front - 0.5], nose_top - 0.06)
         traced += _eased(traced[-1] if traced else (0.0, nose_top - 0.06), (door_front, under))
-    rear_wing = [(length, min(tail_top, under) - 0.045)]
-    if under_roof:      # the wings fall away from the glass's foot, so that the short lid stands crowned between them
-        rear_wing = [(length - 0.4, under - 0.048), (length, min(tail_top, under) - 0.07)]
+    # the fenders run under a boot lid's own line, so that the lid is crowned between them
+    beside = [(s, min(z, under) - LID_DROP) for s, z in deck if backlight[0][0] + 0.1 < s < length - 0.15] if lid else []
     crest = _ascending([(0.0, nose_top - 0.06), *traced, *([] if over_hood else [(door_front, under)]),
-                        (backlight[0][0] - 0.2, under), *rear_wing])
+                        (backlight[0][0] - 0.2, under), *beside, (length, min(tail_top, under) - 0.045)])
     half_width = ((0.0, half - 0.055), (0.12, half - 0.015), (0.3 * length, half), (0.72 * length, half), (length - 0.3, half - 0.01),
                   (length, half - 0.035))
     # how far the tail leans in as it rises, read off the traced tail and the foot of a hatch's glass
-    leans = [*lines['tail'], *([min(deck, key=lambda p: p[1])] if slope else [])]
+    leans = [*lines['tail'], *([min(deck, key=lambda p: p[1])] if slope and deck else [])]
     tail_rake = tuple((z, float(np.clip(length - s, 0.0, 0.16))) for z, s in sorted({round(z, 2): s for s, z in leans}.items()))
-    bottom = _ascending([(0.0, min(bumper_z['front'] - 0.14, nose_top - 0.45)), (front_s - radius - 0.1, sill - 0.035),
-                         (rear_s + radius + 0.1, sill - 0.035), (length - 0.25, sill - 0.01),
-                         (length, max(sill + 0.04, bumper_z['rear'] - 0.1))])
-    # a short overhang has the sill rising while the nose is still low: it stays far enough under the side for one to stand
-    bottom = [(s, min(z, at(crest, s) - 0.085 - 0.32) if s < front_s else z) for s, z in bottom]
+    shoulder = _ascending([(s, z - 0.085) for s, z in crest])
+    # low enough at the nose that the sides stand above it, however low the trace brings the front of the hood
+    nose_bottom = min(bumper_z['front'] - 0.14, nose_top - 0.51, at(shoulder, 0.05) - 0.32)
+    front_foot = front_s - radius - 0.1
+    front_foot_z = min(sill - 0.035, at(shoulder, front_foot) - 0.32)
+    bottom = _ascending([(0.0, nose_bottom), (front_foot, front_foot_z), (rear_s + radius + 0.1, sill - 0.035),
+                         (length - 0.25, sill - 0.01), (length, max(sill + 0.04, bumper_z['rear'] - 0.1))])
     nose_rake: tuple = ()
     if integral:                # the ends run down to the foot of their traced outlines, and follow them
-        low_nose = lines['nose']
+        low_nose = [*lines['nose'], *lines['front bumper']]
         low_tail = [*lines['tail'], *lines['rear bumper']]
         bottom = [(0.0, max(min(z for _s, z in low_nose), 0.2)), *bottom[1:-1], (length, max(min(z for _s, z in low_tail), 0.24))]
         nose_rake, tail_rake = end_profile(low_nose, 0.0), end_profile(low_tail, length)
     body = Body(
         length=length, crown=crown, fender=crest,
-        fender_x=((0.0, 0.9), (0.5 * length, 0.91), (length, 0.9)),
+        fender_x=((0.0, 0.9), (0.5 * length, 0.93 if utility else 0.91), (length, 0.9)),
         hood=((0.0, 0.74), (foot_s, 0.82), (length, 0.84)),
         shelf_drop=((0.0, 0.004), (length, 0.004)),
-        shoulder=_ascending([(s, z - 0.085) for s, z in crest]),
+        shoulder=shoulder,
         bottom=bottom, nose_rake=nose_rake,
         half_width=half_width,
         sweep=((0.7 * length, sill), (length, belt - 0.3)),
         hood_shut=(0.06, foot_s - 0.02),
         trunk_shut=backlight[0][0] + 0.08 if lid else None,
         panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0), cowl=(foot_s - 0.35, foot_s + 1.0, 0.15),
-        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08, 0.085 if integral else 0.07), tail_rake=tail_rake,
-        rake_length=0.3,
+        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08, 0.085 if slope or integral else 0.07),
+        tail_rake=tail_rake, rake_length=0.3,
         plan_round=(0.14, 0.15), end_bow=(0.042, 0.033))
 
     tailgate = None
     if not lid:
-        sill_z = bumper_z['rear'] + 0.08
-        tailgate = Tailgate(sill_z=sill_z, half_width=0.64 * half, handle_z=sill_z + 0.1)   # the corners are the tail lamps'
+        sill_z = bumper_z['rear'] + _bar_top(bumper) + 0.005
+        # the corners are the tail lamps'; a modern gate's handle is up under its window
+        tailgate = Tailgate(sill_z=sill_z, half_width=0.64 * half, handle_z=belt - 0.13 if choices.modern else sill_z + 0.1)
     doors = Doors(front=door_front, front_foot=door_front - 0.03, rear=door_rear, bottom_z=door_bottom, top_z=door_top,
                   hinge_s=door_front - 0.03, hinge_z=0.7, handle=handle(door_rear), mirror_s=door_front + 0.18, corner=0.04,
                   second=second, tailgate=tailgate)
@@ -437,19 +527,38 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         eye_height=float(np.clip(roof_z - floor - seat_height - 0.08 - 0.2, 0.6, 0.76)), wheel_radius=0.19,
         gauges=((0.0, 0.07, 'speed'), (-0.13, 0.042, 'fuel'), (0.13, 0.042, 'temperature'))))
 
-    grille_top = min(bumper_z['front'] + 0.29, nose_top - 0.05)
-    grille_foot = min(bumper_z['front'] + 0.11, grille_top - 0.05)
+    grille_top = min(bumper_z['front'] + _bar_top(bumper) + 0.215, nose_top - 0.05)
+    grille_foot = min(bumper_z['front'] + _bar_top(bumper) + 0.035, grille_top - 0.05)
+    grille = Grille(half_width=0.5 * half, foot_z=grille_foot, top_z=grille_top, end_z=grille_top, round=14.0, proud=0.02,
+                    uprights=21, bars=tuple((v, 0.005) for v in (-0.5, 0.0, 0.5)), recess=0.04)
+    colours = {'paint': _linear(choices.paint),
+               'trim': _linear(choices.trim or ('#4b4e52' if choices.clad else '#1c1d1f'))}
     if choices.roof:
         cabin = replace(cabin, roof='roof')
-    colours = {'paint': _linear(choices.paint), **({'roof': _linear(choices.roof)} if choices.roof else {})}
+        colours['roof'] = _linear(choices.roof)
+    if choices.modern:          # black bars between the headlamps, black round the glass, grey cloth
+        lamp_width = 0.14 if kinds.headlamps == 'round' else 0.21
+        grille = replace(grille, half_width=0.64 * half - 0.5 * lamp_width - 0.04, proud=0.012, uprights=9, round=12.0,
+                         bars=tuple((v, 0.006) for v in (-0.6, -0.2, 0.2, 0.6)), finish='trim', surround='trim')
+        cabin = replace(cabin, surround='rubber', drip='paint', a_pillar_radius=None)
+        colours.update({key: _linear(value) for key, value in CABIN_COLOURS.items()})
+    cladding = None
+    if choices.clad:
+        cladding = Cladding(top_z=min(sill + 0.3, handle_z - 0.25))
+    rack = None
+    if choices.railed:
+        front, back = windshield[1][0] + 0.45, backlight[1][0] - 0.12
+        rack = Rack(front=front, back=back, half_width=0.62 * half, bars=(back - 0.25,), height=0.045,
+                    material='trim' if choices.modern else 'chrome')
     spec = Spec(
         name=name, prefix=name.rstrip('0123456789'), body=body, wheels=wheels, cabin=cabin, doors=doors, interior=inside,
         bumper=bumper,
-        grille=Grille(half_width=0.5 * half, foot_z=grille_foot, top_z=grille_top, end_z=grille_top, round=14.0, proud=0.02,
-                      uprights=21, bars=tuple((v, 0.005) for v in (-0.5, 0.0, 0.5)), recess=0.04),
-        trim=Trim(plate_z=bumper_z['rear'] + 0.16 if tailgate else None, exhaust_x=(0.3 * half,)),
+        grille=grille, cladding=cladding, rack=rack,
+        bright='plastic' if choices.modern else 'chrome',
+        trim=Trim(plate_z=bumper_z['rear'] + _bar_top(bumper) + 0.085 if tailgate else None, exhaust_x=(0.3 * half,),
+                  rear_badge_x=0.42 * half if choices.modern and tailgate else 0.0),
         swages=(_ascending([p for p in line if 0.1 < p[0] < length - 0.1]),) if crease else (),
-        belt_z=belt, trace_offset=offset, trace_stretch=knots, colours=colours)
+        belt_z=belt, trace_offset=offset, colours=colours)
     return modernise(spec, kinds, choices.year)
 
 

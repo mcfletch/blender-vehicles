@@ -21,7 +21,6 @@ import numpy as np
 from vehicles import fit, levels
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
-from vehicles.proportion import SLACK
 from vehicles.roundness import flat
 from vehicles.surface import section
 
@@ -35,7 +34,7 @@ HARD_EDGE = 0.6
 FOOTWELL = 0.35
 
 #: How far, as a share, a car's overall size may be from the figures for its type.
-SIZE_SLACK = SLACK
+SIZE_SLACK = 0.05
 
 
 @dataclass(frozen=True)
@@ -522,8 +521,10 @@ def _pillar_faults(car, tree_of, cast) -> tuple[list, list, list]:
                  if ob.name in (car.name('door', key), car.name('door', key, 'rail'))]
         low = max(edge(leaf.outline, c.foot_z - 0.03, min), start)
         high = min(edge(leaf.outline, c.foot_z - 0.03, max), end)
-        for s in np.linspace(low + 0.07, high - 0.07, 6):
-            x = -float(g.x(s, c.foot_z))
+        # and at each end of the door itself, which may stand ahead of the window or behind it
+        ends = (edge(leaf.outline, c.foot_z - 0.03, min) + 0.012, edge(leaf.outline, c.foot_z - 0.03, max) - 0.012)
+        for s in (ends[0], *np.linspace(low + 0.07, high - 0.07, 6), ends[1]):
+            x = -float(g.x(min(max(s, start), end), c.foot_z))
             hits = [cast(m, tr, (x, car.y(s), c.foot_z + 0.05), (0.0, 0.0, -1.0)) for m, tr in parts]
             top = max((h.z for h in hits if h is not None), default=0.0)
             if top < c.foot_z - 0.008:
@@ -579,6 +580,16 @@ def _bare_underside(car) -> list:
                     continue
             found.append((round(float(x), 2), round(float(s), 2), ob.name if hit else 'nothing'))
     return found
+
+
+def _low_headliner(car) -> float:
+    """The area of the roof lining's own trim that hangs below the belt, in square metres."""
+    ob = car.collection.objects.get(car.name('headliner'))
+    if ob is None:
+        return 0.0
+    trim, low = car.name('headliner'), car.spec.cabin.foot_z - 0.02
+    return float(sum(p.area for p in ob.data.polygons
+                     if ob.data.materials[p.material_index].name == trim and (ob.matrix_world @ p.center).z < low))
 
 
 def _head_room(car) -> dict:
@@ -689,7 +700,8 @@ def measure(car, early: list[str]) -> dict:
         crest.append((s, max([h.z for h in hits if h is not None], default=0.0)))
     found['crest'] = crest
     belt = spec.cabin.foot_z
-    sides = shells + [tree_of(car.name('cabin'))]
+    posts = [tree_of(ob.name) for ob in car.collection.objects if ob.name.startswith(car.name('post')) and ob.name.endswith('left')]
+    sides = shells + posts + [tree_of(car.name('cabin'))]
     holes = []
     for k in range(int((spec.cabin.back_corner - spec.cabin.a_pillar[0][0]) / 0.05)):
         s = spec.cabin.a_pillar[0][0] + 0.05 * (k + 0.5)
@@ -701,6 +713,7 @@ def measure(car, early: list[str]) -> dict:
     found['holes'] = holes
     found['doorway'], found['posts'] = _openings(car, tree_of, cast)
     found['bare_underside'] = _bare_underside(car)
+    found['low_headliner'] = _low_headliner(car)
     found['head'], found['hang'] = _head_room(car), _hanging(car)
     found['chassis_triangles'] = sum(len(p.vertices) - 2 for ob in car.visible() if ob.name.startswith(car.name('chassis'))
                                      for p in ob.data.polygons)
@@ -1207,6 +1220,8 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
           'vehicles.doors: the post behind the shut line')
     check('the underside is an undercarriage', not found['bare_underside'],
           '%d points, such as %s' % (len(found['bare_underside']), found['bare_underside'][:4]), 'vehicles.chassis')
+    check('the headliner stays above the belt', found['low_headliner'] <= 0.002,
+          '%.3f m2 of it below' % found['low_headliner'], 'vehicles.interior: the wall below the belt is trimmed')
     check('the undercarriage is very low polygon', found['chassis_triangles'] <= CHASSIS_BUDGET,
           '%d triangles, budget %d' % (found['chassis_triangles'], CHASSIS_BUDGET), 'vehicles.chassis')
     check('pillars are solid', not found['sheets'], found['sheets'], 'vehicles.solids.loft for every pillar')

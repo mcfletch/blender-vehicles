@@ -1,0 +1,142 @@
+# A car drawn by hand, and library work
+
+For vans, open cars, and shapes the derivation cannot make (SKILL.md covers
+the derived car). The gate's checklist is in review.md.
+
+## What you may change
+
+- `cars/<name>/` and `references/<name>/`.
+- `vehicles/`, `tools/`, `tests/` and `docs/` only when your brief says the car
+  needs new library parts, and then only in the worktree the brief names. Write
+  each part's test first and see it fail. A new part is general: sized by the
+  spec, named for what it is, with nothing of your car written into it. Every
+  other car must still pass the gate.
+- Without that, when the car needs geometry the library cannot make, or a check
+  looks wrong, finish what you can and say so in your report: what you needed,
+  on which car, with the picture.
+- Never loosen a limit, add to `WAIVED` for a part the real car has, or move a
+  traced line so a check passes. A traced line moves only when the overlay on
+  the reference shows the trace itself is off.
+
+## What kind of job this is
+
+A car job writes only `cars/<name>/` and `references/<name>/`, and takes a car
+the roster says needs nothing from the library. A library job adds parts in
+`vehicles/` for a car that needs them. Library jobs run one at a time and are
+merged before car jobs start; car jobs run several at once.
+
+A small model should be able to follow this from start to finish: do one step at
+a time, and take what the gate and the pictures say over what you expect. You
+must be able to open the pictures.
+
+Run the gate in the foreground, with the longest timeout your shell allows (a
+full run is two minutes, more on a busy machine), and wait for it. Never start a
+second copy while one is running. Do not end your turn while anything you started
+is still running.
+
+## Steps
+
+1. Start from the car nearest in shape:
+   `$PY tools/new_car.py <name> --from <car>`. Names are what it is and its
+   year: `wagon64`, `cab58`. The car is an original design; do not name or badge
+   it for a real maker. Every car is
+   left-hand drive (`Interior.driver_x` below zero).
+   The copy does not build until you have stated, for your car's type and year,
+   `Interior`'s `seat_style`, `upholstery`, `headrests`, `wheel_style`,
+   `shifter` and `pedals`, and `SIZE`:
+
+   | | to 1959 | 1960s | 1970s on |
+   | --- | --- | --- | --- |
+   | `wheel_style` | `classic` | `sport` in a sports or muscle car; else `classic` to 1966, `padded` from 1967 | `padded`, or `sport` |
+   | `headrests` | off | off, or on in a sports car | on; off in a van or off-roader |
+   | `upholstery` | `leather` if dear, else `cloth` | `vinyl`; `leather` if dear | `vinyl` or `cloth`; `leather` if dear |
+   | `seat_style` | `bench` | `bench`; `bucket` in a sports car | `bucket`; `bench` in a large saloon or pickup |
+
+   `SIZE = dict(length=, wheelbase=, height=)` is the overall size of the type
+   in metres, written down before a reference is drawn. The type is the
+   North American one unless the brief says otherwise. The gate holds the built
+   car to within a twentieth of each figure.
+
+   The table is the usual car of the decade. Where the reference picture shows
+   otherwise and it fits the year, follow the picture.
+2. References. First write five or more hallmarks of the type and decade
+   (proportions, glass, trim, wheels, lamps) into the car module's docstring,
+   and reject any picture that misses one.
+
+   Where the brief comes with pictures of the car, copy them into
+   `references/<name>/` and use them: they say what the car looks like, and the
+   hallmarks and `SIZE` are read from them. Tracing needs a side view square to
+   the car. If the pictures have none, draw one to match them; where there is no
+   image service either, set `NO_REFERENCE` as below and judge your renders
+   against the pictures by eye. Leave off any maker's name or badge they show.
+
+   Draw what is missing. Reach the image service only through
+   `tools/refs.py`, which makes builds take turns. Put a side picture, square
+   to the car, in `references/<name>/`.
+   `$PY tools/refs.py <name> "<kind, year, doors, paint, trim>" --only side`
+   draws one where `$IMAGE_SERVICE` is set; look at it, try another `--seed`
+   until it shows the car asked for (count the doors), then run it without
+   `--only` for the other views.
+   With no picture, set `NO_REFERENCE = '<why>'` in the car's module and say in
+   the report that its shape was not compared with anything.
+3. Trace `references/<name>/contours.json` before touching numbers:
+
+   ```json
+   {"picture": "<name>.view1.png", "mpp": 0.00415, "nose_px": 46, "ground_py": 709,
+    "lines": {"roof": [[402, 338], [470, 330]]}}
+   ```
+
+   Trace every name in `vehicles.contours.LINES`, in the picture's pixels. `mpp`
+   comes from a known length such as the wheelbase; a reference's proportions
+   are rarely exact, so any scale between what the wheelbase and the height
+   imply will do. Enlarge crops of the
+   picture with Pillow to read the pixels; do not guess them from the whole.
+4. Lamps and dials, which games switch and drive. In the car's fittings, give
+   each lamp's lens `car.light(name, lens)` for every name in
+   `vehicles.inventory.LIGHTS`; lamps that switch separately never share a
+   lens. In `Interior.gauges` give each dial its kind, with at least `speed` and
+   `fuel`. A fuel flap is `vehicles.parts.fuel_flap`, one, on the driver's side.
+5. Set the numbers from the traced lines (`docs/PROCESS.md`, sections 2 to 2c):
+   body length and width, wheels, then the profile lines, then the greenhouse,
+   windows first. Then round it: the side trace gives no curve across the car,
+   so read section 2c, leave `Body`'s rounding at its defaults unless the
+   reference is rounder, and crown the hood, lid and roof. Never set
+   `end_round`, `plan_round`, `end_bow` or `shoulder_radius` to 0. A windshield
+   wraps: put the A pillar's top and foot well behind the windshield's header and
+   foot (`coupe50` has 0.25 m) and lower `header_plan` and `foot_plan` for a
+   rounder one.
+6. While fixing numbers, run the quick gate: `$PY tools/check.py <name>
+   --quick`. It takes about 15 seconds, judges everything the full gate judges
+   and renders no pictures.
+7. Read `out/<name>/check.md`, fix one group of failures, run again. In order:
+   required parts, contour lines, then the surface checks. Each line of the file
+   says what to change. To look at one thing while fixing it, render that
+   picture alone: `$PY tools/check.py <name> --view close_seats`.
+8. When the quick gate passes, run the full one, `$PY tools/check.py <name>`
+   (about 90 seconds), and look at its pictures: `sheet.jpg` and
+   `closeups.jpg` (which includes `doors_open` and `underside`), `cockpit.png`,
+   `level1.png` to `level3.png`, and with references `contours.jpg`
+   (and `compare.jpg`, where `tools/camfit.py` has made the car a
+   `cameras.json`). Without
+   references, judge against what a real car of the kind has. For each
+   checklist item write what you see in the picture, then pass or fail; "nothing
+   wrong" is not an answer. Count the headlamps and tail lamps in the pictures
+   and find each one. Look for dark gaps between panels, at the foot of the
+   windshield and under the tail, and for parts hanging past the body's edge.
+9. Run `$PY -m pytest -q` and `/workspaces/OpenGL-dev/.venv/bin/ruff check .`.
+10. Commit only when the gate's last line says 0 checks fail and the tests
+    pass. A car that fails stays uncommitted, and the report says what fails.
+    The subject is short, the body point-form bullets, with no attribution
+    lines: a car job commits its two folders, a library job what it changed.
+
+## Body kinds
+
+`cars/wagon79` is the worked example of a four-door estate. `docs/PROCESS.md`,
+section 2d, has the parts: rear doors (`Doors.second`), painted posts between
+the side windows (`Cabin.pillars`), woodgrain, chrome mouldings, a roof rack
+and wire wheels. A tailgate or hatch that opens, with the load area behind it,
+is `Doors.tailgate` (section 2f), as the wagon has it. `cars/cargovan75` and `cars/fullvan75`
+are the worked examples of a van: section 2e has the cab-forward body, framed, sliding and barn doors,
+the rounded blind back and the load bay. `docs/FACTORY.md` lists the roster of
+cars wanted and what each needs from the library first.
+

@@ -26,7 +26,7 @@ def test_a_stowed_visor_lies_along_the_roof_and_no_lower_than_the_header(name: s
     for share in (0.0, 0.5, 1.0):
         s = pose.front[0] + share * (pose.back[0] - pose.front[0])
         z = pose.front[1] + share * (pose.back[1] - pose.front[1])
-        assert s >= header_s + 0.02
+        assert s >= header_s + 0.02 and s >= house.a_top + 0.03, 'under the roof as it turns down to the header'
         assert z + 0.5 * THICK <= roof_at(house, x + 0.15, s) - 0.012 + 1e-6, 'through the lining'
         assert seen(s, z - 0.5 * THICK) >= seen(header_s, header_z - 0.035), 'hanging into the view'
     assert abs(pose.tilt) < math.radians(35)

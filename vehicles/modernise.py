@@ -2,7 +2,7 @@
 
 :func:`vehicles.derive.derive` draws the body, glass and cabin from the trace,
 and :func:`modernise` then dresses that drawing as a car of its year and power.
-A car of before 1995 comes out unchanged.
+What a modern car's year alone changes, its black trim and grey cloth, is drawn by ``derive``.
 """
 from __future__ import annotations
 
@@ -10,17 +10,12 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from vehicles.blades import bar_height, slot_span
-from vehicles.era import Style
+from vehicles.era import SMOOTH, Style
 from vehicles.profile import Point
 from vehicles.spec import Spec
 
-__all__ = ['CABIN_COLOURS', 'end_profile', 'modernise']
+__all__ = ['end_profile', 'modernise']
 
-#: The inside of a car of 1995 or later, linear: charcoal trim and seats under a pale headliner.
-CABIN_COLOURS = {
-    'interior': (0.085, 0.09, 0.098, 1.0), 'seat': (0.055, 0.057, 0.062, 1.0), 'carpet': (0.025, 0.025, 0.028, 1.0),
-    'headliner': (0.55, 0.55, 0.56, 1.0),
-}
 #: A dark roof's finish: a full clear coat on it mirrors the sky and reads as a pale one.
 DARK_ROOF = {'rough': 0.45, 'coat': 0.15}
 #: A screen's lit figures.
@@ -40,10 +35,10 @@ def end_profile(points: Sequence[Point], end_s: float) -> tuple[tuple[float, flo
 
 
 def modernise(spec: Spec, style: Style, year: int) -> Spec:
-    """``spec``, the car as drawn from its trace, with the grille, trim, glass surrounds, doors and cabin of ``style``."""
+    """``spec``, the car as drawn from its trace, with the grille, trim, doors, mirrors and cabin of ``style``."""
     waived = dict(spec.waived)
-    trim = replace(spec.trim, badges=style.badges, brightwork='dark' if style.dark_trim else 'chrome')
-    grille, cabin, interior, colours = spec.grille, spec.cabin, spec.interior, dict(spec.colours)
+    trim = replace(spec.trim, badges=style.badges)
+    grille, interior = spec.grille, spec.interior
     if not style.grille:
         grille = None
         waived['grille'] = 'an electric car with a closed nose'
@@ -57,17 +52,14 @@ def modernise(spec: Spec, style: Style, year: int) -> Spec:
         front = spec if grille is None else None
         trim = replace(trim, plate_z=bar_height(spec) - 0.17,
                        front_plate_z=slot_span(front)[1] + 0.07 if front is not None else spec.bumper.front_z - 0.02)
-    if style.dark_trim:
-        cabin = replace(cabin, surround='plastic', drip='plastic')
-    doors = replace(spec.doors, handle_style=style.handles, mirror_style=style.mirrors)
-    interior = replace(interior, dash_style=style.dash, window_cranks=year < 1995)
-    if year >= 1995:
-        colours.update(CABIN_COLOURS)
+    doors = replace(spec.doors, handle_style=style.handles)
+    interior = replace(interior, dash_style=style.dash, window_cranks=year < SMOOTH)
+    if year >= SMOOTH:
         interior = replace(interior, shifter='floor')
     if style.dash == 'screens':
         interior = replace(interior, gauge_colour=SCREEN_GLOW)
     finishes = dict(spec.finishes)
-    if 'roof' in colours and max(colours['roof'][:3]) < 0.1:
+    if 'roof' in spec.colours and max(spec.colours['roof'][:3]) < 0.1:
         finishes['roof'] = DARK_ROOF
-    return replace(spec, grille=grille, trim=trim, cabin=cabin, doors=doors, interior=interior, colours=colours,
+    return replace(spec, grille=grille, trim=trim, doors=doors, mirror=style.mirrors, interior=interior,
                    finishes=finishes, waived=waived)

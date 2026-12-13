@@ -98,9 +98,14 @@ def _double(bm: bmesh.types.BMesh, depth: float, material: int, edges: int | Non
         rim.material_index = face.material_index if edges is None else edges
 
 
-def lined(bm: bmesh.types.BMesh, depth: float, rim: int) -> None:
+def lined(bm: bmesh.types.BMesh, depth: float, rim: int, inset: float = 0.0) -> None:
     """Replace the faces of ``bm`` with their own surface ``depth`` inward, facing inward, and a face across every open edge in
-    the material slot ``rim``: the lining inside a skin, closed to it round each opening."""
+    the material slot ``rim``: the lining inside a skin, closed to it round each opening, its rim ``inset`` within the skin."""
     outer = list(bm.faces)
+    bm.normal_update()
+    skin = [(v, v.normal.copy()) for v in bm.verts]
     _double(bm, depth, 0, rim)
     bmesh.ops.delete(bm, geom=outer, context='FACES_ONLY')
+    for v, normal in skin:
+        if v.is_valid:
+            v.co -= normal * inset

@@ -1,7 +1,7 @@
-"""What runs along a car's sides and roof: a band of woodgrain, chrome mouldings and a roof rack.
+"""What runs along a car's sides and roof: a band of woodgrain, chrome mouldings, plastic cladding and a roof rack.
 
-Each strip along the side is made in the pieces between the doors' shut lines,
-and a door's piece swings with it.
+What runs along a side is made in the pieces between the doors' shut lines, and
+a door's piece swings with it.
 """
 from __future__ import annotations
 
@@ -10,24 +10,29 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+from vehicles.cladding import band, flare
 from vehicles.doors import leaves
 from vehicles.greenhouse import Greenhouse
 from vehicles.openings import tailgate_half
+from vehicles.panels import split, thicken
 from vehicles.parts import onto_body, tube
 from vehicles.profile import Point, along, at, parted
 from vehicles.scene import Build
-from vehicles.solids import box, mesh_object
+from vehicles.solids import box, mesh_object, sharpen
 from vehicles.surface import face
 from vehicles.wood import grain
 
 __all__ = ['dressing']
 
+#: The angle, radians, past which an edge of the cladding is drawn sharp.
+HARD_EDGE_AT = 0.5
 #: The length of side and the height of band one repeat of the grain picture covers, m.
 GRAIN = (1.6, 0.25)
 
 
 def dressing(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
-    """Put on ``car``'s woodgrain, mouldings, swages and roof rack. Call once the body's openings are cut and before the doors are."""
+    """Put on ``car``'s woodgrain, mouldings, swages, cladding and roof rack. Call once the body's openings are cut and before the
+    doors are."""
     spec = car.spec
     parts: list[bpy.types.Object] = []
     if spec.woodgrain is not None:
@@ -36,6 +41,8 @@ def dressing(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
         parts += _moulding(car, body, 'moulding.%d' % k, line, 0.008)
     for k, line in enumerate(spec.swages):          # painted ribs, standing half out of the panel
         parts += _moulding(car, body, 'swage.%d' % k, line, 0.011, material='paint', lift=0.0)
+    if spec.cladding is not None:
+        parts += _cladding(car, body)
     if spec.rack is not None:
         parts += _rack(car)
     return parts
@@ -219,6 +226,92 @@ def _tail_band(car: Build, high: float, low: float) -> list[bpy.types.Object]:
     return made
 
 
+def _side_sheet(car: Build, tree: BVHTree, name: str, rows: list[list[tuple[float, float, float]]], side: int,
+                material: str) -> bpy.types.Object:
+    """A surface over ``side`` of the body through ``rows`` of ``(s, z, lift)``, all of one length: each point ``lift`` metres
+    out from the panel at ``(s, z)``. A point past the panel's edge takes the width of the one before it."""
+    out = []
+    for row in rows:
+        points, x = [], None
+        for s, z, lift in row:
+            hit = tree.ray_cast(Vector((side * 2.0, car.y(s), z)), Vector((-side, 0, 0)))[0]
+            if hit is not None and abs(hit.x) > 0.5 * at(car.spec.body.half_width, s):
+                x = hit.x
+            elif x is None:
+                x = side * (at(car.spec.body.half_width, s) - 0.04)
+            points.append(Vector((x + side * lift, car.y(s), z)))
+        out.append(points)
+    n = len(out[0])
+    faces = []
+    for r in range(len(out) - 1):
+        for c in range(n - 1):
+            corners = [r * n + c, r * n + c + 1, (r + 1) * n + c + 1, (r + 1) * n + c]
+            faces.append(corners if side > 0 else corners[::-1])
+    sheet = mesh_object(car, name, [p for row in out for p in row], faces, car.mat[material])
+    sheet.data.update()
+    if sum(p.normal.x * p.area for p in sheet.data.polygons) * side < 0:
+        sheet.data.flip_normals()
+    return sheet
+
+
+def _at_shut_lines(car: Build, sheet: bpy.types.Object, side: int, label: str) -> list[bpy.types.Object]:
+    """``sheet`` on the ``label`` side parted at the doors' shut lines, each solid piece with its door."""
+    nose = car.spec.nose_y
+
+    def project(p: Vector) -> tuple[float, float] | None:
+        return (nose - p.y, p.z) if side * p.x > 0.4 else None
+
+    def lift(q: tuple[float, float]) -> Vector:
+        return Vector((side * 0.9, nose - q[0], q[1]))
+
+    across = Vector((1.0, 0.0, 0.0))
+    pieces = []
+    for leaf in leaves(car, label):
+        hole = split(car, sheet, sheet.name + '.gap', leaf.outline, project, lift, across)
+        if hole is None:
+            continue
+        piece = split(car, hole, sheet.name + '.' + leaf.key, leaf.panel, project, lift, across)
+        bpy.data.objects.remove(hole, do_unlink=True)
+        if piece is not None:
+            pieces.append(_keep(piece, leaf.key))
+    pieces.append(sheet)
+    made = []
+    for piece in pieces:
+        if not piece.data.polygons:
+            bpy.data.objects.remove(piece, do_unlink=True)
+            continue
+        thicken(piece, 0.02, piece.data.materials[0])
+        for poly in piece.data.polygons:
+            poly.use_smooth = True
+        sharpen(piece, HARD_EDGE_AT)
+        made.append(piece)
+    return made
+
+
+def _cladding(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
+    """The flare round each wheel opening and the band between them, each side."""
+    spec, clad, wheels = car.spec, car.spec.cladding, car.spec.wheels
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    foot = min(at(spec.body.bottom, s) for s in (wheels.front_s, wheels.rear_s)) + 0.015
+    made = []
+    for side, label in ((-1, 'left'), (1, 'right')):
+        for end, arch in (('front', wheels.front_arch), ('rear', wheels.rear_arch)):
+            inner, outer = flare(arch, clad.width, foot)
+            # from just inside the opening out to the panel: proud at the opening, and laid back onto the paint at its edge
+            rows = [[(float(s), float(z), lift) for s, z in inner + (outer - inner) * share]
+                    for share, lift in ((0.04, 0.034), (0.3, 0.038), (0.62, 0.036), (0.86, 0.028), (1.0, 0.008))]
+            sheet = _side_sheet(car, tree, car.name('cladding', 'flare', end, label), rows, side, clad.material)
+            made += _at_shut_lines(car, sheet, side, label)
+        start, stop = band(wheels.front_arch, wheels.rear_arch, clad.width, foot)
+        columns = np.linspace(start, stop, max(3, int((stop - start) / 0.04)))
+        heights = [(foot, 0.008), (foot + 0.02, 0.022), *((float(z), 0.022) for z in np.linspace(foot, clad.top_z, 6)[1:-1]),
+                   (clad.top_z - 0.02, 0.022), (clad.top_z, 0.006)]
+        rows = [[(float(s), z, lift) for s in columns] for z, lift in heights]
+        sheet = _side_sheet(car, tree, car.name('cladding', 'side', label), rows, side, clad.material)
+        made += _at_shut_lines(car, sheet, side, label)
+    return made
+
+
 def _rack(car: Build) -> list[bpy.types.Object]:
     """Two rails along the roof on feet, with a crossbar at each of the rack's ``bars``."""
     rack = car.spec.rack
@@ -237,12 +330,12 @@ def _rack(car: Build) -> list[bpy.types.Object]:
         x = side * rack.half_width
         rail = [(x, car.y(s), roof(s, x) + rack.height) for s in stations]
         ends = [(x, car.y(s), roof(s, x)) for s in (rack.front - 0.05, rack.back + 0.05)]
-        made.append(tube(car, car.name('rack', label), [ends[0], *rail, ends[1]], 0.016, car.mat['chrome'], profile=True))
+        made.append(tube(car, car.name('rack', label), [ends[0], *rail, ends[1]], 0.016, car.mat[rack.material], profile=True))
         for k, s in enumerate(np.linspace(rack.front + 0.1, rack.back - 0.1, 3)):
             high = roof(s, x) + rack.height
             made.append(box(car, car.name('rack', label, 'foot%d' % k), (x, car.y(s), high - 0.5 * rack.height),
-                            (0.035, 0.07, rack.height), car.mat['chrome'], bevel=0.01))
+                            (0.035, 0.07, rack.height), car.mat[rack.material], bevel=0.01))
     for k, s in enumerate(rack.bars):
         bar = [(x, car.y(s), roof(s, x) + rack.height) for x in np.linspace(-rack.half_width, rack.half_width, 16)]
-        made.append(tube(car, car.name('rack', 'bar%d' % k), bar, 0.012, car.mat['chrome'], profile=True))
+        made.append(tube(car, car.name('rack', 'bar%d' % k), bar, 0.012, car.mat[rack.material], profile=True))
     return made

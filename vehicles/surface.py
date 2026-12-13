@@ -9,6 +9,8 @@ from vehicles.spec import Body
 
 __all__ = ['body_half_width', 'end_inset', 'face', 'fender_offset', 'raked', 'section', 'stations', 'tumble']
 
+#: A crown this far under the fender crest, in metres, is level with it: the two are read from different tables.
+LEVEL = 1e-6
 #: The least the shoulder lies below the fender crest, in metres: the crest's lip is 22 mm deep.
 CREST_CLEAR = 0.035
 
@@ -128,7 +130,7 @@ def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
     upper += [(f * e, ze + (1 - f * f) * (zc - ze)) for f in (0.9, 0.75, 0.55, 0.3)] + [(0.0, zc)]
     half = lower + upper
     marks = {'crest': len(lower) + 3, 'groove': len(lower) + 7, 'lip_out': len(lower) + 6, 'lip_in': len(lower) + 8}
-    if body.cowl is not None and zc > zf:
+    if body.cowl is not None and zc > zf - LEVEL:
         start, end, blend = body.cowl
         u = smooth((s - start) / blend) * smooth((end - s) / blend)
         k = marks['crest']

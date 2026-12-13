@@ -17,7 +17,7 @@ from vehicles.scoop import ring
 from vehicles.solids import box, front_prism, mesh_object, outward
 from vehicles.spec import Scoop
 from vehicles.surface import body_half_width, raked, tumble
-from vehicles.wheelform import sidewall
+from vehicles.wheels import sidewall, spoke
 
 __all__ = [
     'arch_lip', 'bumper', 'dome', 'fuel_flap', 'grille', 'hood_scoop', 'lamp',
@@ -120,7 +120,7 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
             rr = math.hypot(*poly.center[:2])
             if poly.center[2] > 0.05 and inner * r < rr < outer_r * r:
                 poly.material_index = 1
-    rim = car.mat['dark' if w.hubcap == 'bowl' else 'steel']
+    rim = car.mat['dark' if w.hubcap in ('bowl', 'alloy') else 'steel']
     edge = w.rim * r
     parts = [tyre, lathe(car, name + '.rim', [(0.0, 0.07), (edge - 0.06 * r, 0.07), (edge, 0.06), (edge, -0.06)], rim, 48,
                          location=loc, rotation=rot)]
@@ -128,6 +128,8 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
         parts += _aero(car, name, r, edge, loc, rot)
     elif w.hubcap == 'wire':
         parts += _wires(car, name, r, loc, rot)
+    elif w.hubcap == 'alloy':
+        parts += _alloy(car, name, r, loc, rot)
     elif w.hubcap == 'bowl':
         # a bowl: a shallow cone with rounded flanks, rising from the rim to a small rounded point
         k = 0.5 * r / 0.177
@@ -192,6 +194,26 @@ def _wires(car: Build, name: str, r: float, loc: tuple, rot: tuple) -> list[bpy.
     spokes = mesh_object(car, name + '.spokes', verts, faces, car.mat['chrome'])
     spokes.location, spokes.rotation_euler = loc, rot
     return [*parts, spokes]
+
+
+def _alloy(car: Build, name: str, r: float, loc: tuple, rot: tuple) -> list[bpy.types.Object]:
+    """A cast wheel: a broad lip at the rim, six spokes standing over its dark inside, a hub and its five nuts."""
+    metal = car.mat['alloy']
+    lip = [(0.53 * r, 0.07), (0.55 * r, 0.096), (0.62 * r, 0.11), (0.66 * r, 0.108), (0.68 * r, 0.09)]
+    hub = [(0.0, 0.118), (0.09 * r, 0.117), (0.16 * r, 0.11), (0.19 * r, 0.085)]
+    parts = [lathe(car, name + '.ring', lip, metal, 48, location=loc, rotation=rot),
+             lathe(car, name + '.cap', hub, metal, 32, location=loc, rotation=rot)]
+    for k in range(6):
+        verts, faces = spoke(0.56 * r, 2 * math.pi * k / 6)
+        part = mesh_object(car, name + '.spoke%d' % k, [tuple(v) for v in verts], faces, metal)
+        part.location, part.rotation_euler = loc, rot
+        parts.append(part)
+    for k in range(5):
+        a = 2 * math.pi * (k + 0.5) / 5
+        parts.append(lathe(car, name + '.lug%d' % k, [(0.0, 0.13), (0.011, 0.129), (0.013, 0.11)], car.mat['dark'], 10,
+                           location=loc, rotation=rot))
+        parts[-1].data.transform(_offset(0.11 * r * math.cos(a), 0.11 * r * math.sin(a)))
+    return parts
 
 
 def _offset(x: float, y: float):
@@ -360,11 +382,11 @@ def grille(car: Build) -> list[bpy.types.Object]:
     back_ring = [(x, face - 0.01, z) for x, z in outline(48, 1.06)]
     front_ring = [(x, front, z) for x, z in outline(48, 1.03)]
     collar = mesh_object(car, car.name('grille', 'collar'), back_ring + front_ring,
-                         [[k, (k + 1) % 48, 48 + (k + 1) % 48, 48 + k] for k in range(48)], car.mat['chrome'])
+                         [[k, (k + 1) % 48, 48 + (k + 1) % 48, 48 + k] for k in range(48)], car.mat[gr.surround])
     for poly in collar.data.polygons:
         poly.use_smooth = True
     mesh_object(car, car.name('grille', 'back'), [(x, face + 0.004, z) for x, z in outline()], [list(range(64))], car.mat['dark'])
-    tube(car, car.name('grille', 'surround'), [(x, front, z) for x, z in outline(48, 1.03)], 0.02, car.mat['chrome'], closed=True)
+    tube(car, car.name('grille', 'surround'), [(x, front, z) for x, z in outline(48, 1.03)], 0.02, car.mat[gr.surround], closed=True)
     inset = front - 0.02
     for k, u in enumerate(np.linspace(-0.92, 0.92, gr.uprights)):
         end = 0.97 * grille_reach(gr, u)
@@ -378,12 +400,22 @@ def grille(car: Build) -> list[bpy.types.Object]:
 
 
 def side_mirror(car: Build, label: str, side: int) -> list[bpy.types.Object]:
-    """A round chrome mirror on a swept stalk at the front of the door top, its glass facing back along the car."""
+    """A mirror on the front of the door top, its glass facing back along the car: a round chrome one on a swept stalk, or with
+    ``Spec.mirror`` 'box' a moulded housing on a short arm."""
     spec = car.spec
     s = spec.doors.mirror_s
     edge = at(spec.body.half_width, s) * tumble(spec.body, 1.0) - 0.02          # the door top's outer edge
     belt = spec.belt_z
     base = (side * edge, car.y(s), belt + 0.004)
+    if spec.mirror == 'box':
+        head = Vector((side * (edge + 0.13), car.y(s + 0.03), belt + 0.11))
+        arm = tube(car, car.name('mirror', label, 'stalk'), [base, (side * (edge + 0.07), car.y(s + 0.03), belt + 0.06)], 0.018,
+                   car.mat['trim'], profile=True)
+        shell = box(car, car.name('mirror', label, 'head'), tuple(head), (0.17, 0.09, 0.14), car.mat['trim'], bevel=0.035,
+                    subdivide=1)
+        glass = box(car, car.name('mirror', label, 'glass'), (head.x, head.y - 0.046, head.z), (0.14, 0.004, 0.11),
+                    car.mat['reflector'], bevel=0.0)
+        return [arm, shell, glass]
     head = Vector((side * (edge + 0.085), car.y(s + 0.0498), belt + 0.12))
     stalk = tube(car, car.name('mirror', label, 'stalk'), [base, (side * (edge + 0.04), car.y(s + 0.0166), belt + 0.07),
                                                          tuple(head + Vector((0, 0.02, -0.03)))], 0.008, car.mat['chrome'])

@@ -11,8 +11,8 @@ a cutaway with a figure in the driver's seat), the sheets of
 ``tools/sheet.py`` and, where the car has ``references/<car>/contours.json``,
 ``contours.jpg``: each traced line drawn on the reference and on the build,
 green where the build has it and red where it does not; and for a convertible
-``top.jpg``, its soft top down, half way and up. Blender is found at
-``$BLENDER``, or as ``blender`` on the PATH.
+``top.jpg``, its soft top down, half way and up. :mod:`tools.find_blender` says
+where Blender is looked for.
 """
 from __future__ import annotations
 
@@ -20,23 +20,21 @@ import argparse
 import importlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from tools import sheet  # noqa: E402  the repository root has to be on the path first
+from tools import find_blender, sheet  # noqa: E402  the repository root has to be on the path first
 from tools.batch import cars  # noqa: E402
 from vehicles.checks import Finding, judge, judge_levels  # noqa: E402
 from vehicles.contours import TOP_LINES, lines_for, measure  # noqa: E402
-from vehicles.proportion import margin, traced_to_built  # noqa: E402
 from vehicles.roundness import has_lid  # noqa: E402
 
 #: A convertible's pictures of its top, as ``vehicles.render.TOPS`` names them.
@@ -56,14 +54,11 @@ def contours(car: str, out: str) -> list[Finding]:
         traced = json.load(handle)
     spec = importlib.import_module('cars.' + car).SPEC
     cabin = spec.cabin
-    main = {**traced, 'lines': {name: traced_to_built(points, traced['nose_px'], traced['mpp'], spec.trace_stretch)
-                                for name, points in traced['lines'].items()
+    # ends that are the bumpers have no bar to lay a bumper's line on
+    main = {**traced, 'lines': {name: points for name, points in traced['lines'].items()
                                 if not (spec.bumper.integral and name.endswith('bumper'))}}
-    # the build's picture is wider than the reference's by this much on each side, for a car made longer than its trace
-    side = margin(traced['mpp'], spec.trace_stretch)
-    main['lines'] = {name: [(px + side, py) for px, py in points] for name, points in main['lines'].items()}
     names = lines_for(cabin.open_top is not None, has_lid(spec), not spec.bumper.integral)
-    findings, both = _traced(car, out, main, 'edges.png', names, drawn_on=traced['lines'], side=side)
+    findings, both = _traced(car, out, main, 'edges.png', names)
     if cabin.open_top is not None and cabin.open_top.soft_top is not None:
         top = {**traced, 'lines': {}, **traced.get('top', {})}
         more, raised = _traced(car, out, top, 'edges_top.png', TOP_LINES, 'with the top up, ')
@@ -83,15 +78,12 @@ def _stacked(*pictures: Image.Image) -> Image.Image:
 
 
 def _traced(car: str, out: str, traced: dict, render: str, names: tuple[str, ...],
-            where: str = '', drawn_on: dict | None = None, side: int = 0) -> tuple[list[Finding], Image.Image]:
-    """The ``names`` lines of one traced picture measured against ``render``, and the drawing of them on both. ``drawn_on``
-    is where the lines lie on the reference picture, where the build has them elsewhere."""
+            where: str = '') -> tuple[list[Finding], Image.Image]:
+    """The ``names`` lines of one traced picture measured against ``render``, and the drawing of them on both."""
     mpp, lines = traced['mpp'], {k: [tuple(p) for p in v] for k, v in traced['lines'].items()}
     untraced = [name for name in names if name not in lines]
     findings = [Finding(where + 'every controlling line traced', not untraced, ', '.join(untraced), 'trace them in contours.json')]
     reference = Image.open(os.path.join(HERE, 'references', car, traced['picture'])).convert('RGB')
-    if side:                    # padded to the build's width, the traced lines moved across with it
-        reference = ImageOps.expand(reference, (side, 0), 'white')
     path = os.path.join(out, render)
     if not os.path.exists(path) or not lines:
         return findings, reference
@@ -102,9 +94,9 @@ def _traced(car: str, out: str, traced: dict, render: str, names: tuple[str, ...
         ok = line.far * mpp <= FAR
         findings.append(Finding(where + 'line: ' + name, ok, '%.1f cm, worst near px (%d, %d)' % (100 * line.far * mpp, *line.at),
                                 'move the numbers that draw it until the red line lies on an edge'))
-        for picture, points in zip(drawn, ([(p[0] + side, p[1]) for p in drawn_on[name]] if drawn_on else lines[name], lines[name])):
+        for picture in drawn:
             draw = ImageDraw.Draw(picture)
-            draw.line(points, fill=(0, 170, 0) if ok else (230, 0, 0), width=2)
+            draw.line(lines[name], fill=(0, 170, 0) if ok else (230, 0, 0), width=2)
             if not ok:
                 x, y = line.at
                 draw.ellipse((x - 9, y - 9, x + 9, y + 9), outline=(230, 0, 0), width=3)
@@ -190,9 +182,9 @@ def main(argv: list[str]) -> int:
         parser.error('name the cars to check, or give --all')
     if args.out and len(names) > 1:
         parser.error('--out is for one car')
-    blender = os.environ.get('BLENDER') or shutil.which('blender')
+    blender = find_blender.find()
     if not blender:
-        parser.error('set $BLENDER to the Blender executable, or put blender on the PATH')
+        parser.error(find_blender.MISSING)
 
     def one(car: str) -> tuple[int, str]:
         return gate(blender, car, os.path.abspath(args.out or os.path.join(HERE, 'out', car)), args.quick, args.view)

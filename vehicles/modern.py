@@ -98,7 +98,7 @@ def pod_mirror(car: Build, label: str, side: int) -> list[bpy.types.Object]:
     edge = at(spec.body.half_width, s) * tumble(spec.body, 1.0) - 0.02
     belt = spec.belt_z
     middle = Vector((side * (edge + 0.12), car.y(s), belt + 0.085))
-    shade = car.mat['plastic' if spec.trim.brightwork == 'dark' else 'paint']
+    shade = car.mat['plastic' if spec.bright == 'plastic' else 'paint']
 
     def ring(ahead: float, wide: float, tall: float) -> list[Vector]:
         out = []

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.test_derive import _fastback, _wagon, _wagon_choices
+from tests.test_derive import _smooth, _wagon, _wagon_choices
 from vehicles.blades import panels
 from vehicles.derive import lamps
 from vehicles.era import style
@@ -11,7 +11,7 @@ from vehicles.inventory import LIGHTS
 
 
 def _made():
-    spec, choices = _fastback()
+    spec, choices = _smooth()
     return spec, choices, panels(spec, style(choices))
 
 
@@ -63,7 +63,7 @@ def test_no_lens_lies_on_another() -> None:
 def test_a_closed_nose_has_an_air_slot_and_one_with_a_grille_does_not() -> None:
     spec, choices, found = _made()
     assert any(p.name.startswith('slot') for p in found) and any(p.name.startswith('valance') for p in found)
-    petrol, choices = _fastback(power='petrol')
+    petrol, choices = _smooth(power='petrol')
     names = [p.name for p in panels(petrol, style(choices))]
     assert not any(n.startswith('slot') for n in names) and any(n.startswith('valance') for n in names)
 

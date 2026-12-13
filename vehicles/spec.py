@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from vehicles.profile import Point, Table
 
 __all__ = [
-    'BarnDoors', 'Body', 'Bumper', 'Cabin', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'LoadBay', 'OpenTop',
+    'BarnDoors', 'Body', 'Bumper', 'Cabin', 'Cladding', 'Doors', 'FrontFender', 'Grille', 'Interior', 'LevelOfDetail', 'LoadBay', 'OpenTop',
     'Rack', 'RearDoor', 'RearFender', 'Scoop', 'SlidingDoor', 'SoftTop', 'Spec', 'Tailgate', 'Trim', 'Wheels', 'Woodgrain',
 ]
 
@@ -123,7 +123,8 @@ class Wheels:
     rear_arch: Sequence[Point]
     width: float = 0.21
     whitewall: tuple[float, float] | None = (0.58, 0.84)   # the white band's inner and outer radius, as shares of ``radius``
-    #: 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap; 'wire': spokes; 'aero': a flat alloy disc.
+    #: 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap; 'wire': a wire wheel; 'alloy': six cast spokes;
+    #: 'aero': a flat alloy disc
     hubcap: str = 'bowl'
     rim: float = 0.56                   # the wheel's rim as a share of ``radius``; higher leaves a lower tyre wall
     wheelhouse_lift: float = 0.0166
@@ -238,6 +239,17 @@ class Rack:
     half_width: float
     bars: Sequence[float] = ()
     height: float = 0.07
+    material: str = 'chrome'
+
+
+@dataclass
+class Cladding:
+    """Plastic cladding (:mod:`vehicles.cladding`): a flare ``width`` across round each wheel opening, and along each side
+    between them a band from the body's foot up to ``top_z``."""
+
+    top_z: float
+    width: float = 0.09
+    material: str = 'trim'
 
 
 @dataclass
@@ -317,7 +329,6 @@ class Doors:
     barn: BarnDoors | None = None
     tailgate: Tailgate | None = None
     handle_style: str = 'bar'           # 'bar', a chrome pull; or 'flush', a painted plate level with the skin
-    mirror_style: str = 'round'         # 'round', chrome on a stalk; or 'pod', a dark streamlined housing
 
 
 @dataclass
@@ -336,6 +347,7 @@ class Interior:
     seat_height: float = 0.20           # the front cushion's base above the floor
     eye_height: float = 0.78            # the driver's eyes above the front cushion's top
     driver_x: float = -0.38             # left-hand drive
+    dash: str = 'paint'                 # the material of the dash and its glovebox
     seat_style: str = field(kw_only=True)           # 'bench' or 'bucket' in front; the rear is a bench
     bucket_width: float = 0.50          # across one bucket seat
     back_height: float = 0.62           # a front seat back from its foot to its top, under the headrest
@@ -411,7 +423,6 @@ class Trim:
     exhaust_radius: float = 0.036
     wipers: bool = True
     badges: bool = True                 # a plain disc on the nose and another on the tail
-    brightwork: str = 'chrome'          # the material of the wiper arms and plate frames
     plate_x: float = 0.0                    # the rear number plate's middle across the car,
     rear_badge_x: float = 0.0               # and the rear badge's
 
@@ -430,6 +441,7 @@ class Grille:
     bars: Sequence[tuple[float, float]] = ((-0.5, 0.008), (0.0, 0.015), (0.5, 0.008))   # (height share, radius) of each bar
     recess: float = 0.0                 # how deep a mouth is cut into the nose for it; 0 hangs it on the nose
     finish: str = 'chrome'              # the material of the uprights and bars
+    surround: str = 'chrome'            # and of the collar and the bead round the opening
 
 
 @dataclass
@@ -491,15 +503,16 @@ class Spec:
     #: Chrome strips along each side, each a line on the side view, parted at the doors' shut lines.
     mouldings: Sequence[Sequence[Point]] = ()
     rack: Rack | None = None
+    cladding: Cladding | None = None
+    #: The material of the bright work: door handles, wiper arms, plate frames and lamp bezels.
+    bright: str = 'chrome'
+    mirror: str = 'round'               # the door mirrors: 'round' on a stalk, 'box' housings, or 'pod', streamlined ones
     bay: LoadBay | None = None
     #: Ribs pressed into each side and painted with it, each a line on the side view, parted at the doors' shut lines.
     swages: Sequence[Sequence[Point]] = ()
     colours: dict[str, RGBA] = field(default_factory=dict)
     #: How far behind the reference side picture's ``nose_px`` the body's own nose is, where a trace is measured from a bumper.
     trace_offset: float = 0.0
-    #: Knots, ``(traced, built)`` in metres from the side picture's ``nose_px``, by which the car is longer than its trace
-    #: (:mod:`vehicles.proportion`); () for a car built to its trace.
-    trace_stretch: Sequence[Point] = ()
     #: Required parts this car's design has none of, by label (:mod:`vehicles.inventory`), each with the reason.
     waived: dict[str, str] = field(default_factory=dict)
     #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.

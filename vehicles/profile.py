@@ -21,7 +21,8 @@ Table = Sequence[Point]
 if TYPE_CHECKING:                       # vehicles.spec imports this module
     from vehicles.spec import Grille
 
-__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'at', 'catmull', 'grille_bar', 'grille_point', 'grille_reach',
+__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'arch_opening',
+           'at', 'catmull', 'grille_bar', 'grille_point', 'grille_reach',
            'inset_polygon', 'line_at', 'parted', 'smooth',
            'superellipse']
 
@@ -189,3 +190,15 @@ def grille_bar(grille: Grille, v: float, radius: float, y: float) -> list[tuple[
         x, z = grille_point(grille, float(u), v)
         points.append((x, y + bow * float(1 - u * u), z))
     return points
+
+
+def arch_opening(outline: Sequence[Point], bottom: Table) -> list[Point]:
+    """The outline a wheel opening is cut with: the arch, rounded, carried straight down at each end to 5 cm under the body's
+    ``bottom``. An arch closed above the underside would leave the body below it lying across the wheel."""
+    cut = catmull(outline, 6)
+    for end, place in ((0, 0), (-1, len(cut) + 1)):
+        s, z = cut[end]
+        floor = at(bottom, s) - 0.05
+        if z > floor:
+            cut.insert(place, (s, floor))
+    return cut

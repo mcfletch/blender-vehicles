@@ -18,6 +18,9 @@ __all__ = ['Panel', 'bar_height', 'panels', 'slot_span']
 
 #: Columns across a strip.
 COLUMNS = 25
+#: How far the air slot and the valance stand off the body, metres: a coarser level's body, drawn centimetres from the finest,
+#: must not rise through them.
+PROUD = 0.024
 
 
 @dataclass(frozen=True)
@@ -72,11 +75,11 @@ def _headlamps(spec: Spec) -> list[Panel]:
     x0, x1 = 0.40 * half, 0.86 * half
     centre = lambda t: inner + 0.04 * t
     height = lambda t: (0.03 + 0.045 * t) * (1.0 - 0.7 * max(t - 0.85, 0.0) / 0.15)
-    made = [_strip('headlamp.right.housing', 'nose', 'dark', x0 - 0.012, x1 + 0.008, centre, lambda t: height(t) + 0.016, 0.004),
-            _strip('headlamp.right.lens', 'nose', 'lens_clear', x0, x1, centre, height, 0.01, 'headlamp.right')]
+    made = [_strip('headlamp.right.housing', 'nose', 'dark', x0 - 0.012, x1 + 0.008, centre, lambda t: height(t) + 0.016, PROUD),
+            _strip('headlamp.right.lens', 'nose', 'lens_clear', x0, x1, centre, height, PROUD + 0.004, 'headlamp.right')]
     share = 0.3             # the turn signal runs under the outer seven tenths of the lamp
     under = lambda t: centre(share + (1 - share) * t) - 0.5 * height(share + (1 - share) * t) - 0.022
-    made.append(_strip('turn.front.right.lens', 'nose', 'lens_amber', x0 + share * (x1 - x0), x1, under, lambda t: 0.014, 0.008,
+    made.append(_strip('turn.front.right.lens', 'nose', 'lens_amber', x0 + share * (x1 - x0), x1, under, lambda t: 0.014, PROUD + 0.004,
                        'turn.front.right'))
     return made
 
@@ -85,12 +88,12 @@ def _tail_bar(spec: Spec) -> list[Panel]:
     half, z = _half_width(spec), bar_height(spec)
     x1 = 0.86 * half
     centre = lambda t: z + 0.012 * t ** 3
-    return [_strip('tail.right.housing', 'tail', 'dark', 0.0, x1 + 0.008, centre, lambda t: 0.03 + 0.04 * t ** 2, 0.004),
-            _strip('tail.right.lens', 'tail', 'lens_red', 0.002, x1, centre, lambda t: 0.018 + 0.036 * t ** 2, 0.01, 'tail.right'),
-            _strip('tail.right.turn.lens', 'tail', 'lens_amber', 0.62 * half, x1, lambda t: z - 0.055, lambda t: 0.022, 0.008,
+    return [_strip('tail.right.housing', 'tail', 'dark', 0.0, x1 + 0.008, centre, lambda t: 0.03 + 0.04 * t ** 2, PROUD),
+            _strip('tail.right.lens', 'tail', 'lens_red', 0.002, x1, centre, lambda t: 0.018 + 0.036 * t ** 2, PROUD + 0.004, 'tail.right'),
+            _strip('tail.right.turn.lens', 'tail', 'lens_amber', 0.62 * half, x1, lambda t: z - 0.055, lambda t: 0.022, PROUD + 0.004,
                    'turn.rear.right'),
             _strip('tail.right.reverse.lens', 'tail', 'lens_clear', 0.45 * half, 0.6 * half, lambda t: z - 0.055, lambda t: 0.022,
-                   0.008, 'reverse.right')]
+                   PROUD + 0.004, 'reverse.right')]
 
 
 def _slot(spec: Spec) -> list[Panel]:
@@ -99,9 +102,9 @@ def _slot(spec: Spec) -> list[Panel]:
     middle = 0.5 * (foot + top)
     ends = lambda t: (top - foot) * (1.0 - 0.45 * t ** 6)
     made = []
-    made.append(_strip('slot.right', 'nose', 'dark', 0.0, 0.72 * half, lambda t: middle, ends, 0.005))
+    made.append(_strip('slot.right', 'nose', 'dark', 0.0, 0.72 * half, lambda t: middle, ends, PROUD))
     made += [_strip('slot.right.slat%d' % k, 'nose', 'plastic', 0.0, 0.55 * half, lambda t, k=k: middle + 0.028 * k,
-                    lambda t: 0.007, 0.012) for k in (-1, 0, 1)]
+                    lambda t: 0.007, PROUD + 0.006) for k in (-1, 0, 1)]
     return made
 
 
@@ -110,7 +113,7 @@ def _valance(spec: Spec) -> list[Panel]:
     foot = at(spec.body.bottom, spec.body.length - 0.08) + 0.025
     top = foot + 0.16
     height = lambda t: (top - foot) * (1.0 - 0.6 * t ** 4)
-    return [_strip('valance.right', 'tail', 'plastic', 0.0, 0.74 * half, lambda t: foot + 0.5 * height(t), height, 0.006)]
+    return [_strip('valance.right', 'tail', 'plastic', 0.0, 0.74 * half, lambda t: foot + 0.5 * height(t), height, PROUD)]
 
 
 def panels(spec: Spec, style: Style) -> list[Panel]:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from vehicles.wheelform import TREAD_SHARE, sidewall
+from vehicles.wheels import TREAD_SHARE, sidewall
 
 
 def test_the_narrow_rim_of_older_cars_keeps_its_sidewall() -> None:

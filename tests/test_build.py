@@ -6,14 +6,13 @@ from __future__ import annotations
 
 import importlib
 import json
-import os
 import pathlib
-import shutil
 import subprocess
 import sys
 
 import pytest
 
+from tools import find_blender
 from vehicles import glb
 from vehicles.checks import judge
 from vehicles.levels import SPENT
@@ -24,9 +23,9 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 
 
 def _blender() -> str:
-    blender = os.environ.get('BLENDER') or shutil.which('blender')
+    blender = find_blender.find()
     if not blender:
-        pytest.fail('these tests build the car in Blender: set $BLENDER to its executable, or put blender on the PATH')
+        pytest.fail('these tests build the car in Blender: ' + find_blender.MISSING)
     return blender
 
 
@@ -276,3 +275,38 @@ def test_a_wagon_ships_its_tailgate_with_how_it_opens(tmp_path: pathlib.Path) ->
     assert {'estate.glass', 'estate.paint', 'estate.wood'} <= used       # its window and its share of the woodgrain go with it
     # the back window is part of the gate, with no node of its own
     assert not any(node.get('name', '').startswith('estate.glass.backlight') for node in nodes)
+
+
+#: Divides a flat grid of 0.1 m cells along a slanting line and writes how far the edge between its materials strays from it.
+STRAY = """
+import json, sys, bmesh, bpy
+sys.path.insert(0, {root!r})
+from vehicles import chassis
+
+bm = bmesh.new()
+bmesh.ops.create_grid(bm, x_segments=20, y_segments=20, size=1.0)
+mesh = bpy.data.meshes.new('grid')
+bm.to_mesh(mesh)
+bm.free()
+for name in ('paint', 'dark'):
+    mesh.materials.append(bpy.data.materials.new(name))
+line = lambda co: co.y - 0.37 * co.x - 0.013
+chassis._split_where(mesh, lambda co, _normal: line(co), 1, lambda _co: True)
+faces = {{}}
+for face in mesh.polygons:
+    for key in face.edge_keys:
+        faces.setdefault(key, set()).add(face.material_index)
+strays = [abs(line(mesh.vertices[v].co)) for key, found in faces.items() if len(found) == 2 for v in key]
+with open({out!r}, 'w') as handle:
+    json.dump(strays, handle)
+"""
+
+
+def test_the_edge_of_the_underside_runs_along_its_line_and_not_round_the_faces(tmp_path: pathlib.Path) -> None:
+    script, out = tmp_path / 'stray.py', tmp_path / 'strays.json'
+    script.write_text(STRAY.format(root=str(HERE), out=str(out)))
+    subprocess.run([_blender(), '-b', '--factory-startup', '--python-exit-code', '1', '-P', str(script)], check=True,
+                   capture_output=True, timeout=600)
+    strays = json.loads(out.read_text())
+    assert strays
+    assert max(strays) < 0.03           # a face at a time, it strays by the best part of a cell

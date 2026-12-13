@@ -12,13 +12,16 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from tools import find_blender  # noqa: E402  the repository root has to be on the path first
 
 
 def cars() -> list[str]:
@@ -47,9 +50,9 @@ def main(argv: list[str]) -> int:
     names = cars() if args.all else args.car
     if not names:
         parser.error('name the cars to build, or give --all')
-    blender = os.environ.get('BLENDER') or shutil.which('blender')
+    blender = find_blender.find()
     if not blender:
-        parser.error('set $BLENDER to the Blender executable, or put blender on the PATH')
+        parser.error(find_blender.MISSING)
     failed = 0
     with ThreadPoolExecutor(args.jobs) as pool:
         for car, status, seconds in pool.map(lambda name: run(blender, name, passed), names):
