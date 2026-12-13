@@ -11,7 +11,7 @@ from __future__ import annotations
 from vehicles.greenhouse import Greenhouse
 from vehicles.profile import at
 from vehicles.spec import Spec
-from vehicles.surface import raked, section
+from vehicles.surface import hood_end, raked, section
 
 __all__ = ['LEAST', 'curves', 'flat', 'has_lid']
 
@@ -58,10 +58,13 @@ def curves(spec: Spec) -> dict[str, float]:
         return max(z for _x, z in half(s))
 
     def crown(s: float) -> float:
-        points = half(s)
+        points, marks = section(body, s)
+        edges = 0.0
+        if 'hood_crease' in marks and s < (hood_end(body) or 0.0):        # a pressed hood may fall at its edges alone
+            edges = points[-1][1] - points[marks['lip_in']][1]
         wide = max(x for x, _z in points)
         near = [z for x, z in points[len(points) // 2:] if abs(x - 0.6 * wide) < 0.12]
-        return points[-1][1] - min(near) if near else 0.0
+        return max(edges, points[-1][1] - min(near) if near else 0.0)
 
     middle = 0.5 * length
     points, marks = section(body, middle)

@@ -8,7 +8,7 @@ trim are built in Blender by :mod:`cars.coupe50.fittings`.
 from __future__ import annotations
 
 from vehicles.profile import Picture
-from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, Interior, RearFender, Spec, Trim, Wheels
+from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, HoodForm, Interior, RearFender, Spec, Trim, Wheels
 
 __all__ = ['PICTURE', 'SPEC', 'STONE_GUARD', 'TAIL_LAMP']
 
@@ -39,6 +39,7 @@ BODY = Body(
     # the rear wheel to the rear bumper; below it the body stands out, a little at the front and fully over the rear wheel
     sweep=P.line([(318, 620), (420, 610), (520, 597), (610, 580), (670, 560), (705, 530), (730, 505), (770, 486), (830, 478), (900, 482),
                   (960, 494), (1000, 506)]),
+    hood_form=HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0),     # the lines pressed into its curve
     hood_shut=(P.s(50), P.s(374)),
     trunk_shut=P.s(806),
     fin_crest=(P.s(700), P.m(150), 0.3),

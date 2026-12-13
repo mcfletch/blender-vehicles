@@ -52,6 +52,21 @@ class RearFender:
 
 
 @dataclass
+class HoodForm:
+    """A pressed hood: a crease each side where its middle turns into the fall to the shut line, the creases closing towards
+    the nose, and a raised centre ridge where ``ridge`` is over 0. Shares are of the hood's half-width. ``flat`` near 0 makes
+    a flat middle and 0.35 or so a curved one with the creases pressed into it."""
+
+    crease: float = 0.75                # where each crease runs at the windshield,
+    crease_nose: float = 0.6            # and at the nose
+    flat: float = 0.15                  # the share of the crown fallen by the crease
+    ridge: float = 0.0                  # the ridge's half-width; under ``crease`` - 0.15
+    step: float = 0.018                 # the ridge's height, metres, at most half the crown
+    fender_edge: float = 0.6            # how sharp the top of each fender is beside the hood, 0 to 1
+    end: float | None = None            # s the pressing runs back to; the hood's rear shut line when None
+
+
+@dataclass
 class Body:
     """The lower body: one lofted shell from nose to tail.
 
@@ -73,6 +88,8 @@ class Body:
     ``end_bow`` curves each end seen from above, and
     ``shoulder_radius`` rolls the side over into the top. The defaults are a
     rounded car; :mod:`vehicles.roundness` holds a car to the least of each.
+
+    ``hood_form`` presses creases and a ridge into the hood, ahead of the windshield.
 
     ``nose_rake`` and ``tail_rake`` set the lower body back under a bumper:
     ``(z, setback)`` pairs, ``z`` ascending, the setback fading to nothing
@@ -108,6 +125,7 @@ class Body:
     rake_length: float = 0.3
     stations: int = 191
     nose_y: float | None = None      # Blender Y of the nose; half the length when None
+    hood_form: HoodForm | None = None
 
 
 @dataclass
@@ -429,6 +447,8 @@ class Grille:
     uprights: int = 15
     bars: Sequence[tuple[float, float]] = ((-0.5, 0.008), (0.0, 0.015), (0.5, 0.008))   # (height share, radius) of each bar
     recess: float = 0.0                 # how deep a mouth is cut into the nose for it; 0 hangs it on the nose
+    peak: float = 0.0                   # the half-width in metres of a raised middle of its top, to meet a hood's ridge,
+    peak_rise: float = 0.0              # and how far it rises
     finish: str = 'chrome'              # the material of the uprights and bars
     surround: str = 'chrome'            # and of the collar and the bead round the opening
 

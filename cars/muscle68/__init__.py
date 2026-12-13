@@ -10,7 +10,7 @@ floor shifter and a clutch. The lamps, scoop, tail and exhaust are built by
 from __future__ import annotations
 
 from vehicles.profile import arch
-from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, Interior, RearFender, Scoop, Spec, Trim, Wheels
+from vehicles.spec import Body, Bumper, Cabin, Doors, FrontFender, Grille, HoodForm, Interior, RearFender, Scoop, Spec, Trim, Wheels
 
 #: Why the gate compares this car with nothing.
 NO_REFERENCE = 'drawn from typical dimensions; no pictures of it exist'
@@ -45,8 +45,10 @@ BODY = Body(
     cowl=(1.7, 2.75, 0.15),
     tumble=(0.48, 0.10, 0.15),
     shoulder_radius=0.06,
-    end_round=(0.10, 0.11),
-    plan_round=(0.20, 0.18),
+    end_round=(0.06, 0.11),
+    plan_round=(0.15, 0.18),
+    # a raised middle carries the scoop, its edges running back to the windshield
+    hood_form=HoodForm(ridge=0.4, step=0.022),
     front_fender=FrontFender(depth=0.0, end=1.9),
     rear_fender=RearFender(depth=0.042, ramp_start=2.9, ramp_length=0.8, base=0.2, sweep_blend=0.17, floor_z=0.30, floor_blend=0.10,
                            start_blend=0.3),
@@ -96,7 +98,7 @@ SPEC = Spec(
                   section=((0.0, -0.058), (0.035, -0.052), (0.058, -0.028), (0.066, 0.002), (0.058, 0.032), (0.035, 0.052),
                            (0.0, 0.058), (-0.014, 0.03), (-0.014, -0.03)),
                   overriders=(), brackets=(-0.6, -0.2, 0.2, 0.6)),
-    grille=Grille(half_width=0.71, foot_z=0.555, top_z=0.765, end_z=0.765, round=6.0, proud=0.035, uprights=29,
+    grille=Grille(peak=0.27, peak_rise=0.025, half_width=0.71, foot_z=0.555, top_z=0.765, end_z=0.765, round=6.0, proud=0.035, uprights=29,
                   bars=((-0.33, 0.005), (0.33, 0.005)), recess=0.085),
     trim=Trim(plate_z=0.64, exhaust_x=(-0.52, 0.52), exhaust_z=0.305, rear_badge_z=1.0),
     belt_z=0.97,

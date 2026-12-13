@@ -31,6 +31,7 @@ from vehicles.spec import (
     Doors,
     FrontFender,
     Grille,
+    HoodForm,
     Interior,
     LoadBay,
     RearFender,
@@ -58,6 +59,7 @@ BODY = Body(
     bottom=P.line([(74, 650), (100, 668), (170, 674), (345, 680), (700, 678), (880, 668), (970, 658)]),
     half_width=P.table([(74, 0.92), (120, 0.94), (200, 0.95), (900, 0.95), (970, 0.93)]),
     sweep=P.line([(700, 700), (970, 700)]),
+    hood_form=HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0, end=P.s(190)),     # the lines pressed into its curve
     hood_shut=None,
     trunk_shut=None,
     panel_line=(0.004, 0.0),

@@ -23,6 +23,7 @@ from vehicles.spec import (
     Cladding,
     Doors,
     Grille,
+    HoodForm,
     Interior,
     Rack,
     RearDoor,
@@ -74,6 +75,7 @@ class Choices:
     bumpers: str | None = None          # 'chrome' or 'plastic'; by the year when None
     whitewalls: bool | None = None      # by the year when None
     gearbox: str = 'automatic'          # or 'manual'
+    hood: str | None = None             # 'creased', 'ridged' or 'curved'; curved before 1955 and from 2010 when None
     cladding: bool | None = None
     rails: bool | None = None
     wheels: str | None = None           # 'bowl', 'dish', 'wire' or 'alloy'
@@ -85,6 +87,7 @@ class Choices:
                                      ('tail_lamps', self.tail_lamps, ('upright', 'wide')),
                                      ('bumpers', self.bumpers, (None, 'chrome', 'plastic')),
                                      ('gearbox', self.gearbox, ('automatic', 'manual')),
+                                     ('hood', self.hood, (None, 'creased', 'ridged', 'curved')),
                                      ('wheels', self.wheels, (None, 'bowl', 'dish', 'wire', 'alloy'))):
             if value not in allowed:
                 raise ValueError('%s must be one of %s: %r' % (name, ', '.join(map(str, allowed)), value))
@@ -438,6 +441,11 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     nose_bottom = min(bumper_z['front'] - 0.14, nose_top - 0.51, at(shoulder, 0.05) - 0.32)
     front_foot = front_s - radius - 0.1
     front_foot_z = min(sill - 0.035, at(shoulder, front_foot) - 0.32)
+    hood_style = choices.hood or ('creased' if 1955 <= choices.year < 2010 else 'curved')
+    curved = hood_style == 'curved'
+    form = HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0) if curved else HoodForm()
+    if hood_style == 'ridged':
+        form = HoodForm(ridge=0.42, crease_nose=0.7)
     body = Body(
         length=length, crown=crown, fender=crest,
         fender_x=((0.0, 0.9), (0.5 * length, 0.93 if utility else 0.91), (length, 0.9)),
@@ -452,8 +460,9 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         hood_shut=(0.06, foot_s - 0.02),
         trunk_shut=backlight[0][0] + 0.08 if lid else None,
         panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0), cowl=(foot_s - 0.35, foot_s + 1.0, 0.15),
-        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08, 0.085 if slope else 0.07), tail_rake=tail_rake, rake_length=0.3,
-        plan_round=(0.14, 0.15), end_bow=(0.042, 0.033))
+        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08 if curved else 0.055, 0.085 if slope else 0.07),
+        tail_rake=tail_rake, rake_length=0.3,
+        plan_round=(0.14 if curved else 0.13, 0.15), end_bow=(0.042, 0.033), hood_form=form)
 
     tailgate = None
     if not lid:
@@ -486,6 +495,9 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     grille_foot = min(bumper_z['front'] + _bar_top(bumper) + 0.035, grille_top - 0.05)
     grille = Grille(half_width=0.5 * half, foot_z=grille_foot, top_z=grille_top, end_z=grille_top, round=14.0, proud=0.02,
                     uprights=21, bars=tuple((v, 0.005) for v in (-0.5, 0.0, 0.5)), recess=0.04)
+    if form.ridge:                          # the grille steps up to meet the ridge
+        grille = replace(grille, top_z=grille_top - 0.03, end_z=grille_top - 0.03, peak=0.74 * half * form.ridge,
+                         peak_rise=0.03)
     colours = {'paint': _linear(choices.paint),
                'trim': _linear(choices.trim or ('#4b4e52' if choices.clad else '#1c1d1f'))}
     if choices.modern:          # black bars between the headlamps, black round the glass, grey cloth

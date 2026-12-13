@@ -7,7 +7,7 @@ import numpy as np
 from vehicles.profile import at, smooth
 from vehicles.spec import Body
 
-__all__ = ['body_half_width', 'end_inset', 'face', 'fender_offset', 'raked', 'section', 'stations', 'tumble']
+__all__ = ['body_half_width', 'end_inset', 'face', 'fender_offset', 'hood_end', 'raked', 'section', 'stations', 'tumble']
 
 #: The least the shoulder lies below the fender crest, in metres: the crest's lip is 22 mm deep.
 CREST_CLEAR = 0.035
@@ -95,6 +95,45 @@ def body_half_width(body: Body, s: float, z: float) -> float:
     return at(body.half_width, s) + max(fender_offset(body, s, z), 0.0)
 
 
+def hood_end(body: Body) -> float | None:
+    """How far back the body's hood is pressed, or None where it is not."""
+    if body.hood_form is None:
+        return None
+    if body.hood_form.end is not None:
+        return body.hood_form.end
+    return body.hood_shut[1] if body.hood_shut is not None else None
+
+
+def _hood_top(body: Body, s: float, e: float, ze: float, zc: float) -> tuple[list, dict[str, int]]:
+    """The top of the section from just inboard of the hood's edge ``(e, ze)`` to the centre line at ``zc``, and where in it
+    each pressed line lies."""
+    form = body.hood_form
+    if form is None:
+        return [(f * e, ze + (1 - f * f) * (zc - ze)) for f in (0.9, 0.75, 0.55, 0.3)] + [(0.0, zc)], {}
+    reach = hood_end(body)
+    back = min(max(s / reach, 0.0), 1.0) if reach else 1.0
+    c, r = form.crease_nose + (form.crease - form.crease_nose) * back, form.ridge or 0.3
+    shares = (0.5 * (1 + c), c + 0.025, c, c - 0.025, r + 0.075, r + 0.045, r, 0.5 * r, 0.0)
+    pressed = smooth((reach - s) / 0.25) if reach else 0.0                                          # not on the deck
+    step = pressed * min(form.step, 0.5 * max(zc - ze, 0.0)) if form.ridge else 0.0
+
+    def height(f: float) -> float:
+        t = (f - c) / (1 - c)                   # the facet outside the crease leaves it at a slope, so the turn shows
+        fall = 1 - form.flat * (f / c) ** 2 if f <= c else (1 - form.flat) * (1 - 0.6 * t - 0.4 * t * t)
+        share = (1 - pressed) * (1 - f * f) + pressed * fall
+        ridge = min(max((r + 0.045 - f) / 0.045, 0.0), 1.0)
+        return ze + share * (zc - step - ze) + step * ridge
+
+    # behind the hood the points lie where a plain top's do, with more between
+    plain = (0.9, 0.82, 0.75, 0.65, 0.55, 0.42, 0.3, 0.15, 0.0)
+    shares = tuple((1 - pressed) * a + pressed * b for a, b in zip(plain, shares))
+
+    marks = {'hood_crease': 2}
+    if form.ridge:
+        marks.update(ridge_foot=5, ridge_top=6)
+    return [(f * e, height(f)) for f in shares], marks
+
+
 def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
     """Half the body's section at ``s``, (x, z) from the middle of the floor round the side to the middle of the hood or deck,
     and the index of each edge that is creased."""
@@ -125,9 +164,12 @@ def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
     upper = [(under, zs - 0.03), (top - 0.008 - over(zs), zs), (0.5 * (top - over(zs) + cx), 0.35 * zs + 0.65 * zf),
              (cx, zf), (cx - lip, zf - 0.022), (cx - corner, shelf), (e + gap_w, shelf),
              (e + 0.5 * gap_w, shelf - gap_d), (e, ze)]
-    upper += [(f * e, ze + (1 - f * f) * (zc - ze)) for f in (0.9, 0.75, 0.55, 0.3)] + [(0.0, zc)]
+    top_points, pressed = _hood_top(body, s, e, ze, zc)
+    inner = len(lower) + len(upper)
+    upper += top_points
     half = lower + upper
     marks = {'crest': len(lower) + 3, 'groove': len(lower) + 7, 'lip_out': len(lower) + 6, 'lip_in': len(lower) + 8}
+    marks.update({key: inner + k for key, k in pressed.items()})
     if body.cowl is not None and zc > zf:
         start, end, blend = body.cowl
         u = smooth((s - start) / blend) * smooth((end - s) / blend)

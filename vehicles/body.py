@@ -9,7 +9,7 @@ from vehicles.openings import WHEELHOUSE_IN
 from vehicles.profile import arch_opening, at, catmull, smooth
 from vehicles.scene import Build
 from vehicles.solids import cut, side_prism
-from vehicles.surface import raked, section, stations
+from vehicles.surface import hood_end, raked, section, stations
 
 __all__ = ['arches', 'tub']
 
@@ -55,6 +55,12 @@ def tub(car: Build) -> bpy.types.Object:
     crest_from, crest_length, crest_weight = body.fin_crest
     rules = [('crest', lambda s: crest_weight * smooth((s - crest_from) / crest_length)), ('groove', shut),
              ('lip_out', lambda s: 0.8 * shut(s)), ('lip_in', lambda s: 0.8 * shut(s))]
+    reach = hood_end(body)
+    if reach is not None:
+        ahead = lambda s: smooth((reach - s) / blend)
+        sharp = body.hood_form.fender_edge
+        rules[0] = ('crest', lambda s: max(crest_weight * smooth((s - crest_from) / crest_length), sharp * ahead(s)))
+        rules += [(key, lambda s: 0.7 * ahead(s)) for key in ('hood_crease', 'ridge_foot', 'ridge_top') if key in marks]
     for key, weight in rules:
         k = marks[key]
         for s, a, b in zip(along_car[:-1], verts[:-1], verts[1:]):

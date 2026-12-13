@@ -172,6 +172,8 @@ class Picture:
 def grille_point(grille: Grille, u: float, v: float) -> Point:
     """``(x, z)`` of the point of the grille's face ``u`` across and ``v`` up, each from -1 to 1: its top is arched."""
     top = grille.end_z + (grille.top_z - grille.end_z) * (1 - u * u)
+    if grille.peak_rise:
+        top += grille.peak_rise * min(max((grille.peak + 0.04 - abs(grille.half_width * u)) / 0.04, 0.0), 1.0)
     return grille.half_width * u, grille.foot_z + 0.5 * (v + 1) * (top - grille.foot_z)
 
 
@@ -186,7 +188,7 @@ def grille_bar(grille: Grille, v: float, radius: float, y: float) -> list[tuple[
     end = 0.97 * grille_reach(grille, v)
     bow = 0.025 if radius > 0.01 else 0.0
     points = []
-    for u in np.linspace(-end, end, 9):
+    for u in np.linspace(-end, end, 33 if grille.peak_rise else 9):
         x, z = grille_point(grille, float(u), v)
         points.append((x, y + bow * float(1 - u * u), z))
     return points

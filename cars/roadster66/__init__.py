@@ -22,6 +22,7 @@ from vehicles.spec import (
     Doors,
     FrontFender,
     Grille,
+    HoodForm,
     Interior,
     OpenTop,
     RearFender,
@@ -56,6 +57,7 @@ BODY = Body(
                         (720, 0.79), (806, 0.82), (870, 0.80), (920, 0.75), (950, 0.69), (979, 0.58)]),
     # the rear wing's crease, from the foot of the door's rear edge up over the wheel and down to the tail
     sweep=P.line([(640, 670), (690, 590), (730, 540), (806, 515), (880, 530), (945, 565), (979, 590)]),
+    hood_form=HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0),     # the lines pressed into its curve
     hood_shut=(P.s(90), P.s(412)),
     trunk_shut=P.s(825),
     cowl=(P.s(405), P.s(520), P.m(40)),
