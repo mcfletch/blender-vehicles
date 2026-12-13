@@ -72,6 +72,12 @@ nothing; `--all` takes every car, three at once.
   body; no speed or fuel dial;
 - a cockpit a body would not fit: seat backs not leaning back, the wheel not
   over the driver's lap or cutting the dash, a shallow footwell;
+- a driver who cannot use it or a cabin that shows where it should not
+  (`vehicles/fit.py`): anything but glass and a parked wiper in the look 12
+  degrees either side, from 1 degree below level to 2 above; glazing that is
+  not thin walled; anything inside standing through the glass or a door's skin;
+  a rim against a thigh; a column short of the wheel; a pedal more than 11 cm
+  from the driver's foot or 20 cm to its side;
 - a controlling line not traced, or more than 4 cm from the build
   (`vehicles/contours.py`);
 - metal that is not rounded: a flat roof, hood, lid or side, or a square nose
@@ -122,6 +128,11 @@ at their top.
 | Wrong windows and roof, found one at a time | controlling lines never listed | the traced lines |
 | Lamps buried or hanging off the body | placed by numbers, never looked at | lamp visibility check |
 | Upright seats, wheel in the dash, no room for feet | no figure in the cabin | cockpit checks; `cutaway` |
+| A windshield full of the dash's reflection | a pane of one sheet rendered as the face of a solid block of glass | the sight check |
+| Visors and the dash's cap standing through a wrapped windshield | set out straight across glass that runs back at its sides | the through-the-glass check |
+| A rim in the driver's thigh, a column short of the hub, pedals in mid air | placed by numbers apart from the driver they are for | the wheel, column and pedal checks, against `vehicles/driver.py` |
+| Door-card corners showing through the doors | a card as deep as the cabin's width where the skin rolls in | the through-a-door check |
+| A driver looking along the top of the wheel | the eye set as low as the wheel's rim | the sight check |
 | Bar across the doorway, no post behind a door, pillars as sheets, glass above its door | the body was only seen with its doors shut | doorway, door-top and pillar checks; `doors_open` |
 | Trim showing through the skin, a blade of body in a shut line | the same | `doors_open` |
 | Flat-looking glass | little swell, and a renderer that draws no reflections | curve test; Cycles studio |
