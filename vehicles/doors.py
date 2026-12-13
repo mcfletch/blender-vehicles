@@ -110,15 +110,16 @@ def _posts(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
 
 
 def _rail(car: Build, body: bpy.types.Object, leaf: Door, side: int, key: str) -> bpy.types.Object:
-    """The top of a door: a solid from its skin in to the foot of its window, which the glass and its frame stand on."""
+    """The top of a door: a solid from its skin in to the foot of its window, from the door's front edge to its rear, which the
+    glass and its frame stand on. Past an end of the window it stays under the foot of the pillar there."""
     c = car.spec.cabin
     window = Greenhouse(c)
     start, end = window.window_span()
     spans = _crossings(leaf.outline, c.foot_z - 0.03)
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     rings = []
-    for s in np.linspace(max(min(spans), start) + 0.006, min(max(spans), end) - 0.006, 16):
-        glass = float(window.x(s, c.foot_z))
+    for s in np.linspace(min(spans) + 0.006, max(spans) - 0.006, 16):
+        glass = float(window.x(min(max(s, start), end), c.foot_z))
         hit = tree.ray_cast(Vector((side * (glass + 0.06), car.y(s), c.foot_z + 0.3)), Vector((0, 0, -1)))[0]
         skin = min((hit.z if hit is not None else c.foot_z - 0.03) - 0.012, c.foot_z - 0.012)
         section = ((glass - 0.012, c.foot_z + 0.004), (glass + 0.012, c.foot_z + 0.004), (glass + 0.06, skin),
