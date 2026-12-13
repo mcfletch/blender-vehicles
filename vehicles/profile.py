@@ -11,13 +11,18 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 Point = tuple[float, float]
 Table = Sequence[Point]
 
-__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'at', 'catmull', 'inset_polygon', 'line_at', 'parted', 'smooth',
+if TYPE_CHECKING:                       # vehicles.spec imports this module
+    from vehicles.spec import Grille
+
+__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'at', 'catmull', 'grille_bar', 'grille_point', 'grille_reach',
+           'inset_polygon', 'line_at', 'parted', 'smooth',
            'superellipse']
 
 
@@ -161,3 +166,26 @@ class Picture:
     def table(self, points: Sequence[Point]) -> list[Point]:
         """``(px, value)`` points as ``(s, value)``: a table whose values are not heights."""
         return [(self.s(px), value) for px, value in points]
+
+
+def grille_point(grille: Grille, u: float, v: float) -> Point:
+    """``(x, z)`` of the point of the grille's face ``u`` across and ``v`` up, each from -1 to 1: its top is arched."""
+    top = grille.end_z + (grille.top_z - grille.end_z) * (1 - u * u)
+    return grille.half_width * u, grille.foot_z + 0.5 * (v + 1) * (top - grille.foot_z)
+
+
+def grille_reach(grille: Grille, w: float) -> float:
+    """How far a line at ``w`` on one axis of the face runs on the other before the rounded corner: 1 at the middle."""
+    return float((1 - abs(w) ** grille.round) ** (1 / grille.round))
+
+
+def grille_bar(grille: Grille, v: float, radius: float, y: float) -> list[tuple[float, float, float]]:
+    """The centre line of the bar at ``v`` up the face, ``y`` forward: a bar over 0.01 m in radius bows 0.025 m forward at
+    the middle."""
+    end = 0.97 * grille_reach(grille, v)
+    bow = 0.025 if radius > 0.01 else 0.0
+    points = []
+    for u in np.linspace(-end, end, 9):
+        x, z = grille_point(grille, float(u), v)
+        points.append((x, y + bow * float(1 - u * u), z))
+    return points

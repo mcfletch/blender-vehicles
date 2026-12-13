@@ -11,7 +11,7 @@ import numpy as np
 from mathutils import Euler, Vector
 from mathutils.bvhtree import BVHTree
 
-from vehicles.profile import Point, along, at, superellipse
+from vehicles.profile import Point, along, at, grille_bar, grille_point, grille_reach, superellipse
 from vehicles.scene import Build
 from vehicles.scoop import ring
 from vehicles.solids import box, front_prism, mesh_object, outward
@@ -323,15 +323,11 @@ def grille(car: Build) -> list[bpy.types.Object]:
         return []
     e = 2.0 / gr.round
 
-    def point(u: float, v: float) -> Point:
-        top = gr.end_z + (gr.top_z - gr.end_z) * (1 - u * u)
-        return gr.half_width * u, gr.foot_z + 0.5 * (v + 1) * (top - gr.foot_z)
-
     def outline(n: int = 64, scale: float = 1.0) -> list[Point]:
         pts = []
         for t in np.linspace(0, 2 * math.pi, n, endpoint=False):
             u, v = superellipse(t, e)
-            pts.append(point(u * scale, v * scale))
+            pts.append(grille_point(gr, u * scale, v * scale))
         return pts
 
     face = car.y(gr.recess)
@@ -345,16 +341,12 @@ def grille(car: Build) -> list[bpy.types.Object]:
     mesh_object(car, car.name('grille', 'back'), [(x, face + 0.004, z) for x, z in outline()], [list(range(64))], car.mat['dark'])
     tube(car, car.name('grille', 'surround'), [(x, front, z) for x, z in outline(48, 1.03)], 0.02, car.mat['chrome'], closed=True)
     inset = front - 0.02
-    reach = lambda w: (1 - abs(w) ** gr.round) ** (1 / gr.round)
     for k, u in enumerate(np.linspace(-0.92, 0.92, gr.uprights)):
-        vmax = 0.97 * reach(u)
-        tube(car, car.name('grille', 'upright%d' % k), [(x, inset, z) for x, z in (point(u, v) for v in np.linspace(-vmax, vmax, 5))],
-             0.0065, car.mat[gr.finish])
+        end = 0.97 * grille_reach(gr, u)
+        points = [(x, inset, z) for x, z in (grille_point(gr, u, v) for v in np.linspace(-end, end, 5))]
+        tube(car, car.name('grille', 'upright%d' % k), points, 0.0065, car.mat[gr.finish])
     for k, (v, r) in enumerate(gr.bars):
-        umax = 0.97 * reach(v)
-        bow = (lambda u: 0.025 * (1 - u * u)) if r > 0.01 else (lambda u: 0.0)
-        pts = [(x, inset + 0.008 + bow(u), z) for x, z in (point(u, v) for u in np.linspace(-umax, umax, 9))]
-        tube(car, car.name('grille', 'bar%d' % k), pts, r, car.mat[gr.finish])
+        tube(car, car.name('grille', 'bar%d' % k), grille_bar(gr, v, r, inset + 0.008), r, car.mat[gr.finish])
     if not gr.recess:
         return []
     return [front_prism(car, 'cut.grille', outline(48, 1.08), -0.2, gr.recess, car.mat['dark'])]

@@ -48,7 +48,8 @@ is still running.
 
 ## Which route
 
-A saloon, coupe, hatchback or estate is **derived**: you trace its side picture
+A saloon, coupe, hatchback or estate is **derived** (a sport utility or a minivan
+with a tailgate is an estate, and a small city car is a hatchback): you trace its side picture
 and state a few choices, and the library draws the rest. Use this route. A car
 copied and drawn by hand (`--from`, steps 1 to 5 below) is for vans, open cars
 and shapes the derivation cannot make.
