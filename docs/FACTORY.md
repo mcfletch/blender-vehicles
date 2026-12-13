@@ -47,7 +47,9 @@ library check or a library part.
 A saloon, coupe, hatchback, estate or sport utility is derived:
 `vehicles.derive` turns the traced side view and a `Choices` into the whole
 `Spec` (the body kind and the year choose the period's lamps, grille, bumpers,
-mirrors and trim, and a utility's cladding, rails and alloy wheels), and
+mirrors and trim; the year and power choose an electric car's closed nose, blade
+lamps, light bar, flush handles, disc wheels and screens, `vehicles.era`; and a
+utility has cladding, rails and alloy wheels), and
 `vehicles.standard` gives it lamps and a fuel flap, so its module holds no
 geometry. Fix a fault in such a car in the derivation, with a test, and every
 derived car has the fix. Vans and open cars are drawn by hand.
@@ -207,7 +209,7 @@ to gain first: a lead adds that, then an agent builds the car.
 | `sport63` | sports coupe, 1960s | small, tight, rounded haunches | faired-in headlamps in the fenders |
 | `tourer32` | luxury car of the 1930s | a land yacht: separate fenders, running boards, tall radiator | separate fenders and running boards, side-mounted spare, upright windshield on a scuttle |
 | `citycar` | two-seat electric city car | tiny, tall, cheerful, nimble | a body with almost no overhangs or bonnet, a hatch, a digital cluster |
-| `ev_sedan` | modern electric saloon | smooth, slippery, futuristic | flush glass and handles, light bars, screens in place of dials |
+| `ev_sedan` | modern electric saloon | smooth, slippery, futuristic | nothing: derived, `power='electric'` |
 | `ev_super` | modern electric supercar | low, angular, wide, mid-cabin | creased flat facets (an exception to the rounding minimums), scissor or butterfly doors, air intakes |
 | `hatch79` | small hatchback | plain, upright, economical, two doors and a hatch | nothing |
 | `compact84` | small four-door saloon | the ordinary family car, square-shouldered, modest chrome or black trim | plastic bumpers and trim |

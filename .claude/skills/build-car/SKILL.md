@@ -47,17 +47,27 @@ In `cars/<name>/__init__.py`:
   the roof panel (roof rails may stand up to 8 cm over it);
 - `CHOICES`: `body` (saloon, coupe, hatchback, estate, or `utility` for a sport
   utility), `doors` (2 or 4),
-  `year`, `paint` as `'#rrggbb'`, `headlamps` (round, rectangular), `tail_lamps`
-  (upright, wide), `gearbox`, and `dear=True` or `sporting=True` where the car
+  `year`, `paint` as `'#rrggbb'`, `headlamps` (round, rectangular, blade),
+  `tail_lamps` (upright, wide, bar), `gearbox`, `power='electric'` for an
+  electric car, `roof='#rrggbb'` where the roof is a colour of its own, and `dear=True` or `sporting=True` where the car
   is (both are False otherwise). Take `paint` from a flat, lit panel of the side
   picture, clear of highlights and shadow. A car before 1975 gets chrome
   bumpers and one before 1970 whitewall tyres; where the picture differs, say
   so with `bumpers` ('chrome', 'plastic') and `whitewalls` (True, False).
 
-`wheels` ('bowl', 'dish', 'wire', 'alloy') says so where the picture's differ
-from the year's. A `utility` has `cladding` (flares and a band along the sides)
-and roof `rails`, either of which can be given as True or False, and `trim` ('#rrggbb', the bumpers, cladding and rails). From 1985 the
-year gives black trim, box mirrors, a moulded dash and grey cloth.
+A `utility` has `cladding` (flares and a band along the sides) and roof `rails`;
+either can be given as True or False, as can `wheels` ('bowl', 'dish', 'wire',
+'alloy', 'aero', a flat disc) and `trim` ('#rrggbb', the bumpers, cladding and
+rails). From 1985 the year gives black trim, box mirrors, a moulded dash and
+grey cloth.
+
+The year and power choose each part you leave out, so leave them out unless the
+picture differs: from 1995 rectangular lamps, pod mirrors, wide low tyres and
+painted ends with no separate bumpers; from 2012 slim blade headlamps; from 2015
+a light bar across the tail; from 2018 screens for a dash. An electric car has a
+closed nose and no exhaust, and from 2015 disc wheels, flush handles and no
+badges. `handles` ('bar', 'flush'), `mirrors` ('round', 'box', 'pod') and `dash`
+('dials', 'screens') can be stated too.
 
 Leave out any choice that neither your brief nor the picture settles, such as
 `gearbox`: its default is the usual one. Add no other numbers.
@@ -92,6 +102,10 @@ guess them from the whole.
 | `fender line` | the ridge along the top of the fenders, just under the side windows, or a crease pressed lower in the side; a chrome strip is neither |
 | `front arch`, `rear arch` | the wheel openings, one end over to the other |
 | `front bumper`, `rear bumper` | along the top or down the face, out to its furthest point |
+
+Where the ends are painted and there is no separate bumper, trace `front bumper`
+and `rear bumper` over the lowest part of each end, and end `nose` and `tail`
+where they begin.
 
 ## 5. Check the trace
 

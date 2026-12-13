@@ -75,9 +75,10 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
 
     elbows = (hung(w.front_s + 0.35, 0.22, 0.03), hung(w.rear_s - 0.6, 0.22, 0.03), hung(w.rear_s + 0.45, 0.42, 0.03),
               hung(length - 0.14, 0.42, 0.02))
-    for k, (a, b) in enumerate(zip(elbows, elbows[1:])):
-        pipe('exhaust%d' % k, a, b, 0.028, steel)
-    pipe('muffler', hung(w.rear_s - 1.0, 0.22, 0.04), hung(w.rear_s - 0.55, 0.22, 0.04), 0.07, steel)
+    if 'exhaust' not in spec.waived:        # an electric car has none
+        for k, (a, b) in enumerate(zip(elbows, elbows[1:])):
+            pipe('exhaust%d' % k, a, b, 0.028, steel)
+        pipe('muffler', hung(w.rear_s - 1.0, 0.22, 0.04), hung(w.rear_s - 0.55, 0.22, 0.04), 0.07, steel)
     pipe('shaft', hung(w.front_s + 0.6, 0.0, 0.03), hung(w.rear_s, 0.0, 0.03), 0.035, dark)
     for axle, s in (('front', w.front_s), ('rear', w.rear_s)):
         reach = w.track - 0.5 * w.width
@@ -95,7 +96,11 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
         return not first <= min(max(spec.nose_y - co.y, 0.0), length) <= last
 
     def lit(co: Vector, normal: Vector) -> float:
-        """Below 0 where the body is part of the underside: facing down, and no higher than a little over the axles."""
+        """Below 0 where the body is part of the underside: facing down, and no higher than a little over the axles. Painted
+        ends that are the bumpers curve under as they are, so there only what lies along the floor is."""
+        if spec.bumper.integral:
+            s = min(max(spec.nose_y - co.y, 0.0), length)
+            return max(normal.z + 0.6, co.z - (at(spec.body.bottom, s) + 0.07))
         return max(normal.z + (0.4 if overhang(co) else 0.6), co.z - (w.axle_z + 0.2))
 
     # the edge of the dark is in view under the ends, so the faces it crosses there are divided along it

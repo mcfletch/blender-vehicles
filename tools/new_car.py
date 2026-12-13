@@ -53,7 +53,8 @@ __all__ = ['CHOICES', 'PICTURE', 'SIZE', 'SPEC']
 #: The overall size of its type, metres: the built car is held to within a twentieth of each.
 SIZE = dict(length=0, wheelbase=0, height=0)
 
-#: body: saloon, coupe, hatchback or estate. doors: 2 or 4. paint: '#rrggbb'. For the rest see vehicles.derive.Choices.
+#: body: saloon, coupe, hatchback, estate or utility. doors: 2 or 4. paint: '#rrggbb'. power='electric' for an electric car,
+#: roof='#rrggbb' for a roof of another colour. For the rest see vehicles.derive.Choices.
 CHOICES = Choices(body='?', doors=0, year=0, paint='?', size=SIZE)
 
 SPEC = load('NAME', CHOICES)

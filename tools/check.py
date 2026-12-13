@@ -54,7 +54,11 @@ def contours(car: str, out: str) -> list[Finding]:
         traced = json.load(handle)
     spec = importlib.import_module('cars.' + car).SPEC
     cabin = spec.cabin
-    findings, both = _traced(car, out, traced, 'edges.png', lines_for(cabin.open_top is not None, has_lid(spec)))
+    # ends that are the bumpers have no bar to lay a bumper's line on
+    main = {**traced, 'lines': {name: points for name, points in traced['lines'].items()
+                                if not (spec.bumper.integral and name.endswith('bumper'))}}
+    names = lines_for(cabin.open_top is not None, has_lid(spec), not spec.bumper.integral)
+    findings, both = _traced(car, out, main, 'edges.png', names)
     if cabin.open_top is not None and cabin.open_top.soft_top is not None:
         top = {**traced, 'lines': {}, **traced.get('top', {})}
         more, raised = _traced(car, out, top, 'edges_top.png', TOP_LINES, 'with the top up, ')

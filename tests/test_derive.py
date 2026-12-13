@@ -11,6 +11,7 @@ import pytest
 from cars.wagon79 import SPEC as HAND
 from vehicles.derive import Choices, derive, lamps, on_end
 from vehicles.greenhouse import Greenhouse
+from vehicles.modernise import end_profile
 from vehicles.profile import at
 from vehicles.roundness import LEAST, flat
 from vehicles.surface import face, section
@@ -229,6 +230,65 @@ def test_whitewalls_go_by_the_year_unless_the_picture_says() -> None:
     assert _wagon(year=1958).wheels.whitewall and not _wagon(year=1979).wheels.whitewall
     assert _wagon(year=1979, whitewalls=True).wheels.whitewall
     assert not _wagon(year=1958, whitewalls=False).wheels.whitewall
+
+
+# -- a car of the 2020s ----------------------------------------------------------------------------------------------------
+
+def _smooth(**change):
+    """A saloon of the 2020s, electric, drawn from the wagon's trace."""
+    choices = _wagon_choices(**{'body': 'saloon', 'year': 2024, 'power': 'electric', 'roof': '#101014', **change})
+    return derive('wagon79', TRACE, choices), choices
+
+
+def test_a_smooth_car_has_no_grille_bumpers_or_pipe_and_says_so() -> None:
+    spec, _choices = _smooth()
+    assert spec.grille is None and spec.bumper.integral and spec.trim.exhaust_x == () and not spec.trim.badges
+    assert set(spec.waived) == {'grille', 'exhaust', 'front badge', 'rear badge', 'front bumper', 'rear bumper'}
+    assert (spec.doors.handle_style, spec.mirror, spec.interior.dash_style) == ('flush', 'pod', 'screens')
+    assert spec.wheels.hubcap == 'aero' and spec.wheels.rim > 0.7 and spec.cabin.surround == 'rubber'
+
+
+def test_an_older_car_is_as_it_was_drawn() -> None:
+    spec = _wagon()
+    assert spec.grille is not None and not spec.bumper.integral and spec.waived == {}
+    assert (spec.wheels.rim, spec.doors.handle_style, spec.interior.window_cranks, spec.cabin.surround) == (0.56, 'bar', True, 'chrome')
+
+
+def test_a_roof_of_its_own_colour() -> None:
+    spec, _choices = _smooth()
+    assert spec.cabin.roof == 'roof' and spec.colours['roof'][2] < 0.01 and spec.finishes['roof']['rough'] > 0.3
+    assert _wagon().cabin.roof == 'paint'
+
+
+@pytest.mark.parametrize('year', [1979, 2024])
+def test_the_crest_read_off_the_hood_rises_to_the_door_without_a_dip(year: int) -> None:
+    lines = dict(TRACE['lines'])
+    del lines['fender line']
+    lines['hood'] = [[px, py + (12 if k == len(lines['hood']) - 2 else 0)] for k, (px, py) in enumerate(lines['hood'])]
+    spec = derive('wagon79', {**TRACE, 'lines': lines}, _wagon_choices(year=year))
+    heights = [at(spec.body.fender, s) for s in np.arange(0.0, spec.doors.front + 0.3, 0.05)]
+    assert np.all(np.diff(heights) >= -1e-9)
+
+
+@pytest.mark.parametrize('end, station', [('front', 0), ('rear', -1)])
+def test_an_end_that_is_its_own_bumper_reaches_down_to_where_the_bumper_was_traced(end: str, station: int) -> None:
+    spec, _choices = _smooth()
+    outline = TRACE['lines']['nose' if end == 'front' else 'tail'] + TRACE['lines'][end + ' bumper']
+    lowest = (TRACE['ground_py'] - max(py for _px, py in outline)) * TRACE['mpp']
+    assert spec.body.bottom[station][1] == pytest.approx(max(lowest, 0.2 if end == 'front' else 0.24))
+
+
+def test_a_smooth_car_s_metal_is_rounded() -> None:
+    spec, _choices = _smooth()
+    assert flat(spec) == []
+
+
+def test_an_end_that_is_its_own_bumper_follows_its_traced_outline() -> None:
+    assert end_profile([(0.07, 0.76), (0.01, 0.55), (0.0, 0.5), (0.3, 0.25)], 0.0) == (
+        (0.25, 0.1), (0.5, 0.0), (0.55, 0.01), (0.76, 0.07))
+    spec, _choices = _smooth()
+    assert spec.body.nose_rake and spec.body.tail_rake
+    assert spec.body.bottom[0][1] < spec.body.crown[0][1] - 0.3
 
 
 def test_a_windshield_foot_traced_under_the_hood_is_set_on_it() -> None:

@@ -30,6 +30,7 @@ from vehicles.profile import along, at, inset_polygon, smooth
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, box, cut, loft, mesh_object, side_prism
 from vehicles.upholstery import padding
+from vehicles.visors import DEPTH, THICK, stowed
 
 __all__ = ['driver_eye', 'furnish', 'hollow', 'steering_axis']
 
@@ -217,6 +218,7 @@ def _dash(car: Build) -> None:
     low = max(dz - 0.22, inside.floor_z + 0.385)       # a low car's dash is shallower, to leave the feet their room
     profile = [(cowl_s + 0.02, cowl_z - 0.015), (ds + 0.03, dz + 0.07), (ds + 0.06, dz + 0.05), (ds + 0.06, dz + 0.0),
                (ds + 0.04, max(dz - 0.16, low + 0.03)), (ds - 0.02, low), (cowl_s - 0.25, low)]
+    screens = inside.dash_style == 'screens'
     panel = side_prism(car, car.name('dash'), profile, -w, w, car.mat[inside.dash])
     panel.hide_viewport = panel.hide_render = False
     # the profile's front is the windshield's foot on the centre line; a wrapped windshield's foot runs back at its sides, so the
@@ -232,6 +234,9 @@ def _dash(car: Build) -> None:
     facing = (0.0, -1.0, 0.18)
     rot = rotation_to(facing)
     out = Vector(facing).normalized()
+    if screens:
+        _screens(car, face_s, rot)
+        return
     # the cluster: a hood over the dials before the driver
     x0 = inside.driver_x
     span = max(abs(dx) + r for dx, r, _kind in inside.gauges) + 0.03
@@ -264,6 +269,32 @@ def _dash(car: Build) -> None:
     for k, x in enumerate((-0.06, 0.0, 0.06)):
         _tag(tube(car, car.name('heater', 'lever%d' % k), [(x, car.y(face_s + 0.005), dz - 0.16), (x, car.y(face_s + 0.035), dz - 0.15)],
                   0.004, car.mat['ivory']))
+
+
+def _screens(car: Build, face_s: float, rot) -> None:
+    """A flat screen behind the wheel showing the dials a game drives, a second one standing in the middle of the dash, and a
+    vent slot across the passenger's side."""
+    inside = car.spec.interior
+    x0, dz, w = inside.driver_x, inside.dash_z, inside.half_width - 0.01
+    span = max(abs(dx) + r for dx, r, _kind in inside.gauges) + 0.02
+    _tag(box(car, car.name('cluster', 'panel'), (x0, car.y(face_s + 0.005), dz - 0.035), (2 * span, 0.012, 0.15), car.mat['dial'],
+             bevel=0.005))
+    rects = _instruments(car, [kind for _dx, _r, kind in inside.gauges])
+    for k, ((dx, r, kind), rect) in enumerate(zip(inside.gauges, rects)):
+        _dial(car, car.name('gauge%d' % k), Vector((x0 + dx, car.y(face_s + 0.014 + 0.2 * r), dz - 0.035)), r, rot, kind, rect,
+              bezel=False)
+    middle = car.y(face_s + 0.035)
+    _tag(box(car, car.name('screen'), (0.0, middle, dz - 0.04), (0.32, 0.018, 0.18), car.mat['dial'], bevel=0.006))
+    _tag(box(car, car.name('screen', 'map'), (0.015, middle - 0.01, dz - 0.04), (0.26, 0.003, 0.155), car.mat['screen'], bevel=0.0))
+    for k in range(4):
+        _tag(box(car, car.name('screen', 'key%d' % k), (-0.14, middle - 0.01, dz + 0.015 - 0.037 * k), (0.022, 0.003, 0.022),
+                 car.mat['screen'], bevel=0.0))
+    far = -math.copysign(1.0, x0)
+    start, end = 0.19, w - 0.06
+    _tag(box(car, car.name('vent', 'slot'), (far * 0.5 * (start + end), car.y(face_s + 0.003), dz - 0.035),
+             (end - start, 0.01, 0.026), car.mat['dark'], bevel=0.004))
+    _tag(box(car, car.name('vent', 'blade'), (far * 0.5 * (start + end), car.y(face_s + 0.01), dz - 0.035),
+             (end - start, 0.006, 0.006), car.mat['steel'], bevel=0.0))
 
 
 def _dash_cap(car: Build, w: float) -> None:
@@ -310,11 +341,14 @@ def _instruments(car: Build, kinds: Sequence[str]) -> list[tuple[int, int, int, 
     return rects
 
 
-def _dial(car: Build, name: str, centre: Vector, r: float, rot, kind: str, rect: tuple[int, int, int, int]) -> None:
-    """An instrument a game drives: a chrome bezel, a face showing its square of the atlas, and a needle on a node of its own,
-    resting at the low end of the dial's range."""
+def _dial(car: Build, name: str, centre: Vector, r: float, rot, kind: str, rect: tuple[int, int, int, int],
+          bezel: bool = True) -> None:
+    """An instrument a game drives: a chrome bezel where it has one, a face showing its square of the atlas, and a needle on a
+    node of its own, resting at the low end of the dial's range."""
     dial = KINDS[kind]
-    _tag(lathe(car, name + '.bezel', [(r * 0.95, 0.002), (r * 1.05, 0.008), (r * 1.15, 0.006), (r * 1.18, -0.004)], car.mat['chrome'], 40,
+    if bezel:
+        _tag(lathe(car, name + '.bezel', [(r * 0.95, 0.002), (r * 1.05, 0.008), (r * 1.15, 0.006), (r * 1.18, -0.004)],
+               car.mat['chrome'], 40,
                location=tuple(centre), rotation=rot))
     round_ = [(math.cos(a), math.sin(a)) for a in np.linspace(0.0, 2 * math.pi, 40, endpoint=False)]
     face = mesh_object(car, name + '.face', [(r * c, r * s, 0.0) for c, s in round_], [list(range(len(round_)))], car.mat['instruments'])
@@ -499,9 +533,10 @@ def _console(car: Build) -> None:
     z = inside.floor_z + inside.seat_height + 0.05
     _tag(box(car, car.name('console'), (0.0, car.y(0.5 * (s0 + s1)), z - 0.04), (0.24, s1 - s0, 0.16), car.mat['interior'], bevel=0.03,
              subdivide=1))
-    _tag(box(car, car.name('console', 'gate'), (0.0, car.y(s0 + 0.15), z + 0.042), (0.09, 0.22, 0.008), car.mat['chrome'], bevel=0.004))
+    bright = car.mat['plastic' if inside.dash_style == 'screens' else 'chrome']
+    _tag(box(car, car.name('console', 'gate'), (0.0, car.y(s0 + 0.15), z + 0.042), (0.09, 0.22, 0.008), bright, bevel=0.004))
     lever = [(0.0, car.y(s0 + 0.15), z + 0.04), (0.0, car.y(s0 + 0.12), z + 0.2)]
-    _tag(tube(car, car.name('console', 'lever'), lever, 0.008, car.mat['chrome']))
+    _tag(tube(car, car.name('console', 'lever'), lever, 0.008, bright))
     _tag(lathe(car, car.name('console', 'knob'), [(0.0, -0.025), (0.02, -0.018), (0.025, 0.0), (0.02, 0.018), (0.0, 0.025)],
                car.mat['plastic'],
                24, location=lever[-1]))
@@ -540,17 +575,22 @@ def _door_card(car: Build, leaf: Door, side: int, label: str, inner: float, top:
     armrest_at = (x - side * 0.04, car.y(s_mid + 0.12), spec.belt_z - 0.22)
     _tag(box(car, car.name('doorcard', label, 'armrest'), armrest_at, (0.07, 0.34, 0.06), car.mat['seat'], bevel=0.025, subdivide=1),
          group)
-    crank_at = Vector((x - side * 0.01, car.y(s_mid - 0.05), spec.belt_z - 0.16))
+    if spec.interior.window_cranks:
+        _crank(car, side, label, Vector((x - side * 0.01, car.y(s_mid - 0.05), spec.belt_z - 0.16)), group)
+    handle_at = Vector((x - side * 0.01, car.y(ahead + 0.09), spec.belt_z - 0.12))
+    _tag(tube(car, car.name('doorcard', label, 'handle'), [tuple(handle_at), tuple(handle_at + Vector((-side * 0.02, -0.06, 0.0)))],
+              0.007,
+              car.mat['chrome']), group)
+
+
+def _crank(car: Build, side: int, label: str, crank_at: Vector, group: str) -> None:
+    """A window crank on the door card, its knob hanging below ``crank_at``."""
     arm_end = crank_at + Vector((-side * 0.02, 0.0, -0.08))
     _tag(tube(car, car.name('doorcard', label, 'crank'), [tuple(crank_at), tuple(crank_at + Vector((-side * 0.015, 0, -0.01))),
                                                          tuple(arm_end)], 0.005, car.mat['chrome']), group)
     _tag(lathe(car, car.name('doorcard', label, 'crank', 'knob'), [(0.0, 0.03), (0.01, 0.028), (0.011, 0.0), (0.0, -0.002)],
                car.mat['ivory'],
                12, location=tuple(arm_end), rotation=rotation_to((-side, 0, 0))), group)
-    handle_at = Vector((x - side * 0.01, car.y(ahead + 0.09), spec.belt_z - 0.12))
-    _tag(tube(car, car.name('doorcard', label, 'handle'), [tuple(handle_at), tuple(handle_at + Vector((-side * 0.02, -0.06, 0.0)))],
-              0.007,
-              car.mat['chrome']), group)
 
 
 def _within_skin(car: Build, card: bpy.types.Object, side: int) -> None:
@@ -604,25 +644,22 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
 
 
 def _visors(car: Build, g: Greenhouse) -> None:
-    """The two sun visors under the header, each turned to follow a header that curves back towards its corners."""
-    spec, inside = car.spec, car.spec.interior
-    header_s, header_z = spec.cabin.windshield[1]
-    width, depth = 0.30, 0.11
+    """The two sun visors, stowed flat against the lining behind the header (:mod:`vehicles.visors`)."""
+    width = 0.30
     reach = g.x(g.a_top, g.eave_z(g.a_top)) - 0.5 * width - 0.07     # a visor stays inside the header's corners
-    middle = min(-inside.driver_x, reach)
-    z = header_z - 0.065
-    lies = 0.5 * depth * math.sin(math.radians(70))             # from its middle to its front edge
+    middle = min(-car.spec.interior.driver_x, reach)
+    pose = stowed(g, middle - 0.5 * width, middle + 0.5 * width)
+    s = 0.5 * (pose.front[0] + pose.back[0])
+    z = 0.5 * (pose.front[1] + pose.back[1])
     for side, label in ((-1, 'left'), (1, 'right')):
-        inner, outer = (max(header_s + 0.12 - lies, g.glass_s(x, z + 0.03) + 0.015)
-                        for x in (middle - 0.5 * width, middle + 0.5 * width))
-        visor = box(car, car.name('visor', label), (side * middle, car.y(0.5 * (inner + outer) + lies), z), (width, 0.015, depth),
-                    car.mat['headliner'], bevel=0.006)
-        visor.rotation_euler = (math.radians(-70), 0, -side * math.atan2(outer - inner, width))
+        visor = box(car, car.name('visor', label), (side * middle, car.y(s), z), (width, THICK, DEPTH), car.mat['headliner'],
+                    bevel=0.006)
+        visor.rotation_euler = (pose.tilt - 0.5 * math.pi, 0.0, 0.0)
         _tag(visor)
 
 
 def _roof_lining(car: Build) -> None:
-    """The headliner inside the greenhouse, the two sun visors hinged under the header, the dome lamp in the middle of the roof and
+    """The headliner inside the greenhouse, the two sun visors stowed behind the header, the dome lamp in the middle of the roof and
     a speaker grille on the parcel shelf."""
     spec, inside = car.spec, car.spec.interior
     opened = spec.cabin.open_top is not None        # an open car has only its visors, under the windshield's header

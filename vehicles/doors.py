@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 from vehicles.greenhouse import PILLAR_DEPTH, Greenhouse
 from vehicles.hatch import tailgate
+from vehicles.modern import flush_handle, pod_mirror
 from vehicles.openings import barn_outline, door_outline, level_handle, side_openings
 from vehicles.parts import onto_body, side_mirror, tube
 from vehicles.profile import Point, along, at, inset_polygon
@@ -251,7 +252,13 @@ def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carrie
     if leaf.kind == 'slide':          # a panel no deeper than it steps out, so it runs past the body behind it
         near = side * (max(at(spec.body.half_width, s) for s, _z in leaf.outline) - max(spec.doors.slide.out - 0.01, 0.03))
     panel = side_prism(car, 'cut.doorpanel.' + leaf.key, leaf.panel, near, x1, car.mat['paint'])
-    grip = onto_body(car, body, leaf.handle, side, 0.012)
+    flush = spec.doors.handle_style == 'flush'
+    if flush:                   # laid on the skin while it is whole
+        bpy.context.view_layer.update()
+        skin = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+        handle = flush_handle(car, skin, car.name('door', leaf.key, 'handle'), leaf.handle, side)
+    else:
+        grip = onto_body(car, body, leaf.handle, side, 0.012)
     if leaf.kind == 'hinge':
         _keep_shallow(car, body, leaf, side, opening, panel)
     door = copy_object(car, body, car.name('door', leaf.key))
@@ -262,10 +269,11 @@ def _side_door(car: Build, body: bpy.types.Object, leaf: Door, side: int, carrie
     s = leaf.hinge_s
     hinge = Vector((side * at(spec.body.half_width, s), car.y(s), spec.doors.hinge_z))
     _placed(car, door, hinge)
-    parts.append(tube(car, car.name('door', leaf.key, 'handle'), grip, 0.009 if car.spec.bright == 'chrome' else 0.016,
-                      car.mat[car.spec.bright]))
+    parts += handle if flush else [tube(car, car.name('door', leaf.key, 'handle'), grip,
+                                        0.009 if spec.bright == 'chrome' else 0.016, car.mat[spec.bright])]
     if leaf.key in ('left', 'right'):
-        parts += side_mirror(car, leaf.key, side)
+        mirror = pod_mirror if spec.mirror == 'pod' else side_mirror
+        parts += mirror(car, leaf.key, side)
     for part in [*parts, *carried]:
         _hang(part, door, hinge)
     return door

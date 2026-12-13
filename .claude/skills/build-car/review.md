@@ -25,7 +25,8 @@ Nose and tail (`closeups.jpg`, `sheet.jpg`):
 
 - Lamps sit in housings or bezels, none floating or half buried.
 - The grille has a surround with depth, a dark space behind, and bars in the
-  reference's pattern and spacing.
+  reference's pattern and spacing. A closed nose has no grille, and the air slot
+  under it matches the reference's.
 - The end has the reference's breaks: a lid seam, a lamp panel or recess, a
   lip, a valance. A plain flat panel fails.
 - The corners are rounded as far as the reference's are.
