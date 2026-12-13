@@ -438,7 +438,7 @@ eyes. The parts:
   knobs and heater levers;
 - the steering wheel and column, its shroud and stalks, a column or floor
   shifter;
-- the pedals;
+- the pedals, at the feet of the driver in `vehicles.driver.figure`;
 - door cards with armrest, window crank and handle;
 - the headliner, visors, dome lamp and parcel shelf.
 
@@ -448,6 +448,14 @@ A side door hinges about its front edge or slides, a barn door hinges about
 its outer edge and a tailgate about its top edge; each carries its glass and its
 share of the trim. Front wheels sit
 under a steering node.
+
+`vehicles.driver` holds the seated figure that the `cutaway` draws and the
+cabin is judged round. The wheel's hub is at `Interior.wheel_s` and `wheel_z`,
+raised where the rim would come down on the figure's thighs. The dash's cap and
+the sun visors follow the windshield back towards its sides
+(`Greenhouse.glass_s`), and each door card is kept inside its door's skin. The
+glass is thin walled: one sheet, which bends and mirrors nothing seen through
+it, in the renders as in glTF.
 
 Interior parts are sized from the cabin, so a change to the body can expose
 them. The dash is clipped to the greenhouse's solid
@@ -489,16 +497,41 @@ factor.
 - the interior at three, then nothing;
 - the steering wheel at two, then nothing;
 - each instrument's needle at one, drawn at the two nearest distances;
-- the wheels at four, decimated less than the body so they stay round;
+- the wheels at four, held closer than the body so they stay round;
 - a soft top at four, each built from a coarser grid rather than decimated, so
   that every level has the `half` and `raised` morph targets.
 
-`Spec.levels` gives each level's decimation ratio, and `Spec.coverage` the
-screen coverage each is drawn down to. The coarser levels are
-`<node>.L1`, `.L2`, `.L3` in Blender. `vehicles.glb.link_levels` makes them
-the node's `MSFT_lod` alternatives, with `MSFT_screencoverage` in its extras,
-which is the form the engine's glTF loader reads. The gauges glow only at
-level 0; coarser levels map them to a plain dial material.
+Each part is reduced on its own, to the fewest triangles that keep it within a
+distance of the part as built (`vehicles.reduce`): Blender's edge collapse,
+searched for the smallest share of the triangles at which both surfaces stay
+within the tolerance and no face folds back. The reduced mesh takes its shading
+normals from the full one. A tyre is not reduced by edge collapse, which drags
+its whitewall across the black rubber: it is drawn with fewer segments round
+(12 at the least) and only those points of its profile that hold its outline and
+each change of material. A lathed part is marked for this with its `revolved`
+property, the segments it was built with. `Spec.levels` gives each coarser level:
+
+| level | tolerance | parts left out under | curve bevel and segments |
+| --- | --- | --- | --- |
+| 1 | 2.5 mm | 10 mm | 1, 3 |
+| 2 | 14 mm | 30 mm | 0, 2 |
+| 3 | 45 mm | 100 mm | 0, 1 |
+
+A part is held closer than the level's tolerance where that would change its
+shape (`vehicles.levels.held`): to a twentieth of its largest dimension, a tube
+to its radius, never closer than 2 mm. Wheels are held to half the tolerance;
+the interior and the steering wheel, seen through glass, to twice. A painted
+part a metre or more across comes outside itself by no more than a quarter of
+the tolerance, so that the nose does not rise through a grille's back.
+
+`Spec.coverage` gives the share of the window's height the car covers where each
+level takes over. The engine judges each node by its own size, so a node states
+those figures scaled by its radius over the car's, and every node changes level
+at the same distance. The coarser levels are `<node>.L1`, `.L2`, `.L3` in
+Blender. `vehicles.glb.link_levels` makes them the node's `MSFT_lod`
+alternatives, with `MSFT_screencoverage` in its extras, which is the form the
+engine's glTF loader reads. The gauges glow only at level 0; coarser levels map
+them to a plain dial material.
 
 `vehicles.levels` holds how many levels each group has, where it stops being
 drawn, and the most triangles a car may draw at each distance. A distance is a
@@ -511,7 +544,25 @@ share of the window's height (`Spec.coverage`):
 | far | 2.5 to 8% | 25,000 |
 | furthest | under 2.5% | 8,000 |
 
-The gate exports each car and judges its levels against these.
+The gate exports each car and judges its levels against these, and against how
+they look (`vehicles.fidelity`). The car and each coarser level, each with only
+the groups drawn at its distance, are seen from nine directions by rays 2 cm
+apart. A cell departs where the other picture has nothing within one cell that
+is as near (one pixel of a 2160-line window at that distance), of the same
+material and shaded within 45 degrees. Cells in patches at least two wide are
+counted:
+
+| level | most of the car's picture that may depart |
+| --- | --- |
+| 1 | 1.0% |
+| 2 | 1.5% |
+| 3 | 2.6% |
+
+No single patch may be larger than 0.15 m2. No material showing 0.5 m2 or more
+over the nine pictures may show over 25% more or less of itself than on the full
+car, which finds a band a few cells wide that has spread over its neighbour. The
+pictures `level1.png` to
+`level3.png` show what a game draws at each distance.
 
 The root node's `extras.vehicle` is the manifest a game drives the car with:
 each wheel's node, steering node, position, radius and axes; how each door
@@ -557,7 +608,7 @@ value `v`, turn the needle node about `axis` by
 `unit`. Speed is in km/h, 0 to 200; fuel and temperature run 0 to 1. A game may redraw the texture to
 change the faces. The texture and needles are live at the finest level.
 
-The coupe at levels 0 to 3: body 299k, 54k, 13k and 4k triangles; 18 MB.
+The coupe at levels 0 to 3 draws 309k, 40k, 13k and 6k triangles.
 
 Every boolean is followed by `vehicles.solids.sharpen`, which marks the edges
 that meet at a hard angle. Without it the smooth shading runs across a cut's

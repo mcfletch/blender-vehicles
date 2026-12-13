@@ -432,14 +432,15 @@ class Scoop:
 
 @dataclass
 class LevelOfDetail:
-    """One coarser level: how much detail each kind of part keeps.
+    """One coarser level: how close each part is held to the part as built.
 
-    ``ratio`` is the share of a decimated mesh's triangles kept; parts whose
-    largest dimension is under ``drop`` metres are left out; curves are drawn
-    with ``bevel`` segments round and ``along`` a span.
+    Each part is reduced to the fewest triangles whose surface stays within
+    ``tolerance`` metres of the built one; parts whose largest dimension is under
+    ``drop`` metres are left out; curves are drawn with ``bevel`` segments round
+    and ``along`` a span where that holds the tolerance.
     """
 
-    ratio: float
+    tolerance: float
     drop: float
     bevel: int
     along: int
@@ -481,11 +482,13 @@ class Spec:
     #: Ribs pressed into each side and painted with it, each a line on the side view, parted at the doors' shut lines.
     swages: Sequence[Sequence[Point]] = ()
     colours: dict[str, RGBA] = field(default_factory=dict)
+    #: How far behind the reference side picture's ``nose_px`` the body's own nose is, where a trace is measured from a bumper.
+    trace_offset: float = 0.0
     #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.
     finishes: dict[str, dict[str, float]] = field(default_factory=dict)
     #: The coarser levels, in decreasing detail, and the share of the window's height each level is drawn from, finest first.
-    levels: Sequence[LevelOfDetail] = (LevelOfDetail(0.22, 0.02, 1, 3), LevelOfDetail(0.05, 0.06, 0, 1),
-                                       LevelOfDetail(0.012, 0.2, 0, 1))
+    levels: Sequence[LevelOfDetail] = (LevelOfDetail(0.0025, 0.01, 1, 3), LevelOfDetail(0.014, 0.03, 0, 2),
+                                       LevelOfDetail(0.045, 0.1, 0, 1))
     coverage: Sequence[float] = (0.25, 0.08, 0.025, 0.0)
 
     @property

@@ -10,9 +10,11 @@ A part's group is its ``group`` custom property, or its parent's; a part with
 neither is the body's.
 
 Level 0 is the build as made. Each coarser level is made from the same parts:
-a curve is drawn with fewer segments, a mesh is decimated to the level's
-ratio, and a part smaller than the level's ``drop`` is left out. The gauges
-glow at level 0 only. The levels are written as ``<node>.L<n>`` siblings and
+a curve is drawn with fewer segments, each part is reduced to the fewest
+triangles within the level's ``tolerance`` of it (:mod:`vehicles.reduce`), a tyre is drawn with fewer
+segments and rings, and a
+part smaller than the level's ``drop`` is left out. The gauges glow at level 0
+only. The levels are written as ``<node>.L<n>`` siblings and
 :func:`vehicles.glb.link_levels` makes them the node's ``MSFT_lod`` chain.
 """
 from __future__ import annotations
@@ -24,17 +26,18 @@ from dataclasses import dataclass, field
 import bpy
 from mathutils import Matrix, Vector
 
-from vehicles import glb
+from vehicles import glb, seats
 from vehicles.convertible import soft_top
 from vehicles.interior import driver_eye, steering_axis
-from vehicles.levels import GROUP_LEVELS, GROUP_RATIO
+from vehicles.levels import GROUP_LEVELS, GROUP_TOLERANCE, drawn_at, held, proud, scheduled, segments
 from vehicles.openings import motion
 from vehicles.parts import rotation_to
+from vehicles.reduce import Surface, reduced, shade_like, thinned, within
 from vehicles.scene import Build
 from vehicles.softtop import POSES
 from vehicles.spec import LevelOfDetail
 
-__all__ = ['REMAP', 'Group', 'export', 'groups', 'manifest', 'show_level', 'triangles']
+__all__ = ['REMAP', 'Group', 'chains', 'export', 'groups', 'manifest', 'show_level', 'triangles']
 
 #: The licence every exported model states in its ``asset.copyright``.
 LICENCE = 'CC0-1.0'
@@ -94,13 +97,20 @@ def groups(car: Build) -> dict[str, Group]:
 
 
 def _size(ob: bpy.types.Object) -> float:
-    return max(ob.dimensions) if ob.type == 'MESH' else max((Vector(c) for c in ob.bound_box), key=lambda v: v.length).length * 2
+    return max(ob.dimensions)
 
 
-def _level_mesh(car: Build, ob: bpy.types.Object, into: Matrix, level: LevelOfDetail | None, scale: float = 1.0) -> bpy.types.Object | None:
-    """``ob`` as a mesh in the space of ``into``, at ``level`` (None for the finest), as a new temporary object."""
-    if level is not None and _size(ob) < level.drop:
-        return None
+def _radius(ob: bpy.types.Object) -> float:
+    """Half the thickness of what a curve sweeps: its round bevel, or the narrower way across its own section; 0 for a mesh."""
+    if ob.type != 'CURVE':
+        return 0.0
+    section = ob.data.bevel_object if ob.data.bevel_mode == 'OBJECT' else None
+    return ob.data.bevel_depth if section is None else min(d for d in section.dimensions if d > 0) / 2
+
+
+def _part_mesh(car: Build, ob: bpy.types.Object, into: Matrix, level: LevelOfDetail | None) -> bpy.types.Object | None:
+    """``ob`` as a mesh in the space of ``into``, as a new temporary object; with a ``level``, its curves drawn with that
+    level's segments."""
     saved = None
     if ob.type == 'CURVE' and level is not None:
         saved = (ob.data.bevel_resolution, ob.data.resolution_u)
@@ -116,18 +126,73 @@ def _level_mesh(car: Build, ob: bpy.types.Object, into: Matrix, level: LevelOfDe
     me.transform(into.inverted() @ ob.matrix_world)
     temp = bpy.data.objects.new('lod.part', me)
     car.collection.objects.link(temp)
-    if level is not None:
-        for i, m in enumerate(me.materials):
-            key = m.name.split('.', 1)[-1] if m is not None else ''
-            if key in REMAP:
-                me.materials[i] = car.mat[REMAP[key]]
-        ratio = min(1.0, level.ratio * scale)
-        if ratio < 1.0 and len(me.polygons) > 64:
-            dec = temp.modifiers.new('decimate', 'DECIMATE')
-            dec.decimate_type, dec.ratio = 'COLLAPSE', ratio
-            with bpy.context.temp_override(object=temp, active_object=temp):
-                bpy.ops.object.modifier_apply(modifier=dec.name)
     return temp
+
+
+@dataclass
+class _Built:
+    """A part as built, which every coarser level is made from and held to, and the share of its triangles the last kept."""
+
+    mesh: bpy.types.Mesh
+    surface: Surface
+    share: float = 1.0
+
+
+def _object(car: Build, mesh: bpy.types.Mesh) -> bpy.types.Object:
+    temp = bpy.data.objects.new('lod.part', mesh)
+    car.collection.objects.link(temp)
+    return temp
+
+
+def _level_mesh(car: Build, ob: bpy.types.Object, into: Matrix, level: LevelOfDetail | None, built: dict[bpy.types.Object, _Built],
+                fineness: float = 1.0) -> bpy.types.Object | None:
+    """``ob`` as a mesh in the space of ``into``, at ``level`` (None for the finest), as a new temporary object; None where the
+    level leaves it out. The finest level, which is made first, records the part in ``built``."""
+    if level is None:
+        temp = _part_mesh(car, ob, into, None)
+        if temp is not None:
+            built[ob] = _Built(temp.data.copy(), Surface(temp.data, shading=True))
+        return temp
+    part = built.get(ob)
+    if part is None or _size(ob) < level.drop:
+        return None
+    tolerance = held(level.tolerance * fineness, _size(ob), _radius(ob))
+    skin = {car.mat[name] for name in ('paint', 'roof') if name in car.mat}
+    outside = proud(tolerance, _size(ob), any(m in skin for m in part.mesh.materials))
+    temp, most = None, part.share
+    if ob.type == 'CURVE':
+        most = 1.0                          # drawn afresh at each level, so the finer level's share does not bound this one's
+        temp = _part_mesh(car, ob, into, level)
+        if temp is not None and not within(part.surface, Surface(temp.data), tolerance, outside):
+            _discard(temp)                  # drawn too coarsely to be held: reduce the curve as built
+            temp = None
+    if 'revolved' in ob.keys():             # bands of material, which an edge collapse would drag across one another
+        keep = segments(ob['revolved'], _size(ob) / 2, tolerance)
+        temp = _object(car, thinned(part.mesh, ob['revolved'], keep, tolerance))
+    elif temp is None:
+        temp = _object(car, part.mesh.copy())
+    for i, m in enumerate(temp.data.materials):
+        key = m.name.split('.', 1)[-1] if m is not None else ''
+        if key in REMAP:
+            temp.data.materials[i] = car.mat[REMAP[key]]
+    if 'revolved' in ob.keys():
+        shade_like(temp.data, part.surface, tolerance)
+    else:
+        part.share = reduced(temp, part.surface, tolerance, most, outside)
+    return temp
+
+
+def _discard(ob: bpy.types.Object) -> None:
+    mesh = ob.data
+    bpy.data.objects.remove(ob)
+    bpy.data.meshes.remove(mesh)
+
+
+def _radius_of(nodes: list[bpy.types.Object]) -> float:
+    """Half the diagonal of the box round ``nodes`` where they stand, which is the size a loader judges coverage by."""
+    bpy.context.view_layer.update()
+    corners = [node.matrix_world @ Vector(c) for node in nodes for c in node.bound_box]
+    return Vector([max(c[k] for c in corners) - min(c[k] for c in corners) for k in range(3)]).length / 2
 
 
 def _join(name: str, parts: list[bpy.types.Object]) -> bpy.types.Object:
@@ -164,6 +229,7 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
             pivot.matrix_world = g.pivot
             empties[g.parent] = pivot
     counts: dict[str, list[int]] = {}
+    built: dict[bpy.types.Object, _Built] = {}
     made = []
     for key, g in sorted(found.items()):
         kind_levels, _ = GROUP_LEVELS.get(g.kind, (None, None))
@@ -175,7 +241,8 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
             if g.kind == 'top':             # made afresh at each level, its morph targets with it
                 parts = [soft_top(car, k, 'lod.top')]
             else:
-                made_parts = (_level_mesh(car, ob, g.pivot, level, GROUP_RATIO.get(g.kind, 1.0)) for ob in g.parts)
+                fineness = GROUP_TOLERANCE.get(g.kind, 1.0)
+                made_parts = (_level_mesh(car, ob, g.pivot, level, built, fineness) for ob in g.parts)
                 parts = [t for t in made_parts if t is not None]
             if not parts:
                 break
@@ -197,6 +264,9 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=False, export_yup=True,
                               export_materials='EXPORT', export_extras=False)
 
+    whole = _radius_of([node for node in made if '.L' not in node.name])
+    radii = {node.name: _radius_of([node]) for node in made if '.L' not in node.name}
+
     def coverage(name: str, levels: int) -> Sequence[float]:
         kind = name[len(spec.prefix) + 1:].split('.')[0]
         _, cutoff = GROUP_LEVELS.get(kind, (None, None))
@@ -205,7 +275,7 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
             figures.append(cutoff)
         elif len(figures) == levels:
             figures[-1] = 0.0
-        return figures
+        return scheduled(figures, radii[name], whole)
 
     def change(document: dict) -> None:
         glb.link_levels(document, coverage)
@@ -213,6 +283,7 @@ def export(car: Build, path: str) -> dict[str, list[int]]:
         for node in document.get('nodes', []):
             if node.get('name') == spec.prefix:
                 node.setdefault('extras', {})['vehicle'] = manifest(car, found)
+        seats.annotate(document, spec.prefix, seats.places(spec.interior), lambda x, s, z: _gl((x, car.y(s), z)))
 
     glb.rewrite(path, change)
     return counts
@@ -272,18 +343,23 @@ def _paint(car: Build) -> dict[str, str]:
     return named
 
 
-def show_level(car: Build, level: int) -> None:
-    """Show each exported node at ``level``, or at its coarsest where its chain is shorter, and hide the rest, for a render of what
-    that level looks like."""
+def chains(car: Build) -> dict[str, list[bpy.types.Object]]:
+    """Each exported node's name and its levels of detail, finest first, as the export left them in the scene."""
     nodes = [ob for ob in car.collection.objects if ob.type == 'MESH' and not ob.name.startswith('lod.') and ob.parent is not None
              and ob.parent.type == 'EMPTY']
-    chains: dict[str, list[bpy.types.Object]] = {}
+    found: dict[str, list[tuple[int, bpy.types.Object]]] = {}
     for ob in nodes:
         base, _, tail = ob.name.rpartition('.L')
-        key = base if tail.isdigit() else ob.name
-        chains.setdefault(key, []).append(ob)
-    for chain in chains.values():
-        chain.sort(key=lambda ob: int(ob.name.rpartition('.L')[2]) if ob.name.rpartition('.L')[2].isdigit() else 0)
-        shown = chain[min(level, len(chain) - 1)]
+        key, level = (base, int(tail)) if tail.isdigit() else (ob.name, 0)
+        found.setdefault(key, []).append((level, ob))
+    return {key: [ob for _level, ob in sorted(chain, key=lambda entry: entry[0])] for key, chain in found.items()}
+
+
+def show_level(car: Build, level: int) -> None:
+    """Show what a game draws at ``level``'s distance and hide the rest, for a render of what that level looks like: each node at
+    ``level``, or at its coarsest where its chain is shorter, and none of a group not drawn that far off."""
+    prefix = len(car.spec.prefix) + 1
+    for key, chain in chains(car).items():
+        shown = chain[min(level, len(chain) - 1)] if drawn_at(key[prefix:], car.spec.coverage[level]) else None
         for ob in chain:
             ob.hide_render = ob is not shown

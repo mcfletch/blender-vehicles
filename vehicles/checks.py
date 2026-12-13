@@ -18,7 +18,7 @@ from types import ModuleType
 
 import numpy as np
 
-from vehicles import levels
+from vehicles import fit, levels
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
 from vehicles.roundness import flat
@@ -705,6 +705,7 @@ def measure(car, early: list[str]) -> dict:
                                      for p in ob.data.polygons)
     found['door_tops'], found['broken_posts'], found['sheets'] = _pillar_faults(car, tree_of, cast)
     found['short_frames'], found['open_panels'], found['door_clashes'], found['bay_glass'] = _door_faults(car, graph)
+    found['fit'] = fit.measure(car, graph)
     found['ledges'] = _ledges(car)
     found['thick_doors'] = _thick_doors(car, graph)
     found['bridged_lines'], found['handles_off'] = _shut_lines(car), _handles_off(car)
@@ -1128,10 +1129,13 @@ def judge_size(built: dict, stated: dict | None) -> list[Finding]:
             for key, words in (('length', 'long'), ('wheelbase', 'long in the wheelbase'), ('height', 'tall'))]
 
 
-def judge_levels(triangles: dict[str, list[int]], coverage: Sequence[float]) -> list[Finding]:
-    """The exported car's levels of detail: all there, each lighter than the last, and light enough at every distance."""
-    return [Finding(what, holds, measured, 'Spec.levels and vehicles.levels; a part added to the car may need a group of its own')
-            for what, holds, measured in levels.faults(triangles, coverage)]
+def judge_levels(triangles: dict[str, list[int]], coverage: Sequence[float], figures: Sequence[dict[str, float]]) -> list[Finding]:
+    """The exported car's levels of detail: all there, each lighter than the last until little is left, light enough at every
+    distance, and each looking like the full car (``figures``, from :func:`vehicles.fidelity.measure`)."""
+    counted = [Finding(what, holds, measured, 'Spec.levels and vehicles.levels; a part added to the car may need a group of its own')
+               for what, holds, measured in levels.faults(triangles, coverage)]
+    return counted + [Finding(what, holds, measured, 'render level1 to level3 to see where; Spec.levels, vehicles.reduce')
+                      for what, holds, measured in levels.likeness(figures)]
 
 
 def judge(found: dict, module: ModuleType) -> list[Finding]:
@@ -1150,6 +1154,8 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
         check('back window narrows upward', all(b <= a + 0.01 for a, b in zip(above, above[1:])), [round(w, 3) for w in widths],
               'Cabin.backlight and back_corner')
     out += judge_clearances(found)
+    if 'fit' in found:
+        out += [Finding(*fault) for fault in fit.faults(found['fit'])]
     if 'tailgate' in found:
         out += judge_tailgate(found['tailgate'])
     if 'size' in found:

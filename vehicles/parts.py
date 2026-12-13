@@ -112,6 +112,7 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
     tread = [(0.965 * r, half * 0.92), (r, half * 0.55), (r, -half * 0.55), (0.965 * r, -half * 0.92)]
     profile = [(f * r, -half * (0.9 + 0.1 * f)) for f in wall] + tread[::-1] + outer[::-1]
     tyre = lathe(car, name + '.tyre', profile, [car.mat['rubber'], car.mat['whitewall']], 72, location=loc, rotation=rot)
+    tyre['revolved'] = 72                    # a coarser level draws it with fewer segments, its bands of material where they are
     if w.whitewall is not None:
         inner, outer_r = w.whitewall
         for poly in tyre.data.polygons:

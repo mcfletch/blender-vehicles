@@ -15,16 +15,18 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 from vehicles.bay import roof_at
 from vehicles.cabin import solid
 from vehicles.dials import KINDS, atlas
 from vehicles.doors import Door, leaves
+from vehicles.driver import figure, wheel_hub
 from vehicles.greenhouse import Greenhouse
 from vehicles.openings import floor_height, wheel_box
 from vehicles.panels import lined
 from vehicles.parts import lathe, rotation_to, tube
-from vehicles.profile import along, inset_polygon, smooth
+from vehicles.profile import along, at, inset_polygon, smooth
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, box, cut, loft, mesh_object, side_prism
 from vehicles.upholstery import padding
@@ -46,17 +48,30 @@ def hollow(car: Build, body: bpy.types.Object) -> bpy.types.Object:
     inside = car.spec.interior
     s0, s1 = inside.span
     floor, top = inside.floor_z, inside.cut_top
-    c = box(car, 'cut.cabin', (0.0, (car.y(s0) + car.y(s1)) / 2, 0.5 * (floor + top)), (2 * inside.half_width, s1 - s0, top - floor),
-            car.mat['interior'], bevel=0.06, hidden=True)
+    foot = car.spec.cabin.windshield[0][0]
+    # ahead of the windshield the body's top is the hood, which the cut stays under
+    ahead = [min(at(car.spec.body.crown, s), at(car.spec.body.fender, s)) for s in np.linspace(s0, foot, 8)] if s0 < foot else []
+    low = min([top, *(z - 0.04 for z in ahead)])
+    def room(name: str, front: float, back: float, roof: float) -> bpy.types.Object:
+        return box(car, name, (0.0, (car.y(front) + car.y(back)) / 2, 0.5 * (floor + roof)),
+                   (2 * inside.half_width, back - front, roof - floor), car.mat['interior'], bevel=0.06, hidden=True)
+
+    if low < top:
+        # two rooms: the footwell under the hood, reaching back into the cabin, which is as high as cut_top
+        cut(car, body, room('cut.footwell', s0, foot + 0.15, low))
+        c = room('cut.cabin', foot, s1, top)
+    else:
+        c = room('cut.cabin', s0, s1, top)
     cut(car, body, c)
     return c
 
 
 def steering_axis(car: Build) -> tuple[Vector, Vector]:
-    """The steering wheel's hub and the column's direction, from the hub forward and down into the dash."""
-    inside = car.spec.interior
-    a = math.radians(90.0 - inside.wheel_tilt)
-    return Vector((inside.driver_x, car.y(inside.wheel_s), inside.wheel_z)), Vector((0.0, math.cos(a), -math.sin(a)))
+    """The steering wheel's hub (:func:`vehicles.driver.wheel_hub`) and the column's direction, from the hub forward and down
+    into the dash."""
+    a = math.radians(90.0 - car.spec.interior.wheel_tilt)
+    x, s, z = wheel_hub(car.spec.interior)
+    return Vector((x, car.y(s), z)), Vector((0.0, math.cos(a), -math.sin(a)))
 
 
 def driver_eye(car: Build) -> Vector:
@@ -92,7 +107,7 @@ def _floor(car: Build) -> None:
     boxes = sorted({box[1] for box in (wheel_box(spec, float(s)) for s in along_car) if box is not None}) if inside.wheel_boxes else []
     rows = []
     for s in along_car:
-        toe = 0.26 * smooth((s0 + 0.30 - s) / 0.30)
+        toe = _toe_rise(s0, s)
         h = 0.06 + 0.10 * smooth((s0 + 1.2 - s) / 1.2)
         tw = 0.13 + 0.05 * smooth((s0 + 1.2 - s) / 1.2)
         section = [(-w, f + toe), (-tw - 0.06, f + toe), (-tw, f + max(toe, h * 0.9)), (-tw * 0.6, f + max(toe, h)),
@@ -113,6 +128,11 @@ def _floor(car: Build) -> None:
     _tag(pan)
     # the firewall under the dash, and the kick panels each side
     _tag(box(car, car.name('firewall'), (0.0, car.y(s0 + 0.02), f + 0.32), (2 * w, 0.03, 0.40), car.mat['dark'], bevel=0.0))
+
+
+def _toe_rise(s0: float, s: float) -> float:
+    """How far above the floor the toe board stands at ``s``, in a cabin that starts at ``s0``."""
+    return 0.26 * smooth((s0 + 0.30 - s) / 0.30)
 
 
 def _pad(car: Build, name: str, centre: Sequence[float], size: Sequence[float], upright: bool = False, tilt: float = 0.0,
@@ -194,8 +214,9 @@ def _dash(car: Build) -> None:
     ds, dz = inside.dash_s, inside.dash_z
     cowl_s, cowl_z = spec.cabin.windshield[0]
     # the panel's side profile, (s, z): from under the windshield's foot back over the lip and down its face to the knee roll
+    low = max(dz - 0.22, inside.floor_z + 0.385)       # a low car's dash is shallower, to leave the feet their room
     profile = [(cowl_s + 0.02, cowl_z - 0.015), (ds + 0.03, dz + 0.07), (ds + 0.06, dz + 0.05), (ds + 0.06, dz + 0.0),
-               (ds + 0.04, dz - 0.16), (ds - 0.02, dz - 0.22), (cowl_s - 0.25, dz - 0.22)]
+               (ds + 0.04, max(dz - 0.16, low + 0.03)), (ds - 0.02, low), (cowl_s - 0.25, low)]
     panel = side_prism(car, car.name('dash'), profile, -w, w, car.mat['paint'])
     panel.hide_viewport = panel.hide_render = False
     # the profile's front is the windshield's foot on the centre line; a wrapped windshield's foot runs back at its sides, so the
@@ -206,9 +227,7 @@ def _dash(car: Build) -> None:
     b = panel.modifiers.new('bevel', 'BEVEL')
     b.width, b.segments = 0.012, 3
     _tag(panel)
-    pad = tube(car, car.name('dash', 'pad'), [(x, car.y(ds + 0.045), dz + 0.06) for x in np.linspace(-w + 0.02, w - 0.02, 9)], 0.035,
-               car.mat['interior'])
-    _tag(pad)
+    _dash_cap(car, w)
     face_s = ds + 0.062                       # the dash's face, which the fittings stand on
     facing = (0.0, -1.0, 0.18)
     rot = rotation_to(facing)
@@ -244,6 +263,24 @@ def _dash(car: Build) -> None:
     for k, x in enumerate((-0.06, 0.0, 0.06)):
         _tag(tube(car, car.name('heater', 'lever%d' % k), [(x, car.y(face_s + 0.005), dz - 0.16), (x, car.y(face_s + 0.035), dz - 0.15)],
                   0.004, car.mat['ivory']))
+
+
+def _dash_cap(car: Build, w: float) -> None:
+    """The padded roll along the dash's top edge, its ends following a wrapped windshield's foot back and stopping inside the
+    walls."""
+    inside = car.spec.interior
+    glass = Greenhouse(car.spec.cabin)
+    s, z, radius, clear = inside.dash_s + 0.045, inside.dash_z + 0.06, 0.035, 0.015
+
+    def behind(x: float) -> float:
+        """Where the roll lies at ``x``: its own place, or as far back as the glass pushes it."""
+        return max(s, glass.glass_s(x, z) + radius + clear, glass.glass_s(x, z + radius) + clear)
+
+    edge = w - 0.02
+    for _ in range(3):              # the walls are read where the end comes to lie
+        edge = min(edge, glass.x(behind(edge), max(z, car.spec.cabin.foot_z)) - radius - clear)
+    _tag(tube(car, car.name('dash', 'pad'), [(x, car.y(behind(x)), z) for x in np.linspace(-edge, edge, 17)], radius,
+              car.mat['interior']))
 
 
 def _instruments(car: Build, kinds: Sequence[str]) -> list[tuple[int, int, int, int]]:
@@ -391,12 +428,17 @@ def _steering(car: Build) -> None:
     rot = rotation_to(-d)                    # the wheel's own +Z faces the driver
     m = Matrix.Translation(hub) @ rot.to_matrix().to_4x4()
     _WHEELS[inside.wheel_style](car, hub, rot, m, inside.wheel_radius)
+    # the boss behind the hub, which turns on the column's end
+    boss = [(0.0, 0.025), (0.033, 0.025), (0.038, 0.0), (0.036, -0.02), (0.0, -0.02)]
+    _tag(lathe(car, car.name('steering', 'boss'), boss, car.mat['plastic'], 24, location=tuple(hub), rotation=rot), 'steering')
     # fixed: the column from behind the hub forward and down into the dash, a shroud where it meets the wheel
-    base = hub + d * 0.06
+    base = hub + d * 0.06           # what the stalks are set out from
+    head = hub + d * 0.022          # the shroud's top, just behind the wheel's boss
     firewall = car.y(inside.span[0] + 0.02)
-    _tag(tube(car, car.name('column'), [tuple(base), tuple(hub + d * ((firewall - hub.y) / d.y))], 0.028, car.mat['interior']))
-    _tag(lathe(car, car.name('column', 'shroud'), [(0.0, 0.0), (0.04, 0.0), (0.045, -0.05), (0.03, -0.09)], car.mat['interior'], 24,
-               location=tuple(base), rotation=rot))
+    _tag(tube(car, car.name('column'), [tuple(hub + d * 0.012), tuple(hub + d * ((firewall - hub.y) / d.y))], 0.028,
+              car.mat['interior']))
+    _tag(lathe(car, car.name('column', 'shroud'), [(0.0, 0.0), (0.04, 0.0), (0.045, -0.085), (0.03, -0.125)], car.mat['interior'], 24,
+               location=tuple(head), rotation=rot))
     side = Vector((1, 0, 0))
     stalk_root = base + d * 0.03
     # the turn-signal stalk, out to the driver's left, a little down, with a round end
@@ -424,24 +466,27 @@ def _steering(car: Build) -> None:
 
 
 def _pedals(car: Build) -> None:
-    """The pedals: each a dark arm hung from under the dash with a ribbed rubber pad, and the accelerator a long pad hinged at the
-    floor. A third pedal for a clutch where the car has one."""
+    """The pedals, at the feet of :func:`vehicles.driver.figure`: each hung one a dark arm from under the dash with a ribbed rubber
+    pad, and the accelerator a long pad hinged at the floor. A third pedal for a clutch where the car has one."""
     inside = car.spec.interior
     s0 = inside.span[0]
+    feet = figure(inside)
     x = inside.driver_x
-    toe_s = s0 + 0.16
-    floor = inside.floor_z + 0.012 + 0.26 * smooth((0.30 - 0.16) / 0.30)
-    hung = [(x + 0.04, 0.09, 'brake')] if inside.pedals == 2 else [(x - 0.1, 0.06, 'clutch'), (x + 0.04, 0.06, 'brake')]
+    (_x, toe_s, toe_z), heel_s = feet.toe, feet.heel[1]
+    pad_s, pad_z = toe_s + 0.04, toe_z + 0.06
+    hung = [(x - 0.02, 0.09, 'brake')] if inside.pedals == 2 else [(x - 0.12, 0.06, 'clutch'), (x, 0.06, 'brake')]
     for px, w, label in hung:
-        top = (px, car.y(inside.dash_s + 0.02), inside.dash_z - 0.2)
-        foot = (px, car.y(toe_s + 0.12), floor + 0.14)
-        _tag(tube(car, car.name('pedal', label, 'arm'), [top, (px, car.y(toe_s + 0.08), floor + 0.26), foot], 0.009, car.mat['dark']))
-        pad = box(car, car.name('pedal', label), (px, foot[1] - 0.012, foot[2]), (w, 0.022, 0.06), car.mat['rubber'], bevel=0.008)
+        arm = [(px, car.y(inside.dash_s - 0.1), inside.dash_z - 0.21), (px, car.y(pad_s - 0.04), pad_z + 0.1),
+               (px, car.y(pad_s - 0.012), pad_z)]
+        _tag(tube(car, car.name('pedal', label, 'arm'), arm, 0.009, car.mat['dark']))
+        pad = box(car, car.name('pedal', label), (px, car.y(pad_s), pad_z), (w, 0.022, 0.06), car.mat['rubber'], bevel=0.008)
         pad.rotation_euler = (math.radians(-25), 0, 0)
         _tag(pad)
-    pad = box(car, car.name('pedal', 'accelerator'), (x + 0.2, car.y(toe_s + 0.06), floor + 0.08), (0.06, 0.03, 0.2), car.mat['rubber'],
-              bevel=0.008)
-    pad.rotation_euler = (math.radians(-55), 0, 0)
+    hinge_z = inside.floor_z + 0.024 + _toe_rise(s0, heel_s)
+    tip_s, tip_z = toe_s + 0.02, toe_z + 0.08
+    pad = box(car, car.name('pedal', 'accelerator'), (x + 0.13, car.y(0.5 * (heel_s + tip_s)), 0.5 * (hinge_z + tip_z)),
+              (0.06, 0.025, math.hypot(heel_s - tip_s, tip_z - hinge_z)), car.mat['rubber'], bevel=0.008)
+    pad.rotation_euler = (-math.atan2(heel_s - tip_s, tip_z - hinge_z), 0, 0)
     _tag(pad)
 
 
@@ -487,6 +532,7 @@ def _door_card(car: Build, leaf: Door, side: int, label: str, inner: float, top:
     x = side * (inner - 0.005)
     card = side_prism(car, car.name('doorcard', label), outline, x, side * (inner + 0.03), car.mat['interior'])
     card.hide_viewport = card.hide_render = False
+    _within_skin(car, card, side)
     _tag(card, group)
     trim = [(x - side * 0.004, car.y(s), top - 0.02) for s in np.linspace(ahead + 0.04, behind - 0.06, 6)]
     _tag(tube(car, car.name('doorcard', label, 'trim'), trim, 0.006, car.mat['chrome']), group)
@@ -504,6 +550,16 @@ def _door_card(car: Build, leaf: Door, side: int, label: str, inner: float, top:
     _tag(tube(car, car.name('doorcard', label, 'handle'), [tuple(handle_at), tuple(handle_at + Vector((-side * 0.02, -0.06, 0.0)))],
               0.007,
               car.mat['chrome']), group)
+
+
+def _within_skin(car: Build, card: bpy.types.Object, side: int) -> None:
+    """Bring each corner of a door's ``card`` inside the body's skin, which rolls in over the card's top. The doors are cut
+    from the body after the cabin is fitted out, so the skin there is still the body's."""
+    skin = BVHTree.FromObject(bpy.data.objects[car.name('tub')], bpy.context.evaluated_depsgraph_get())
+    for v in card.data.vertices:
+        hit = skin.ray_cast(Vector((2.0 * side, v.co.y, v.co.z)), Vector((-side, 0.0, 0.0)))[0]
+        if hit is not None:
+            v.co.x = side * min(side * v.co.x, side * hit.x - 0.008)
 
 
 def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Object:
@@ -552,6 +608,24 @@ def _lining(car: Build, shell: bpy.types.Object, depth: float) -> bpy.types.Obje
     return ob
 
 
+def _visors(car: Build, g: Greenhouse) -> None:
+    """The two sun visors under the header, each turned to follow a header that curves back towards its corners."""
+    spec, inside = car.spec, car.spec.interior
+    header_s, header_z = spec.cabin.windshield[1]
+    width, depth = 0.30, 0.11
+    reach = g.x(g.a_top, g.eave_z(g.a_top)) - 0.5 * width - 0.07     # a visor stays inside the header's corners
+    middle = min(-inside.driver_x, reach)
+    z = header_z - 0.065
+    lies = 0.5 * depth * math.sin(math.radians(70))             # from its middle to its front edge
+    for side, label in ((-1, 'left'), (1, 'right')):
+        inner, outer = (max(header_s + 0.12 - lies, g.glass_s(x, z + 0.03) + 0.015)
+                        for x in (middle - 0.5 * width, middle + 0.5 * width))
+        visor = box(car, car.name('visor', label), (side * middle, car.y(0.5 * (inner + outer) + lies), z), (width, 0.015, depth),
+                    car.mat['headliner'], bevel=0.006)
+        visor.rotation_euler = (math.radians(-70), 0, -side * math.atan2(outer - inner, width))
+        _tag(visor)
+
+
 def _roof_lining(car: Build) -> None:
     """The headliner inside the greenhouse, the two sun visors hinged under the header, the dome lamp in the middle of the roof and
     a speaker grille on the parcel shelf."""
@@ -561,15 +635,7 @@ def _roof_lining(car: Build) -> None:
     if shell is not None:
         _tag(_lining(car, shell, 0.012))
     g = Greenhouse(spec.cabin)
-    header_s, header_z = spec.cabin.windshield[1]
-    width = 0.30
-    reach = g.x(g.a_top, g.eave_z(g.a_top)) - 0.5 * width - 0.07     # a visor stays inside the header's corners
-    for x in (-min(-inside.driver_x, reach), min(-inside.driver_x, reach)):
-        where = (x, car.y(header_s + 0.12), header_z - 0.065)
-        visor = box(car, car.name('visor', 'left' if x < 0 else 'right'), where, (width, 0.015, 0.11),
-                    car.mat['headliner'], bevel=0.006)
-        visor.rotation_euler = (math.radians(-70), 0, 0)
-        _tag(visor)
+    _visors(car, g)
     if opened:
         return
     where_s, where_z = g.crown_s, g.crown_z

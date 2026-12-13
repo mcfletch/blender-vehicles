@@ -8,9 +8,12 @@ import os
 from collections.abc import Iterator
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
+from vehicles import framing
 from vehicles.convertible import set_top
+from vehicles.driver import LEG_SPREAD, THIGH_RADIUS, figure, wheel_hub
 from vehicles.lod import groups
 from vehicles.openings import motion, pose
 from vehicles.parts import tube
@@ -91,6 +94,13 @@ def _height(spec) -> float:
     return max(z for _s, z in spec.cabin.roof_line)
 
 
+def _corners(target: Vector) -> np.ndarray:
+    """The corners of the boxes round everything that is rendered, from ``target``."""
+    bpy.context.view_layer.update()
+    return np.array([ob.matrix_world @ Vector(corner) - target for ob in bpy.context.scene.collection.all_objects
+                     if ob.type in ('MESH', 'CURVE') and not ob.hide_render for corner in ob.bound_box])
+
+
 def render_views(car: Build, directory: str, references: str | None = None, size: int = 1024) -> list[str]:
     """Render the car's views into ``directory`` and return their paths.
 
@@ -140,11 +150,12 @@ def render_views(car: Build, directory: str, references: str | None = None, size
             _aim(cam, eye, eye + Vector((0.0, 1.0, -0.12)))
         else:
             d = Vector(direction).normalized()
-            distance = reach * lens / 18.0 * (0.6 if name in ('front', 'rear') else 1.0)
-            if name in ('front', 'rear'):
-                distance = max(distance, 1.25 * top * lens / 36.0)       # a tall body is framed by its height
+            if name.endswith('34'):
+                distance = framing.distance(_corners(middle), direction, lens)
             elif name == 'top':
-                distance += max(0.0, top - 1.45)
+                distance = reach * lens / 18.0 + max(0.0, top - 1.45)
+            else:
+                distance = max(0.6 * reach * lens / 18.0, 1.25 * top * lens / 36.0)      # a tall body is framed by its height
             _aim(cam, middle + d * distance, middle)
         scene.camera = cam
         _shoot(os.path.join(directory, name + '.png'))
@@ -340,7 +351,7 @@ def _edges(car: Build, path: str, references: str, d: dict) -> str:
     cam = _camera(car, 'cam.side')
     cam.data.type, cam.data.ortho_scale = 'ORTHO', max(width, height) * mpp
     cam.data.sensor_fit = 'AUTO'
-    cam.location = Vector((-10.0, car.y((width / 2 - d['nose_px']) * mpp), (d['ground_py'] - height / 2) * mpp))
+    cam.location = Vector((-10.0, car.y((width / 2 - d['nose_px']) * mpp - car.spec.trace_offset), (d['ground_py'] - height / 2) * mpp))
     cam.rotation_euler = (math.pi / 2, 0.0, -math.pi / 2)
     scene.camera = cam
     engine = scene.render.engine
@@ -355,22 +366,27 @@ def _edges(car: Build, path: str, references: str, d: dict) -> str:
 
 
 def _driver(car: Build) -> list[bpy.types.Object]:
-    """A seated figure in tubes, for judging the seat, the wheel and the footwell against a body. Rendered, never exported."""
+    """:func:`vehicles.driver.figure` in tubes, for judging the seat, the wheel and the footwell against a body. Rendered, never
+    exported."""
     inside = car.spec.interior
-    lean = math.radians(inside.recline)
-    seat = inside.floor_z + inside.seat_height + 0.08
+    body = figure(inside)
     x = inside.driver_x
-    at_ = lambda s, z, dx=0.0: (x + dx, car.y(s), z)
-    hip = (inside.chest() + 0.13, seat + 0.09)
-    shoulder = (hip[0] + 0.56 * math.sin(lean), hip[1] + 0.56 * math.cos(lean))
-    knee = (hip[0] - 0.42, hip[1] + 0.07)
-    heel = (inside.dash_s - 0.12, inside.floor_z + 0.1)
-    wheel = (inside.wheel_s + 0.08, inside.wheel_z + 0.08)
+
+    def at_(s: float, z: float, dx: float = 0.0) -> tuple[float, float, float]:
+        return x + dx, car.y(s), z
+
+    (_hx, hip_s, hip_z), (_sx, shoulder_s, shoulder_z) = body.hip, body.shoulder
+    _wx, wheel_s, wheel_z = wheel_hub(inside)
+    hand_s, hand_z = wheel_s + 0.08, wheel_z + 0.08
     _head_x, head_s, head_z = inside.head()
-    limbs = [([at_(*hip), at_(*shoulder)], 0.11), ([at_(*hip), at_(*knee)], 0.075), ([at_(*knee), at_(*heel)], 0.055),
-             ([at_(*heel), at_(heel[0] - 0.13, heel[1] + 0.02)], 0.045),
-             ([at_(*shoulder, -0.08), at_(0.5 * (shoulder[0] + wheel[0]) + 0.08, wheel[1] - 0.04, -0.1), at_(*wheel, -0.1)], 0.04),
+    limbs = [([at_(hip_s, hip_z), at_(shoulder_s, shoulder_z)], 0.11),
+             ([at_(shoulder_s, shoulder_z, -0.08), at_(0.5 * (shoulder_s + hand_s) + 0.08, hand_z - 0.04, -0.1),
+               at_(hand_s, hand_z, -0.1)], 0.04),
              ([at_(head_s - 0.0025, head_z - 0.04), at_(head_s + 0.0025, head_z + 0.04)], 0.1)]
+    for dx in (-LEG_SPREAD, LEG_SPREAD):
+        limbs += [([at_(*body.hip[1:], dx), at_(*body.knee[1:], dx)], THIGH_RADIUS),
+                  ([at_(*body.knee[1:], dx), at_(*body.heel[1:], dx)], 0.055),
+                  ([at_(*body.heel[1:], dx), at_(*body.toe[1:], dx)], 0.045)]
     return [tube(car, 'dummy.%d' % k, points, radius, car.mat['needle'], profile=True) for k, (points, radius) in enumerate(limbs)]
 
 

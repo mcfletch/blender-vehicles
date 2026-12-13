@@ -31,6 +31,24 @@ A modeller's own reading of its pictures is not acceptance. In one trial a small
 model reported nothing failing on a car with both headlamps buried in the nose
 and two tail lamps hanging off the sides.
 
+## Who builds
+
+A car job is meant to be within reach of a small model, down to one run locally,
+so that a game driven by a local model can make a vehicle it is missing from
+this repository and the `build-car` skill, often with pictures of the car it
+wants. Car jobs run on the smallest model
+available (Haiku), with a brief that names the car and the skill and nothing
+more. What a builder gets wrong for want of being told goes into the skill, a
+library check or a library part.
+
+## Derived and hand-drawn cars
+
+A saloon, coupe, hatchback or estate is derived: `vehicles.derive` turns the
+traced side view and a `Choices` into the whole `Spec`, and
+`vehicles.standard` gives it lamps and a fuel flap, so its module holds no
+geometry. Fix a fault in such a car in the derivation, with a test, and every
+derived car has the fix. Vans and open cars are drawn by hand.
+
 ## Running several at once
 
 - Library jobs run one at a time, each in a worktree of its own, and are merged
@@ -51,10 +69,14 @@ list below. `--quick` judges the same list without rendering the pictures, in
 about 15 seconds against 100; `--view <picture>` renders one picture and judges
 nothing; `--all` takes every car, three at once.
 
-- a level of detail missing from any group, one no lighter than the one
-  before, or more triangles than the budget at any distance
+- a level of detail missing from any group, one heavier than the one before
+  (or, above 500 triangles, no lighter), or more triangles than the budget at any distance
   (`vehicles/levels.py`): 450,000 near, 90,000 middle, 25,000 far and 8,000 at
   the furthest, where the cabin is not drawn;
+- a coarser level that does not look like the full car: more than 1%, 1.5% or
+  2.6% of its picture departing at levels 1 to 3, one patch over 0.15 m2, or a
+  material showing over 25% more or less of itself
+  (`vehicles/fidelity.py`, `docs/PROCESS.md` section 7);
 - a required part that is missing (`vehicles/inventory.py`);
 - an overall length, wheelbase or height more than a twentieth from the
   `SIZE` the car states for its type;
@@ -62,6 +84,12 @@ nothing; `--all` takes every car, three at once.
   body; no speed or fuel dial;
 - a cockpit a body would not fit: seat backs not leaning back, the wheel not
   over the driver's lap or cutting the dash, a shallow footwell;
+- a driver who cannot use it or a cabin that shows where it should not
+  (`vehicles/fit.py`): anything but glass and a parked wiper in the look 12
+  degrees either side, from 1 degree below level to 2 above; glazing that is
+  not thin walled; anything inside standing through the glass or a door's skin;
+  a rim against a thigh; a column short of the wheel; a pedal more than 11 cm
+  from the driver's foot or 20 cm to its side;
 - a controlling line not traced, or more than 4 cm from the build
   (`vehicles/contours.py`);
 - metal that is not rounded: a flat roof, hood, lid or side, or a square nose
@@ -112,6 +140,11 @@ at their top.
 | Wrong windows and roof, found one at a time | controlling lines never listed | the traced lines |
 | Lamps buried or hanging off the body | placed by numbers, never looked at | lamp visibility check |
 | Upright seats, wheel in the dash, no room for feet | no figure in the cabin | cockpit checks; `cutaway` |
+| A windshield full of the dash's reflection | a pane of one sheet rendered as the face of a solid block of glass | the sight check |
+| Visors and the dash's cap standing through a wrapped windshield | set out straight across glass that runs back at its sides | the through-the-glass check |
+| A rim in the driver's thigh, a column short of the hub, pedals in mid air | placed by numbers apart from the driver they are for | the wheel, column and pedal checks, against `vehicles/driver.py` |
+| Door-card corners showing through the doors | a card as deep as the cabin's width where the skin rolls in | the through-a-door check |
+| A driver looking along the top of the wheel | the eye set as low as the wheel's rim | the sight check |
 | Bar across the doorway, no post behind a door, pillars as sheets, glass above its door | the body was only seen with its doors shut | doorway, door-top and pillar checks; `doors_open` |
 | Trim showing through the skin, a blade of body in a shut line | the same | `doors_open` |
 | Flat-looking glass | little swell, and a renderer that draws no reflections | curve test; Cycles studio |
@@ -129,6 +162,8 @@ at their top.
 | A chassis rail standing above the cabin floor | the rail's height taken from the body's bottom line behind the cabin | the underside-through-the-tailgate check |
 | A door whose origin is at the world's origin in the file | its pivot read before the scene was updated | `tests/test_build.py` |
 | Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
+| Spikes at the arches, holes in roofs, black wedges over windows and crushed lamps at a distance | every part decimated to one share of its triangles, however thin or small | the likeness of each level |
+| Whitewall tyres solid white from level 1 on | an edge collapse dragged the band's edge out to the tread | each material's share of each level's pictures |
 
 ## Built for North American roads
 
@@ -198,7 +233,8 @@ In the order they are worth doing:
    cloth grain, shading in creases. Flat colour is most of what reads as toy.
 6. Contour lines on the front and rear views, as the side has.
 7. A studio with less exposure; pale paint and chrome wash out in the renders.
-8. Levels of detail sampled from the profile functions instead of decimated.
+8. Coarse levels of the tub and the swept frames sampled from the profile
+   functions, which would take fewer triangles than reducing them.
 
 ## Faults no check finds yet
 

@@ -131,8 +131,9 @@ def _judge(car: str, out: str) -> tuple[int, str]:
         found = json.load(handle)
     module = importlib.import_module('cars.' + car)
     with open(os.path.join(out, 'report.json')) as handle:
-        triangles = json.load(handle)['triangles']
-    findings = judge(found, module) + judge_levels(triangles, module.SPEC.coverage) + contours(car, out)
+        report = json.load(handle)
+    findings = (judge(found, module) + judge_levels(report['triangles'], module.SPEC.coverage, report['fidelity'])
+                + contours(car, out))
     failed = [f for f in findings if not f.ok]
     with open(os.path.join(out, 'check.md'), 'w') as handle:
         handle.write('# %s: %d of %d checks fail\n\n' % (car, len(failed), len(findings)))

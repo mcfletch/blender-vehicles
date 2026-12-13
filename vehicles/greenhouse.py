@@ -253,6 +253,13 @@ class Greenhouse:
             rows.append(row)
         return np.array(rows)
 
+    def glass_s(self, x: float, z: float) -> float:
+        """``s`` of the windshield at ``x`` across and height ``z``. Below its foot this is the foot's, above its header the
+        header's, and past its side edge the edge's."""
+        half = _ACROSS // 2
+        profile = np.array([[np.interp(abs(x), row[half:, 0], row[half:, k]) for k in (1, 2)] for row in self.windshield()])
+        return float(np.interp(z, profile[:, 1], profile[:, 0]))
+
     def foot(self) -> list[tuple[float, float, float]]:
         """The right half of the greenhouse's foot, from the middle of the windshield's round to the middle of the back window's."""
         front = self.windshield()[0]
