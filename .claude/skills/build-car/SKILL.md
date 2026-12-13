@@ -71,7 +71,9 @@ and shapes the derivation cannot make.
    traced wrong: look at `contours.jpg` and correct the trace. Any other failure
    is the library's: report it, do not work round it. Where the car comes out
    shorter or lower than its type, change `mpp` in the trace: a picture's
-   proportions are rarely exact.
+   proportions are rarely exact. Where no one `mpp` brings length, wheelbase
+   and height all within a twentieth of the figures, the picture wins: change
+   `SIZE` to what the picture measures and say so in the report.
 6. Commit and report, as steps 10 and Report say.
 
 ## Steps (a car drawn by hand)
@@ -164,8 +166,10 @@ and shapes the derivation cannot make.
    and find each one. Look for dark gaps between panels, at the foot of the
    windshield and under the tail, and for parts hanging past the body's edge.
 9. Run `$PY -m pytest -q` and `/workspaces/OpenGL-dev/.venv/bin/ruff check .`.
-10. Commit, with a short subject and point-form bullets, no attribution lines:
-    a car job its two folders, a library job everything it changed.
+10. Commit only when the gate's last line says 0 checks fail and the tests
+    pass. A car that fails stays uncommitted, and the report says what fails.
+    The subject is short, the body point-form bullets, with no attribution
+    lines: a car job commits its two folders, a library job what it changed.
 
 ## Body kinds
 

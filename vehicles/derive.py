@@ -327,7 +327,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         hood=((0.0, 0.74), (foot_s, 0.82), (length, 0.84)),
         shelf_drop=((0.0, 0.004), (length, 0.004)),
         shoulder=_ascending([(s, z - 0.085) for s, z in crest]),
-        bottom=_ascending([(0.0, min(bumper_z['front'] - 0.14, nose_top - 0.45)), (front_s - radius - 0.1, sill - 0.035),
+        bottom=_ascending([(0.0, min(bumper_z['front'] - 0.14, nose_top - 0.51)), (front_s - radius - 0.1, sill - 0.035),
                            (rear_s + radius + 0.1, sill - 0.035), (length - 0.25, sill - 0.01),
                            (length, max(sill + 0.04, bumper_z['rear'] - 0.1))]),
         half_width=half_width,
