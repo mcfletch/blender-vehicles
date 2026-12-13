@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 
 from vehicles.driver import LEG_SPREAD, THIGH_RADIUS, figure, segment_distance
+from vehicles.profile import at
 
 __all__ = ['faults', 'measure']
 
@@ -34,6 +35,8 @@ def faults(found: dict) -> list[tuple[str, bool, str, str]]:
         ('the driver sees the road', not blocked and not solid,
          'in the way %s; glass that mirrors %s' % (blocked[:5], solid),
          'vehicles.scene: a pane is thin walled; otherwise move what is in the way of the eye (Interior.eye)'),
+        ('nothing of the body crosses a wheel opening', not found.get('across_wheels'), 'at %s' % found.get('across_wheels'),
+         'vehicles.profile.arch_opening'),
         ('the body is closed ahead of the windshield', not holes, 'seen down through it: %s' % holes,
          'vehicles.interior.hollow, and Body.crown up to the windshield\'s foot'),
         ('nothing inside stands through the glass', not through, '%d points of %s' % (sum(through.values()), sorted(through)),
@@ -105,6 +108,19 @@ def measure(car, graph) -> dict:
             if seen is not None:
                 holes[seen] = holes.get(seen, 0) + 1
 
+    # -- the wheel openings, looked into from each side ----------------------------------
+    crossed: list[tuple[str, float]] = []
+    body_tree = trees['tub']
+    for end, s, arch_line in (('front', spec.wheels.front_s, spec.wheels.front_arch),
+                              ('rear', spec.wheels.rear_s, spec.wheels.rear_arch)):
+        crown = max(z for _s, z in arch_line)
+        for z in np.arange(at(spec.body.bottom, s) - 0.02, crown - 0.06, 0.02):
+            for side in (-1.0, 1.0):
+                hit = None if body_tree is None else body_tree.ray_cast(Vector((3.0 * side, car.y(s), float(z))),
+                                                                        Vector((-side, 0.0, 0.0)))[0]
+                if hit is not None and abs(hit.x) > spec.wheels.track - 0.05:
+                    crossed.append((end, round(float(z), 2)))
+
     # -- through the glass --------------------------------------------------------------
     whole = solid(car, Greenhouse(spec.cabin), 'fit.greenhouse', inside.floor_z, car.mat['glass'])
     house = BVHTree.FromPolygons([v.co.copy() for v in whole.data.vertices], [tuple(f.vertices) for f in whole.data.polygons])
@@ -166,6 +182,7 @@ def measure(car, graph) -> dict:
         across = abs(middle.x - inside.driver_x)
         if reach > PEDAL_REACH or across > PEDAL_SPREAD:
             astray.append((name, round(reach, 2), round(float(across), 2)))
-    return {'cowl_holes': holes, 'blocked': sorted(blocked.items()), 'solid_glass': sorted(solid_glass), 'through_glass': through,
+    return {'across_wheels': crossed[:6], 'cowl_holes': holes, 'blocked': sorted(blocked.items()), 'solid_glass': sorted(solid_glass),
+            'through_glass': through,
             'through_door': trim,
             'column_gap': float(gap), 'wheel_legs': float(legs), 'pedals_astray': astray}
