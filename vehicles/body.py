@@ -6,7 +6,7 @@ import bpy
 import numpy as np
 
 from vehicles.openings import WHEELHOUSE_IN
-from vehicles.profile import at, catmull, smooth
+from vehicles.profile import arch_opening, at, catmull, smooth
 from vehicles.scene import Build
 from vehicles.solids import cut, side_prism
 from vehicles.surface import raked, section, stations
@@ -103,7 +103,7 @@ def arches(car: Build, tub_ob: bpy.types.Object) -> None:
     """The wheel openings cut from the body, and a dark wall inboard of each tyre so the openings do not show through the car."""
     spec, body = car.spec, car.spec.body
     wheels = spec.wheels
-    cut(car, tub_ob, *[side_prism(car, 'cut.arch.' + name, catmull(outline, 6), -1.6, 1.6, car.mat['well'])
+    cut(car, tub_ob, *[side_prism(car, 'cut.arch.' + name, arch_opening(outline, body.bottom), -1.6, 1.6, car.mat['well'])
                        for name, outline in (('front', wheels.front_arch), ('rear', wheels.rear_arch))])
     for name, outline in (('front', wheels.front_arch), ('rear', wheels.rear_arch)):
         for side, label in ((-1, 'left'), (1, 'right')):
