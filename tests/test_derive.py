@@ -1,6 +1,7 @@
 """A car drawn from its trace and a few choices, held against the one drawn by hand from the same trace."""
 from __future__ import annotations
 
+import copy
 import json
 import pathlib
 
@@ -228,3 +229,12 @@ def test_whitewalls_go_by_the_year_unless_the_picture_says() -> None:
     assert _wagon(year=1958).wheels.whitewall and not _wagon(year=1979).wheels.whitewall
     assert _wagon(year=1979, whitewalls=True).wheels.whitewall
     assert not _wagon(year=1958, whitewalls=False).wheels.whitewall
+
+
+def test_a_windshield_foot_traced_under_the_hood_is_set_on_it() -> None:
+    low = copy.deepcopy(TRACE)
+    foot = max(low['lines']['windshield'], key=lambda point: point[1])
+    foot[1] += 8                                            # 3 cm down the picture
+    spec = derive('wagon79', low, _wagon_choices())
+    s, z = spec.cabin.windshield[0]
+    assert at(spec.body.crown, s) - z <= 0.004

@@ -313,6 +313,11 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     brow = at(roof, windshield[1][0] + BROW) - 0.03             # the roof turns down to meet the header from above it
     if windshield[1][1] > brow:
         windshield = (windshield[0], _to_height(*windshield, brow))
+    # the glass stands on the hood, however far under it the foot was traced
+    hood = _ascending([p for p in lines['hood'] if p[0] > 0.0])
+    over = at(_ascending([*hood, (windshield[0][0] + 0.15, belt - 0.02)]), windshield[0][0])
+    if windshield[0][1] < over:
+        windshield = (_to_height(*windshield, over), windshield[1])
     deck = _ascending(lines.get('deck') or [])
     upper = deck or lines['tail']        # an estate has no deck to trace: its back window stands on the line of its tail
     slope = not lid and max(z for _s, z in upper) > belt + 0.15
@@ -405,7 +410,6 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
                     section=_section((0.11 if utility else 0.095) if moulded else 0.075))
 
     foot_s = windshield[0][0]
-    hood = _ascending([p for p in lines['hood'] if p[0] > 0.0])
     under = belt - 0.02                 # the body's top under the glass
     nose_top = at(hood, 0.1)
     tail_top = float(max(z for _s, z in lines['tail']))
