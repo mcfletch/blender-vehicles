@@ -208,8 +208,10 @@ to gain first: a lead adds that, then an agent builds the car.
 | `saloon68` | grand touring saloon | long bonnet, upright dignity, four doors | nothing |
 | `sport63` | sports coupe, 1960s | small, tight, rounded haunches | faired-in headlamps in the fenders |
 | `tourer32` | luxury car of the 1930s | a land yacht: separate fenders, running boards, tall radiator | separate fenders and running boards, side-mounted spare, upright windshield on a scuttle |
-| `citycar` | two-seat electric city car | tiny, tall, cheerful, nimble | a body with almost no overhangs or bonnet, a hatch, a digital cluster |
+| `citycar` | two-seat electric city runabout | tiny, tall, cheerful, nimble, a modern luxury finish | a body with almost no overhangs or bonnet, a hatch, a digital cluster |
 | `ev_sedan` | modern electric saloon | smooth, slippery, futuristic | nothing: derived, `power='electric'` |
+| `evluxury` | electric luxury saloon | long, quiet and formal, a modern luxury finish | the modern luxury finish |
+| `evcabrio` | electric convertible | two doors, open top, a modern luxury finish | the modern luxury finish, an open body on the derived route |
 | `ev_super` | modern electric supercar | low, angular, wide, mid-cabin | creased flat facets (an exception to the rounding minimums), scissor or butterfly doors, air intakes |
 | `hatch79` | small hatchback | plain, upright, economical, two doors and a hatch | nothing |
 | `compact84` | small four-door saloon | the ordinary family car, square-shouldered, modest chrome or black trim | plastic bumpers and trim |
@@ -218,6 +220,10 @@ to gain first: a lead adds that, then an agent builds the car.
 | `cargovan75` | European cargo van | cab forward, short wheelbase, slab sided, blind load bay | built |
 | `fullvan75` | American full-size cargo van | long wheelbase, tall roof, short sloped nose, blind load bay | built |
 | `trail70` | off-road, open top | flat panels, separate fenders, spare on the back | separate fenders, a roll bar, a folding windshield |
+
+The modern luxury finish of the electric cars: leather in two tones, wood or
+brushed metal across the dash and doors, a wide glass display, ambient light
+strips, a glass roof and flush, bright details.
 
 Two seats, one door a side, four doors, sliding side doors, barn doors, a blind
 load bay, a tailgate that opens and an open body with a folding soft top are
