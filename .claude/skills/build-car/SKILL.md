@@ -164,6 +164,12 @@ Body (`sheet.jpg`, `compare.jpg`):
 - No dents, creases, ripples or dark patches that the reference does not have.
 - Window shapes match, and the windshield's rake suits the kind of car.
 
+Levels of detail (`level0.png` to `level3.png`):
+
+- Levels 1 to 3 read as the same car: no spikes, holes, dark wedges or parts
+  showing through, and each tyre keeps its whitewall and black rubber. Level 3 is
+  drawn a few dozen pixels high, and its flats and corners are expected.
+
 Cockpit (`closeups.jpg`, the `cutaway` above all):
 
 - The seat backs lean rearward, the wheel sits over the driver's lap, and there
