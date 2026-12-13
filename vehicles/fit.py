@@ -28,11 +28,14 @@ def faults(found: dict) -> list[tuple[str, bool, str, str]]:
     blocked, solid = found['blocked'], found['solid_glass']
     through, trim = found['through_glass'], found['through_door']
     gap, legs = found['column_gap'], found['wheel_legs']
+    holes = found.get('cowl_holes', {})
     astray = found['pedals_astray']
     return [
         ('the driver sees the road', not blocked and not solid,
          'in the way %s; glass that mirrors %s' % (blocked[:5], solid),
          'vehicles.scene: a pane is thin walled; otherwise move what is in the way of the eye (Interior.eye)'),
+        ('the body is closed ahead of the windshield', not holes, 'seen down through it: %s' % holes,
+         'vehicles.interior.hollow, and Body.crown up to the windshield\'s foot'),
         ('nothing inside stands through the glass', not through, '%d points of %s' % (sum(through.values()), sorted(through)),
          'vehicles.interior: keep the part inside the greenhouse'),
         ('nothing inside stands through a door', not trim, '%d points of %s' % (sum(trim.values()), sorted(trim)),
@@ -89,6 +92,18 @@ def measure(car, graph) -> dict:
         if (shader is not None and material.users and shader.inputs['Transmission Weight'].default_value > 0
                 and not shader.inputs['Thin Wall'].default_value):
             solid_glass.append(material.name)
+
+    # -- the body ahead of the windshield, looked down into -------------------------------
+    holes: dict[str, int] = {}
+    foot = spec.cabin.windshield[0][0]
+    across = 0.5 * min(v for _s, v in spec.cabin.belt_half_width)
+    for s in np.linspace(foot - 0.2, foot - 0.05, 4):
+        for x in np.linspace(-across, across, 9):
+            hits = [(tree.ray_cast(Vector((x, car.y(s), 3.0)), Vector((0.0, 0.0, -1.0))), name) for name, tree in trees.items()]
+            top = max(((hit[0].z, name) for hit, name in hits if hit[0] is not None), default=None)
+            seen = 'nothing' if top is None else top[1] if parts[top[1]].get('group') == 'interior' else None
+            if seen is not None:
+                holes[seen] = holes.get(seen, 0) + 1
 
     # -- through the glass --------------------------------------------------------------
     whole = solid(car, Greenhouse(spec.cabin), 'fit.greenhouse', inside.floor_z, car.mat['glass'])
@@ -151,5 +166,6 @@ def measure(car, graph) -> dict:
         across = abs(middle.x - inside.driver_x)
         if reach > PEDAL_REACH or across > PEDAL_SPREAD:
             astray.append((name, round(reach, 2), round(float(across), 2)))
-    return {'blocked': sorted(blocked.items()), 'solid_glass': sorted(solid_glass), 'through_glass': through, 'through_door': trim,
+    return {'cowl_holes': holes, 'blocked': sorted(blocked.items()), 'solid_glass': sorted(solid_glass), 'through_glass': through,
+            'through_door': trim,
             'column_gap': float(gap), 'wheel_legs': float(legs), 'pedals_astray': astray}

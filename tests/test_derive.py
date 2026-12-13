@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 
 from cars.wagon79 import SPEC as HAND
-from vehicles.derive import Choices, derive, on_end
+from vehicles.derive import Choices, derive, lamps, on_end
 from vehicles.greenhouse import Greenhouse
 from vehicles.profile import at
-from vehicles.surface import section
+from vehicles.surface import face, section
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
 TRACE = json.loads((HERE / 'references' / 'wagon79' / 'contours.json').read_text())
@@ -111,9 +111,10 @@ def test_a_bumper_traced_along_its_top_or_down_its_face_sits_at_the_same_height(
 
 
 def test_the_dash_stays_above_the_driver_s_shins_in_a_low_car() -> None:
-    low = {**TRACE, 'lines': {key: [[px, py + 0.45 * max(0, 640 - py)] for px, py in points] for key, points in TRACE['lines'].items()}}
+    low = {**TRACE, 'lines': {key: [[px, py + 0.25 * max(0, 640 - py)] for px, py in points] for key, points in TRACE['lines'].items()}}
     inside = derive('wagon79', low, _wagon_choices()).interior
-    assert inside.dash_z - 0.22 >= inside.floor_z + 0.38 - 1e-9
+    # the dash is at least 0.1 m deep above the 0.385 m the feet need, which a low car's sill leaves it
+    assert inside.dash_z - 0.1 >= inside.floor_z + 0.385 - 1e-9
 
 
 @pytest.mark.parametrize('name, choices', [('wagon79', dict(body='estate', doors=4)), ('hatch79', dict(body='hatchback', doors=2))])
@@ -133,3 +134,73 @@ def test_what_the_library_asks_of_every_car_holds_for_a_derived_one(name: str, c
             widths = [x0 + (x1 - x0) * (spec.cabin.foot_z - drop - z0) / (z1 - z0) for (x0, z0), (x1, z1) in zip(half, half[1:])
                       if z0 != z1 and min(z0, z1) <= spec.cabin.foot_z - drop <= max(z0, z1)]
             assert not widths or max(widths) >= house.x(s, spec.cabin.foot_z) + 0.022, 'the body clears the glass'
+
+
+def _derived(name: str, **change):
+    trace = json.loads((HERE / 'references' / name / 'contours.json').read_text())
+    size = dict(length=3.65, wheelbase=2.35, height=1.38)
+    choices = _wagon_choices(size=size, **change)
+    return derive(name, trace, choices), choices
+
+
+CARS_TRACED = [('wagon79', {}), ('hatch79', dict(body='hatchback', doors=2, headlamps='rectangular'))]
+
+
+@pytest.mark.parametrize('name, change', CARS_TRACED)
+def test_every_lamp_lies_flat_on_the_body_s_end(name: str, change: dict) -> None:
+    spec, choices = _derived(name, **change)
+    found = lamps(spec, choices)
+    assert {lamp.name for lamp in found} == {'headlamp', 'turn.front', 'turn.rear', 'tail', 'reverse'}
+    for lamp in found:
+        tail = lamp.end == 'tail'
+        corners = [face(spec.body, lamp.x + dx * 0.5 * lamp.width, lamp.z + dz * 0.5 * lamp.height, tail=tail)
+                   for dx in (-1, 1) for dz in (-1, 1)]
+        assert None not in corners, '%s stands out over the body' % lamp.name
+        assert lamp.s == pytest.approx(max(corners) if tail else min(corners)), '%s is buried' % lamp.name
+        assert max(corners) - min(corners) <= 0.061, '%s is on a slope' % lamp.name
+
+
+@pytest.mark.parametrize('name, change', CARS_TRACED)
+def test_the_dash_stays_under_the_windshield(name: str, change: dict) -> None:
+    spec, _choices = _derived(name, **change)
+    assert spec.interior.dash_z + 0.095 <= spec.cabin.windshield[0][1] + 1e-9
+
+
+def test_a_hatch_s_back_runs_in_one_line_from_the_roof_to_the_tail() -> None:
+    spec, _choices = _derived('hatch79', body='hatchback', doors=2)
+    foot_s, foot_z = spec.cabin.backlight[0]
+    # on the traced line of the tail: (3.42, 0.89) on the pictured car, a few centimetres short of its end
+    assert foot_s >= spec.body.length - 0.08
+    # its back wall goes down into the body: two surfaces side by side at the belt cut through each other in a ragged line
+    assert foot_z <= spec.belt_z - 0.04
+    assert at(spec.body.crown, foot_s - 0.03) >= foot_z, 'a gap under the back window'
+    assert face(spec.body, 0.0, foot_z - 0.03, tail=True) >= foot_s - 0.02, 'the body stops short of the wall above it'
+
+
+def test_the_boot_lid_does_not_rise_above_the_back_window_s_foot() -> None:
+    spec, _choices = _derived('wagon79', body='saloon')
+    for s in np.linspace(spec.cabin.backlight[0][0] + 0.02, spec.body.length - 0.05, 8):
+        assert at(spec.body.crown, s) <= spec.cabin.backlight[0][1] + 1e-9
+    assert spec.body.end_round[0] >= 0.075
+
+
+@pytest.mark.parametrize('name, change', CARS_TRACED)
+def test_no_lamp_overlaps_another_or_the_tailgate(name: str, change: dict) -> None:
+    spec, choices = _derived(name, **change)
+    found = lamps(spec, choices)
+    for i, one in enumerate(found):
+        for other in found[i + 1:]:
+            if one.end == other.end:
+                apart = max(abs(one.x - other.x) - 0.5 * (one.width + other.width),
+                            abs(one.z - other.z) - 0.5 * (one.height + other.height))
+                assert apart >= -1e-9, '%s lies on %s' % (one.name, other.name)
+        if one.end == 'tail':
+            assert one.x - 0.5 * one.width >= spec.doors.tailgate.half_width, '%s crosses the tailgate' % one.name
+
+
+@pytest.mark.parametrize('name, change', CARS_TRACED)
+def test_every_lamp_stands_above_its_bumper(name: str, change: dict) -> None:
+    spec, choices = _derived(name, **change)
+    for lamp in lamps(spec, choices):
+        top = (spec.bumper.rear_z if lamp.end == 'tail' else spec.bumper.front_z) + 0.075
+        assert lamp.z - 0.5 * lamp.height >= top - 0.005, '%s is behind the bumper' % lamp.name

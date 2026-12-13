@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import pathlib
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -19,7 +19,7 @@ from vehicles.profile import Picture, Point, at
 from vehicles.spec import Body, Bumper, Cabin, Doors, Grille, Interior, RearDoor, Spec, Tailgate, Trim, Wheels
 from vehicles.surface import face
 
-__all__ = ['BODIES', 'Choices', 'derive', 'load', 'on_end']
+__all__ = ['BODIES', 'Choices', 'Lamp', 'derive', 'lamps', 'load', 'on_end']
 
 #: The kinds of body: a saloon and a coupe have a boot lid, a hatchback and an estate a tailgate.
 BODIES = ('saloon', 'coupe', 'hatchback', 'estate')
@@ -106,6 +106,78 @@ def _bar(points: Sequence[Point]) -> float:
     return 0.5 * (max(heights) + min(heights))
 
 
+@dataclass
+class Lamp:
+    """One lamp of a pair: what it is (``name``), the ``end`` it is on, its middle ``(x, s, z)`` on the right of the car, its
+    size and the colour of its lens."""
+
+    name: str
+    end: str
+    x: float
+    s: float
+    z: float
+    width: float
+    height: float
+    lens: str
+    round: bool = False
+
+
+def _flush(body: Body, x: float, z: float, width: float, height: float, tail: bool) -> float | None:
+    """``s`` for a lamp whose whole face lies on the end of ``body``: its proudest corner, so that no paint stands over it.
+    None where the end has no room for it."""
+    end = body.length if tail else 0.0
+    corners = [face(body, x + dx * 0.5 * width, z + dz * 0.5 * height, tail=tail) for dx in (-1, 1) for dz in (-1, 1)]
+    if any(s is None or abs(s - end) >= 0.2 for s in corners) or max(corners) - min(corners) > 0.06:
+        return None
+    return max(corners) if tail else min(corners)
+
+
+def lamps(spec: Spec, choices: Choices) -> list[Lamp]:
+    """The lamps of a derived car, one of each pair: a headlamp with a turn signal outboard of it above the front bumper, and at
+    each rear corner a cluster of tail, turn and reversing lamps, clear of a tailgate."""
+    half = max(v for _s, v in spec.body.half_width)
+    gate = spec.doors.tailgate
+    high = spec.grille.top_z
+    low = spec.bumper.front_z + 0.07
+    wide, tall = (0.14, 0.14) if choices.headlamps == 'round' else (0.16, 0.1)
+    mid = max(high - 0.04, low + 0.5 * tall + 0.005)
+    front = [Lamp('headlamp', 'nose', 0.64 * half, 0.0, mid, wide, tall, 'lens_clear', choices.headlamps == 'round'),
+             Lamp('turn.front', 'nose', 0.64 * half + 0.5 * wide + 0.045, 0.0, mid, 0.075, 0.08, 'lens_amber')]
+    base = spec.bumper.rear_z + 0.105
+    corner = max(0.78 * half, gate.half_width + 0.065 if gate else 0.0)
+    if choices.tail_lamps == 'upright':
+        rear = [Lamp('reverse', 'tail', corner, 0.0, base, 0.09, 0.055, 'lens_clear'),
+                Lamp('tail', 'tail', corner, 0.0, base + 0.095, 0.09, 0.125, 'lens_red'),
+                Lamp('turn.rear', 'tail', corner, 0.0, base + 0.195, 0.09, 0.07, 'lens_amber')]
+    else:
+        rear = [Lamp('tail', 'tail', corner, 0.0, base + 0.07, 0.09, 0.11, 'lens_red'),
+                Lamp('turn.rear', 'tail', corner - 0.1, 0.0, base + 0.07, 0.09, 0.11, 'lens_amber'),
+                Lamp('reverse', 'tail', corner - 0.2, 0.0, base + 0.07, 0.09, 0.11, 'lens_clear')]
+    return _cluster(spec, front) + _cluster(spec, rear)
+
+
+def _cluster(spec: Spec, wanted: list[Lamp]) -> list[Lamp]:
+    """The lamps of one end placed together: moved down, then inboard, then made shallower as one, until every face lies on the
+    body, so that they keep their places beside each other."""
+    tail = wanted[0].end == 'tail'
+    least = spec.doors.tailgate.half_width if tail and spec.doors.tailgate else 0.0
+    middle = float(np.mean([lamp.z for lamp in wanted]))
+    floor = (spec.bumper.rear_z if tail else spec.bumper.front_z) + 0.07       # the bumper's top edge
+    for share in (1.0, 0.85, 0.7):
+        for inboard in (0.0, 0.02, 0.04, 0.07, 0.1):
+            for down in np.arange(0.0, 0.2, 0.01):
+                placed = []
+                for lamp in wanted:
+                    x, z = lamp.x - inboard, middle + (lamp.z - middle) * share - float(down)
+                    s = _flush(spec.body, x, z, lamp.width, lamp.height * share, tail)
+                    if s is None or x - 0.5 * lamp.width < least or z - 0.5 * lamp.height * share < floor:
+                        break
+                    placed.append(replace(lamp, x=x, z=z, s=s, height=lamp.height * share))
+                else:
+                    return placed
+    raise ValueError('no room on the %s for the lamps %s' % (wanted[0].end, [lamp.name for lamp in wanted]))
+
+
 def _interior(c: Choices, choices: dict) -> Interior:
     if c.year < 1960:
         wheel, headrests, upholstery, seat = 'classic', False, 'leather' if c.dear else 'cloth', 'bench'
@@ -154,8 +226,11 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     deck = _ascending(lines.get('deck') or [])
     slope = not lid and bool(deck) and max(z for _s, z in deck) > belt + 0.15
     if slope:                           # a hatch's glass runs down the tail itself, from the roof's end to the belt
-        low_end, high_end = min(deck, key=lambda p: p[1]), max(deck, key=lambda p: p[1])
-        backlight = ((min(low_end[0], length - 0.14), max(low_end[1], belt + 0.01)), high_end)
+        high_end = max(deck, key=lambda p: p[1])
+        down = sorted(deck, key=lambda p: p[1])             # s by height, to find where the tail's line meets the belt
+        foot_z = belt - 0.045                               # under the belt, so the body closes over its foot
+        foot_s = float(np.interp(foot_z, [z for _s, z in down], [s for s, _z in down]))
+        backlight = ((min(foot_s, length - 0.03), foot_z), high_end)
     (foot_back, header_back) = backlight
 
     def inside(s: float, z: float) -> tuple[float, float]:
@@ -228,8 +303,10 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     under = belt - 0.02                 # the body's top under the glass
     nose_top = at(hood, 0.1)
     tail_top = float(max(z for _s, z in lines['tail']))
-    behind = deck if lid and deck else [(length - 0.02, min(tail_top, under))]
-    crown = _ascending([(0.0, nose_top - 0.02), *hood, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *behind,
+    behind = [(s, min(z, backlight[0][1] - 0.012)) for s, z in deck] if lid and deck else [(length - 0.02, min(tail_top, under))]
+    # comes down through the body's top at a clear angle
+    glass = [(backlight[0][0] - 0.02, under)] if slope else []                  # flat up to the hatch's wall, which
+    crown = _ascending([(0.0, nose_top - 0.02), *hood, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *glass, *behind,
                         (length, behind[-1][1] - 0.02)])
     # the crest of the fenders: the traced line ahead of the doors, then just under the belt to the tail
     # a line traced well under the belt is a rib pressed in the side, not the top of the fender
@@ -241,6 +318,9 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
                         (length, min(tail_top, under) - 0.045)])
     half_width = ((0.0, half - 0.055), (0.12, half - 0.015), (0.3 * length, half), (0.72 * length, half), (length - 0.3, half - 0.01),
                   (length, half - 0.035))
+    # how far the tail leans in as it rises, read off the traced tail and the foot of a hatch's glass
+    leans = [*lines['tail'], *([min(deck, key=lambda p: p[1])] if slope else [])]
+    tail_rake = tuple((z, float(np.clip(length - s, 0.0, 0.16))) for z, s in sorted({round(z, 2): s for s, z in leans}.items()))
     body = Body(
         length=length, crown=crown, fender=crest,
         fender_x=((0.0, 0.9), (0.5 * length, 0.91), (length, 0.9)),
@@ -255,12 +335,13 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         hood_shut=(0.06, foot_s - 0.02),
         trunk_shut=backlight[0][0] + 0.08 if lid else None,
         panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0), cowl=(foot_s - 0.35, foot_s + 1.0, 0.15),
-        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.07, 0.07), plan_round=(0.14, 0.15), end_bow=(0.042, 0.033))
+        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08, 0.07), tail_rake=tail_rake, rake_length=0.3,
+        plan_round=(0.14, 0.15), end_bow=(0.042, 0.033))
 
     tailgate = None
     if not lid:
         sill_z = bumper_z['rear'] + 0.08
-        tailgate = Tailgate(sill_z=sill_z, half_width=0.68 * half, handle_z=sill_z + 0.1)   # the corners are the tail lamps'
+        tailgate = Tailgate(sill_z=sill_z, half_width=0.64 * half, handle_z=sill_z + 0.1)   # the corners are the tail lamps'
     doors = Doors(front=door_front, front_foot=door_front - 0.03, rear=door_rear, bottom_z=door_bottom, top_z=door_top,
                   hinge_s=door_front - 0.03, hinge_z=0.7, handle=handle(door_rear), mirror_s=door_front + 0.18, corner=0.04,
                   second=second, tailgate=tailgate)
@@ -274,8 +355,8 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     roof_z = max(z for _s, z in roof)
     floor = sill + float(np.clip(roof_z - 1.35, 0.03, 0.1))
     seat_height = float(np.clip(roof_z - floor - 1.0, 0.12, 0.18))      # a low roof takes a low seat
-    floor = max(sill, min(floor, belt - 0.65))                          # the dash hangs 0.22 m under its top
-    dash_z = max(belt - 0.055, floor + 0.6)
+    dash_z = min(belt - 0.055, windshield[0][1] - 0.1)                 # the pad on top ends under the glass
+    floor = max(sill, min(floor, dash_z - 0.6))
     inside = _interior(choices, dict(
         span=(dash_s - 0.42, length - 0.14 if tailgate else backlight[0][0] + 0.02), cut_top=belt - 0.012,
         half_width=half - 0.125, seats=tuple(seats), dash_s=dash_s, dash_z=dash_z, wheel_s=front_seat - 0.21,

@@ -26,7 +26,7 @@ from vehicles.greenhouse import Greenhouse
 from vehicles.openings import floor_height, wheel_box
 from vehicles.panels import lined
 from vehicles.parts import lathe, rotation_to, tube
-from vehicles.profile import along, inset_polygon, smooth
+from vehicles.profile import along, at, inset_polygon, smooth
 from vehicles.scene import Build
 from vehicles.solids import apply_boolean, box, cut, loft, mesh_object, side_prism
 from vehicles.upholstery import padding
@@ -48,8 +48,17 @@ def hollow(car: Build, body: bpy.types.Object) -> bpy.types.Object:
     inside = car.spec.interior
     s0, s1 = inside.span
     floor, top = inside.floor_z, inside.cut_top
-    c = box(car, 'cut.cabin', (0.0, (car.y(s0) + car.y(s1)) / 2, 0.5 * (floor + top)), (2 * inside.half_width, s1 - s0, top - floor),
-            car.mat['interior'], bevel=0.06, hidden=True)
+    foot = car.spec.cabin.windshield[0][0]
+    # ahead of the windshield the body's top is the hood, which the cut stays under
+    ahead = [min(at(car.spec.body.crown, s), at(car.spec.body.fender, s)) for s in np.linspace(s0, foot, 8)] if s0 < foot else []
+    low = min([top, *(z - 0.04 for z in ahead)])
+    if low < top:
+        outline = [(s0, floor), (s0, low), (foot, low), (foot, top), (s1, top), (s1, floor)]
+        c = side_prism(car, 'cut.cabin', outline, -inside.half_width, inside.half_width, car.mat['interior'])
+        c.hide_viewport = c.hide_render = True
+    else:
+        c = box(car, 'cut.cabin', (0.0, (car.y(s0) + car.y(s1)) / 2, 0.5 * (floor + top)),
+                (2 * inside.half_width, s1 - s0, top - floor), car.mat['interior'], bevel=0.06, hidden=True)
     cut(car, body, c)
     return c
 
@@ -202,8 +211,9 @@ def _dash(car: Build) -> None:
     ds, dz = inside.dash_s, inside.dash_z
     cowl_s, cowl_z = spec.cabin.windshield[0]
     # the panel's side profile, (s, z): from under the windshield's foot back over the lip and down its face to the knee roll
+    low = max(dz - 0.22, inside.floor_z + 0.385)       # a low car's dash is shallower, to leave the feet their room
     profile = [(cowl_s + 0.02, cowl_z - 0.015), (ds + 0.03, dz + 0.07), (ds + 0.06, dz + 0.05), (ds + 0.06, dz + 0.0),
-               (ds + 0.04, dz - 0.16), (ds - 0.02, dz - 0.22), (cowl_s - 0.25, dz - 0.22)]
+               (ds + 0.04, max(dz - 0.16, low + 0.03)), (ds - 0.02, low), (cowl_s - 0.25, low)]
     panel = side_prism(car, car.name('dash'), profile, -w, w, car.mat['paint'])
     panel.hide_viewport = panel.hide_render = False
     # the profile's front is the windshield's foot on the centre line; a wrapped windshield's foot runs back at its sides, so the

@@ -68,7 +68,9 @@ and shapes the derivation cannot make.
 4. State `SIZE` and `CHOICES` in the module. Add no other numbers.
 5. Run the gate as steps 6 to 9 say. A failing `line:` check means that line is
    traced wrong: look at `contours.jpg` and correct the trace. Any other failure
-   is the library's: report it, do not work round it.
+   is the library's: report it, do not work round it. Where the car comes out
+   shorter or lower than its type, change `mpp` in the trace: a picture's
+   proportions are rarely exact.
 6. Commit and report, as steps 10 and Report say.
 
 ## Steps (a car drawn by hand)
