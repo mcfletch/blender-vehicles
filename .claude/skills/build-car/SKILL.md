@@ -27,8 +27,8 @@ it. Never run two copies of the gate at once.
 
 ## 2. Get the pictures
 
-Where you were given pictures, copy them into `references/<name>/`. You need
-one **side view**, square to the car, facing left. Where there is none, draw it:
+Where you were given pictures, copy them into `references/<name>/`. A derived
+car needs only the **side view**, square to the car, facing left. Where there is none, draw it:
 
 ```bash
 $PY tools/refs.py <name> "<kind, year, doors, paint, trim>" --only side
@@ -69,7 +69,8 @@ closed nose and no exhaust, and from 2015 disc wheels, flush handles and no
 badges. `handles` ('bar', 'flush'), `mirrors` ('round', 'box', 'pod') and `dash`
 ('dials', 'screens') can be stated too.
 
-Add no other numbers.
+Leave out any choice that neither your brief nor the picture settles, such as
+`gearbox`: its default is the usual one. Add no other numbers.
 
 ## 4. Trace the side view
 
@@ -80,8 +81,8 @@ Write `references/<name>/contours.json`, in the picture's pixels:
  "lines": {"roof": [[402, 338], [470, 330]]}}
 ```
 
-`mpp` is metres per pixel: the wheelbase divided by the pixels between the two
-wheel centres. `nose_px` is the x of the frontmost point, `ground_py` the y the
+`mpp` is metres per pixel: `SIZE`'s wheelbase, a figure of the type, divided by
+the pixels between the picture's two wheel centres. `nose_px` is the x of the frontmost point, `ground_py` the y the
 tyres stand on. Open `trace-example.jpg`, beside this file, to see each line
 drawn. Enlarge crops of your picture with Pillow and read the pixels; do not
 guess them from the whole.
@@ -141,7 +142,8 @@ The last line says how many checks fail, and `out/<name>/check.md` lists them.
   that completes your job, with the car uncommitted.
 
 When the quick gate says 0, run `$PY tools/check.py <name>` and open
-`out/<name>/sheet.jpg` beside your pictures. Write down each way the model
+`out/<name>/sheet.jpg` beside your pictures, and `contours.jpg`, the traced
+lines on the built car (`trace.jpg` is the trace on the picture alone). Write down each way the model
 differs from them: stance, wheels, nose, lamps, glass, trim. A car that passes
 and does not look like its pictures is not finished. review.md has the full
 checklist.

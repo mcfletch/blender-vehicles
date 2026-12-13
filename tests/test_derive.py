@@ -1,6 +1,7 @@
 """A car drawn from its trace and a few choices, held against the one drawn by hand from the same trace."""
 from __future__ import annotations
 
+import copy
 import json
 import pathlib
 
@@ -288,3 +289,12 @@ def test_an_end_that_is_its_own_bumper_follows_its_traced_outline() -> None:
     spec, _choices = _smooth()
     assert spec.body.nose_rake and spec.body.tail_rake
     assert spec.body.bottom[0][1] < spec.body.crown[0][1] - 0.3
+
+
+def test_a_windshield_foot_traced_under_the_hood_is_set_on_it() -> None:
+    low = copy.deepcopy(TRACE)
+    foot = max(low['lines']['windshield'], key=lambda point: point[1])
+    foot[1] += 8                                            # 3 cm down the picture
+    spec = derive('wagon79', low, _wagon_choices())
+    s, z = spec.cabin.windshield[0]
+    assert at(spec.body.crown, s) - z <= 0.004
