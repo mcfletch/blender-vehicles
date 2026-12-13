@@ -35,6 +35,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     import bpy
 
+    from vehicles import fidelity
     from vehicles.build import build
     from vehicles.checks import measure, watching
     from vehicles.lod import export
@@ -72,6 +73,10 @@ def main(argv: list[str]) -> int:
         report['glb'] = path
         report['glb_bytes'] = os.path.getsize(path)
         report['export_seconds'] = round(time.perf_counter() - t, 2)
+        if args.check:
+            t = time.perf_counter()
+            report['fidelity'] = fidelity.measure(car)
+            report['fidelity_seconds'] = round(time.perf_counter() - t, 2)
         if args.render:
             from vehicles.lod import show_level
             from vehicles.render import render_levels

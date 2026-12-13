@@ -16,6 +16,7 @@ import pytest
 
 from vehicles import glb
 from vehicles.checks import judge
+from vehicles.levels import SPENT
 
 pytestmark = pytest.mark.blender
 
@@ -39,11 +40,11 @@ def exported(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, dict]:
     return report, document
 
 
-def test_every_level_of_every_group_has_fewer_triangles_than_the_one_before(exported: tuple[dict, dict]) -> None:
+def test_every_level_of_every_group_is_lighter_than_the_one_before_until_little_is_left(exported: tuple[dict, dict]) -> None:
     report, _document = exported
     for group, counts in report['triangles'].items():
         assert len(counts) >= (1 if group.startswith('needle.') else 2), group     # a needle is a few triangles at any distance
-        assert all(b < a for a, b in zip(counts, counts[1:])), (group, counts)
+        assert all(b < a or b == a <= SPENT for a, b in zip(counts, counts[1:])), (group, counts)
 
 
 def test_each_carrier_names_its_coarser_levels_and_a_coverage_for_each(exported: tuple[dict, dict]) -> None:
@@ -61,6 +62,37 @@ def test_each_carrier_names_its_coarser_levels_and_a_coverage_for_each(exported:
         assert coverage == sorted(coverage, reverse=True), node['name']
         for index in ids:
             assert index not in roots and index not in children, nodes[index]['name']
+
+
+def test_every_node_changes_level_at_the_distance_the_whole_car_does(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    carriers = {node['name']: node for node in document['nodes'] if 'MSFT_lod' in node.get('extensions', {})}
+    first = {}                                                  # each node's first changeover, over its own size
+    for name, node in carriers.items():
+        bounds = [document['accessors'][p['attributes']['POSITION']] for p in document['meshes'][node['mesh']]['primitives']]
+        low = [min(a['min'][k] for a in bounds) for k in range(3)]
+        high = [max(a['max'][k] for a in bounds) for k in range(3)]
+        radius = sum((top - bottom) ** 2 for bottom, top in zip(low, high)) ** 0.5 / 2
+        first[name] = node['extras']['MSFT_screencoverage'][0] / radius
+    wheels = [ratio for name, ratio in first.items() if '.wheel.' in name]
+    assert first['coupe.body'] < 0.25 / 2.0                      # the whole car is larger than its body's radius of 2 m
+    assert all(ratio == pytest.approx(first['coupe.body'], rel=0.02) for ratio in wheels), first
+
+
+def test_a_whitewall_is_the_same_band_of_the_tyre_at_every_level(exported: tuple[dict, dict]) -> None:
+    _report, document = exported
+    nodes = document['nodes']
+    white = next(k for k, m in enumerate(document['materials']) if m['name'].endswith('.whitewall'))
+
+    def reach(node: dict) -> float:                             # how far from the axle, along X, the band's primitive goes
+        primitives = document['meshes'][node['mesh']]['primitives']
+        return max(max(document['accessors'][p['attributes']['POSITION']]['max'][1:]) for p in primitives if p.get('material') == white)
+
+    wheels = [node for node in nodes if '.wheel.' in node.get('name', '') and 'MSFT_lod' in node.get('extensions', {})]
+    assert len(wheels) == 4
+    for wheel in wheels:
+        for index in wheel['extensions']['MSFT_lod']['ids']:
+            assert reach(nodes[index]) <= reach(wheel) + 0.003, nodes[index]['name']
 
 
 def test_the_root_carries_what_a_game_needs_to_drive_the_car(exported: tuple[dict, dict]) -> None:

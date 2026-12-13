@@ -69,10 +69,14 @@ list below. `--quick` judges the same list without rendering the pictures, in
 about 15 seconds against 100; `--view <picture>` renders one picture and judges
 nothing; `--all` takes every car, three at once.
 
-- a level of detail missing from any group, one no lighter than the one
-  before, or more triangles than the budget at any distance
+- a level of detail missing from any group, one heavier than the one before
+  (or, above 500 triangles, no lighter), or more triangles than the budget at any distance
   (`vehicles/levels.py`): 450,000 near, 90,000 middle, 25,000 far and 8,000 at
   the furthest, where the cabin is not drawn;
+- a coarser level that does not look like the full car: more than 1%, 1.5% or
+  2.6% of its picture departing at levels 1 to 3, one patch over 0.15 m2, or a
+  material showing over 25% more or less of itself
+  (`vehicles/fidelity.py`, `docs/PROCESS.md` section 7);
 - a required part that is missing (`vehicles/inventory.py`);
 - an overall length, wheelbase or height more than a twentieth from the
   `SIZE` the car states for its type;
@@ -158,6 +162,8 @@ at their top.
 | A chassis rail standing above the cabin floor | the rail's height taken from the body's bottom line behind the cabin | the underside-through-the-tailgate check |
 | A door whose origin is at the world's origin in the file | its pivot read before the scene was updated | `tests/test_build.py` |
 | Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
+| Spikes at the arches, holes in roofs, black wedges over windows and crushed lamps at a distance | every part decimated to one share of its triangles, however thin or small | the likeness of each level |
+| Whitewall tyres solid white from level 1 on | an edge collapse dragged the band's edge out to the tread | each material's share of each level's pictures |
 
 ## Built for North American roads
 
@@ -227,7 +233,8 @@ In the order they are worth doing:
    cloth grain, shading in creases. Flat colour is most of what reads as toy.
 6. Contour lines on the front and rear views, as the side has.
 7. A studio with less exposure; pale paint and chrome wash out in the renders.
-8. Levels of detail sampled from the profile functions instead of decimated.
+8. Coarse levels of the tub and the swept frames sampled from the profile
+   functions, which would take fewer triangles than reducing them.
 
 ## Faults no check finds yet
 

@@ -1129,10 +1129,13 @@ def judge_size(built: dict, stated: dict | None) -> list[Finding]:
             for key, words in (('length', 'long'), ('wheelbase', 'long in the wheelbase'), ('height', 'tall'))]
 
 
-def judge_levels(triangles: dict[str, list[int]], coverage: Sequence[float]) -> list[Finding]:
-    """The exported car's levels of detail: all there, each lighter than the last, and light enough at every distance."""
-    return [Finding(what, holds, measured, 'Spec.levels and vehicles.levels; a part added to the car may need a group of its own')
-            for what, holds, measured in levels.faults(triangles, coverage)]
+def judge_levels(triangles: dict[str, list[int]], coverage: Sequence[float], figures: Sequence[dict[str, float]]) -> list[Finding]:
+    """The exported car's levels of detail: all there, each lighter than the last until little is left, light enough at every
+    distance, and each looking like the full car (``figures``, from :func:`vehicles.fidelity.measure`)."""
+    counted = [Finding(what, holds, measured, 'Spec.levels and vehicles.levels; a part added to the car may need a group of its own')
+               for what, holds, measured in levels.faults(triangles, coverage)]
+    return counted + [Finding(what, holds, measured, 'render level1 to level3 to see where; Spec.levels, vehicles.reduce')
+                      for what, holds, measured in levels.likeness(figures)]
 
 
 def judge(found: dict, module: ModuleType) -> list[Finding]:
