@@ -23,6 +23,7 @@ from vehicles.dials import KINDS, atlas
 from vehicles.doors import Door, leaves
 from vehicles.driver import figure, wheel_hub
 from vehicles.greenhouse import Greenhouse
+from vehicles.headroom import HEADREST_UP, SEAT_BACK, headrest_shift
 from vehicles.openings import floor_height, wheel_box
 from vehicles.panels import lined
 from vehicles.parts import lathe, rotation_to, tube
@@ -165,10 +166,16 @@ def _on_back(car: Build, x: float, s: float, foot: float, up: float) -> tuple[fl
 def _headrest(car: Build, label: str, x: float, s: float, foot: float, back: float) -> list[bpy.types.Object]:
     """A headrest on two posts above a back ``back`` metres tall, on the back's own line."""
     recline = car.spec.interior.recline
-    pad = _pad(car, car.name('seat', label, 'headrest'), _on_back(car, x, s, foot, back + 0.11), (0.28, 0.17, 0.09),
+    shift = headrest_shift(car.spec.interior)
+
+    def ahead(dx: float, up: float) -> tuple[float, float, float]:
+        px, py, pz = _on_back(car, x + dx, s, foot, up)
+        return px, py + shift, pz
+
+    pad = _pad(car, car.name('seat', label, 'headrest'), ahead(0.0, back + HEADREST_UP), (0.28, 0.17, 0.09),
                upright=True, tilt=recline, bolster=0.012)
     posts = [tube(car, car.name('seat', label, 'headrest', 'post%+d' % side),
-                  [_on_back(car, x + side * 0.07, s, foot, back - 0.04), _on_back(car, x + side * 0.07, s, foot, back + 0.06)],
+                  [_on_back(car, x + side * 0.07, s, foot, back - 0.04), ahead(side * 0.07, back + 0.06)],
                   0.008, car.mat['steel'], profile=True) for side in (-1, 1)]
     return [pad, *posts]
 
@@ -181,17 +188,17 @@ def _seats(car: Build) -> None:
     for row, s in enumerate(inside.seats):
         y = car.y(s)
         back_h = inside.back_height if row == 0 else 0.55
-        z = inside.floor_z + inside.seat_height
+        z = inside.floor_z + inside.seat_height - (inside.rear_drop if row else 0.0)
         if row == 0 and inside.seat_style == 'bucket':
             for x in (inside.driver_x, -inside.driver_x):
                 label = 'front.%s' % ('left' if x < 0 else 'right')
                 wide = inside.bucket_width
                 _tag(_pad(car, car.name('seat', label, 'cushion'), (x, y, z), (wide + 0.04, 0.50, 0.14), bolster=0.05, channels=5))
-                _tag(_pad(car, car.name('seat', label, 'back'), _on_back(car, x, s + 0.26, z + 0.06, 0.5 * back_h),
+                _tag(_pad(car, car.name('seat', label, 'back'), _on_back(car, x, s + SEAT_BACK, z + 0.06, 0.5 * back_h),
                           (wide + 0.02, back_h, 0.12), upright=True, tilt=inside.recline, bolster=0.05, channels=5, taper=0.18))
                 _tag(_seat_base(car, label, (x, y + 0.02), wide - 0.08, 0.42, z - 0.07))
                 if inside.headrests:
-                    _tag(_headrest(car, label, x, s + 0.26, z + 0.06, back_h))
+                    _tag(_headrest(car, label, x, s + SEAT_BACK, z + 0.06, back_h))
             continue
         label = 'front' if row == 0 else 'rear'
         _tag(_pad(car, car.name('seat', label, 'cushion'), (0.0, y, z), (width, 0.5, 0.16), bolster=0.02, channels=11))

@@ -19,6 +19,7 @@ from types import ModuleType
 import numpy as np
 
 from vehicles import fit, levels
+from vehicles.headroom import headroom, least
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
 from vehicles.roundness import flat
@@ -1241,6 +1242,11 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
           'touches %s; nearest %.3f' % (found['wheel_touches'], found['wheel_clearance']),
           'Interior.wheel_s further back, or wheel_radius smaller')
     check('nothing on the dash face cuts its pad', not found['pad_cut'], found['pad_cut'][:6], 'vehicles.interior._dash')
+    for row, (who, remedy) in enumerate((('the driver', 'Interior.seat_height or floor_z lower, or Cabin.roof_line higher'),
+                                         ('a back seat passenger', 'Interior.rear_drop or seats, or Cabin.backlight further back'))):
+        room = headroom(module.SPEC, row)
+        if room is not None:
+            check(who + ' has head room', room >= least(module.SPEC, row), '%.2f m' % room, remedy)
     check('seat backs lean back', all(10.0 <= a <= 32.0 for a in found['recline'].values()),
           {k: round(a, 1) for k, a in found['recline'].items()}, 'Interior.recline, in degrees rearward from upright')
     reach = module.SPEC.interior.chest() - module.SPEC.interior.wheel_s

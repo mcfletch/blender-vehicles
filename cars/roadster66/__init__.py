@@ -114,7 +114,8 @@ SPEC = Spec(
     interior=Interior(headrests=True,
                       upholstery='leather', wheel_style='sport',
                       span=(P.s(518) - 0.43, P.s(785)), cut_top=0.90, half_width=0.63, seats=(P.s(624) - 0.05,), dash_s=P.s(518) - 0.05,
-                      dash_z=P.z(495), wheel_s=P.s(624) - 0.238, wheel_z=P.z(524), floor_z=0.27, seat_height=0.07, eye_height=0.69,
+                      dash_z=P.z(495), wheel_s=P.s(624) - 0.238, wheel_z=P.z(524), floor_z=0.25, seat_height=0.065,
+                      eye_height=0.72, low_roof=0.93,     # a low two-seater
                       seat_style='bucket', driver_x=-0.33, bucket_width=0.44, back_height=0.50,
                       shifter='floor', pedals=3, wheel_radius=0.175, recline=18.0,
                       gauges=((-0.075, 0.062, 'speed'), (0.075, 0.062, 'tach'), (0.18, 0.033, 'fuel'), (-0.18, 0.033, 'temperature')),

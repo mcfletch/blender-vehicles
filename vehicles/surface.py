@@ -124,13 +124,15 @@ def _hood_top(body: Body, s: float, e: float, ze: float, zc: float) -> tuple[lis
         fall = 1 - form.flat * (f / c) ** 2 if f <= c else (1 - form.flat) * (1 - 0.6 * t - 0.4 * t * t)
         share = (1 - pressed) * (1 - f * f) + pressed * fall
         ridge = min(max((r + 0.045 - f) / 0.045, 0.0), 1.0)
-        return ze + share * (zc - step - ze) + step * ridge
+        outside = min(max((f - c) / 0.025, 0.0), 1.0) * (1 - min(max(t, 0.0), 1.0))     # a step, dying out at the edge
+        drop = pressed * form.drop
+        return ze + share * (zc - step - ze) + step * ridge - drop * outside
 
     # behind the hood the points lie where a plain top's do, with more between
     plain = (0.9, 0.82, 0.75, 0.65, 0.55, 0.42, 0.3, 0.15, 0.0)
     shares = tuple((1 - pressed) * a + pressed * b for a, b in zip(plain, shares))
 
-    marks = {'hood_crease': 2}
+    marks = {'hood_crease': 2, 'hood_step': 1}
     if form.ridge:
         marks.update(ridge_foot=5, ridge_top=6)
     return [(f * e, height(f)) for f in shares], marks
@@ -176,7 +178,14 @@ def section(body: Body, s: float) -> tuple[list, dict[str, int]]:
         start, end, blend = body.cowl
         u = smooth((s - start) / blend) * smooth((end - s) / blend)
         k = marks['crest']
-        half[k:] = [(x, (1 - u) * z + u * (zf + (zc - zf) * (1 - (x / cx) ** 2))) for x, z in half[k:]]
+
+        def arch(x: float) -> float:
+            return zf + (zc - zf) * (1 - (x / cx) ** 2)
+
+        arched = [(x, arch(x)) for x, _z in half[k:]]
+        if body.hood_form is not None:          # the pressed lines carry on across the arch
+            arched[inner - k:] = _hood_top(body, s, e, arch(e), zc)[0]
+        half[k:] = [(x, (1 - u) * z + u * over) for (x, z), (_x, over) in zip(half[k:], arched)]
     half = [(x + fender_offset(body, s, z) * smooth(((x + radius) / w - 0.80) / 0.12), z) for x, z in half]
     return _round_ends(body, s, half, w, 0.5 * (zb + zs)), marks
 

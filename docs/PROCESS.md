@@ -436,10 +436,15 @@ along several stations are the build's.
 ## 6. Interior, doors and wheels
 
 Every car gets the same parts, sized by `Interior`, `Doors` and `Wheels` in its
-spec. `Interior.seat_height` and `eye_height` set how low the driver sits: a
-car with a roof at 1.3 m needs a cushion lower than the default 0.20 m above
-the floor and a more reclined driver than the default 0.78 m from cushion to
-eyes. The parts:
+spec. The occupants are adults, and `vehicles.headroom` gives the room they
+need from the middle of a seat cushion to the lining or glass above them:
+0.97 m in front and 0.87 m in the back. `Interior.floor_z` and `seat_height`
+set how low a seat is, and `rear_drop` how much lower the back one is; a car
+with a roof at 1.3 m needs a cushion well under the default 0.20 m above the
+floor. `eye_height`, 0.78 m by default and no less than 0.72 m, is the
+driver's eyes above the cushion, and `recline` how far the backs lean. A car
+low by design declares its front head room in `Interior.low_roof`. A derived
+car lowers its own seats to suit its roof. The parts:
 
 - floor pan, tunnel, toe board and firewall;
 - bench or bucket seats;
@@ -485,8 +490,8 @@ Seats are built by `vehicles.upholstery`: each cushion and back is one
 contoured surface with a bolster down each side and sewn channels pressed into
 it. `Interior.seat_style` is a front `bench` or two `bucket` seats,
 `Interior.upholstery` is `vinyl` (the default), `cloth` or `leather`, and
-`Interior.headrests` puts a headrest above each front seat (off for cars older
-than headrests). `Interior.wheel_style` is `classic` (thin rim, horn ring),
+`Interior.headrests` puts a headrest above each front seat, behind the middle
+of the driver's head (off for cars older than headrests). `Interior.wheel_style` is `classic` (thin rim, horn ring),
 `sport` (thick rim, three flat spokes) or `padded` (two broad spokes, wide
 centre), chosen for the car's decade and kind: `classic` to 1966, `padded` from
 1967, and `sport` in a sporting car of either time.

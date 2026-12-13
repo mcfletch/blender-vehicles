@@ -128,6 +128,11 @@ cladding along it.
 A trace with nothing to correct can still fail a `line:` check in step 6, which
 holds each line to the built car.
 
+The hood's pressing follows the year. Where your pictures show otherwise, set
+`hood=` in the car's `Choices`: `'creased'` (a raised centre panel, the look of
+1955 to 2009), `'ridged'` (a wide centre ridge the grille picks up) or
+`'curved'` (one rounded surface).
+
 ## 6. Build and judge
 
 ```bash

@@ -87,3 +87,11 @@ def test_the_creases_close_towards_the_nose() -> None:
 def test_a_body_with_no_hood_shut_line_is_pressed_as_far_as_its_form_says() -> None:
     body = replace(BODY, hood_shut=None, hood_form=HoodForm(end=1.0))
     assert heights(body, 0.4)[0](0.4) > heights(BODY, 0.4)[0](0.4)
+
+
+def test_a_van_s_snout_keeps_its_creases_under_the_cowl_arch() -> None:
+    from cars.fullvan75 import SPEC as VAN
+    s = 0.5 * VAN.body.hood_form.end
+    half, marks = section(VAN.body, s)
+    top, foot = half[marks['hood_crease']], half[marks['hood_step']]
+    assert top[1] - foot[1] > 0.01, 'no step at the crease'

@@ -17,6 +17,7 @@ import numpy as np
 
 from vehicles.contours import LINES
 from vehicles.era import FLUSH, KINDS, MODERN, SMOOTH, style
+from vehicles.headroom import ADULT_EYE, LEAST, headroom
 from vehicles.modernise import end_profile, modernise
 from vehicles.profile import Picture, Point, at
 from vehicles.spec import (
@@ -48,6 +49,8 @@ CABIN_COLOURS = {'seat': '#686a6e', 'interior': '#3d4044', 'headliner': '#b4b2aa
 HERE = pathlib.Path(__file__).resolve().parent.parent
 #: How far under a boot lid's traced line the fenders beside it run, metres.
 LID_DROP = 0.065
+#: The least a front seat cushion's base stands above the floor, metres.
+LOWEST_SEAT = 0.09
 
 
 @dataclass
@@ -485,7 +488,8 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     front_foot_z = min(sill - 0.035, at(shoulder, front_foot) - 0.32)
     hood_style = choices.hood or ('creased' if 1955 <= choices.year < 2010 else 'curved')
     curved = hood_style == 'curved'
-    form = HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0) if curved else HoodForm()
+    form = (HoodForm(flat=0.35, crease=0.72, crease_nose=0.55, fender_edge=0.0) if curved else
+            HoodForm(flat=0.25, crease=0.82, crease_nose=0.76, drop=0.0, ridge=0.5, step=0.03, fender_edge=0.9))
     if hood_style == 'ridged':
         form = HoodForm(ridge=0.42, crease_nose=0.7)
     bottom = _ascending([(0.0, nose_bottom), (front_foot, front_foot_z), (rear_s + radius + 0.1, sill - 0.035),
@@ -508,9 +512,9 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         hood_shut=(0.06, foot_s - 0.02),
         trunk_shut=backlight[0][0] + 0.08 if lid else None,
         panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0), cowl=(foot_s - 0.35, foot_s + 1.0, 0.15),
-        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08 if curved else 0.055, 0.085 if slope or integral else 0.07),
+        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08 if curved else 0.023, 0.085 if slope or integral else 0.07),
         tail_rake=tail_rake, rake_length=0.3,
-        plan_round=(0.14 if curved else 0.13, 0.15), end_bow=(0.042, 0.033), hood_form=form)
+        plan_round=(0.14 if curved else 0.13, 0.15), end_bow=(0.042, 0.033), hood_form=form, nose_edge=0.0 if curved else 0.9)
 
     tailgate = None
     if not lid:
@@ -536,7 +540,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         span=(dash_s - 0.42, length - 0.14 if tailgate else backlight[0][0] + 0.02), cut_top=belt - 0.012,
         half_width=half - 0.125, seats=tuple(seats), dash_s=dash_s, dash_z=dash_z, wheel_s=front_seat - 0.21,
         wheel_z=dash_z - 0.05, floor_z=floor, seat_height=seat_height,
-        eye_height=float(np.clip(roof_z - floor - seat_height - 0.08 - 0.2, 0.6, 0.76)), wheel_radius=0.19,
+        eye_height=float(np.clip(roof_z - floor - seat_height - 0.08 - 0.2, ADULT_EYE, 0.76)), wheel_radius=0.19,
         gauges=((0.0, 0.07, 'speed'), (-0.13, 0.042, 'fuel'), (0.13, 0.042, 'temperature'))))
 
     grille_top = min(bumper_z['front'] + _bar_top(bumper) + 0.215, nose_top - 0.05)
@@ -574,7 +578,24 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
                   rear_badge_x=0.42 * half if choices.modern and tailgate else 0.0),
         swages=(_ascending([p for p in line if 0.1 < p[0] < length - 0.1]),) if crease else (),
         belt_z=belt, trace_offset=offset, colours=colours)
-    return modernise(spec, kinds, choices.year)
+    return _seat_for_heads(modernise(spec, kinds, choices.year), sill)
+
+
+def _seat_for_heads(spec: Spec, sill: float) -> Spec:
+    """``spec`` with its occupants as low as their heads need under the roof: the front cushion brought down, then the floor to
+    no lower than ``sill``; then the back cushion below the front's."""
+    short = LEAST[0] - (headroom(spec, 0) or LEAST[0])
+    if short > 0:
+        inside = spec.interior
+        cushion = min(short + 0.005, max(inside.seat_height - LOWEST_SEAT, 0.0))
+        floor = min(short + 0.005 - cushion, max(inside.floor_z - sill, 0.0))
+        spec = replace(spec, interior=replace(inside, seat_height=inside.seat_height - cushion, floor_z=inside.floor_z - floor))
+    room = headroom(spec, 1)
+    if room is None or room >= LEAST[1]:
+        return spec
+    inside = spec.interior
+    drop = min(LEAST[1] - room + 0.005, max(inside.seat_height - 0.08, 0.0))
+    return replace(spec, interior=replace(inside, rear_drop=drop))
 
 
 def load(name: str, choices: Choices) -> Spec:

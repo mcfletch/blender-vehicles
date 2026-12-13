@@ -60,6 +60,7 @@ class HoodForm:
     crease: float = 0.75                # where each crease runs at the windshield,
     crease_nose: float = 0.6            # and at the nose
     flat: float = 0.15                  # the share of the crown fallen by the crease
+    drop: float = 0.016                 # the step pressed down outside each crease, metres
     ridge: float = 0.0                  # the ridge's half-width; under ``crease`` - 0.15
     step: float = 0.018                 # the ridge's height, metres, at most half the crown
     fender_edge: float = 0.6            # how sharp the top of each fender is beside the hood, 0 to 1
@@ -120,6 +121,7 @@ class Body:
     end_bow: tuple[float, float] = (0.06, 0.045)         # how far each end's middle stands proud of its corners
     shoulder_radius: float = 0.08                        # the roll from the side over into the top
     cap_crease: float = 0.0
+    nose_edge: float = 0.0           # how sharp the top and corners of the nose's face are where the hood meets it, 0 to 1
     nose_rake: Sequence[Point] = ()      # (z, how far back the nose stands) under the bumper
     tail_rake: Sequence[Point] = ()
     rake_length: float = 0.3
@@ -363,6 +365,9 @@ class Interior:
     wheel_z: float
     floor_z: float = 0.32
     seat_height: float = 0.20           # the front cushion's base above the floor
+    rear_drop: float = 0.0              # how far the back seat's cushion lies below the front's
+    #: Head room over the front seats that a car low by design has, metres; None for an adult's (``vehicles.headroom.LEAST``).
+    low_roof: float | None = None
     eye_height: float = 0.78            # the driver's eyes above the front cushion's top
     driver_x: float = -0.38             # left-hand drive
     dash: str = 'paint'                 # the material of the dash and its glovebox

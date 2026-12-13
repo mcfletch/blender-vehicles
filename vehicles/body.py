@@ -44,6 +44,12 @@ def tub(car: Build) -> bpy.types.Object:
             edge = bm.edges.get((ring[k], ring[(k + 1) % n]))
             if edge is not None:
                 edge[crease] = body.cap_crease
+    if body.nose_edge:               # the leading edge of the hood: creased, and shaded as an edge
+        waist = 0.5 * (at(body.bottom, 0.0) + at(body.shoulder, 0.0))
+        for k in range(n):
+            edge = bm.edges.get((verts[0][k], verts[0][(k + 1) % n]))
+            if edge is not None and min(v.co.z for v in edge.verts) > waist:
+                edge[crease], edge.smooth = body.nose_edge, False
     blend = body.shut_blend
     if body.hood_shut is not None:
         front, rear = body.hood_shut
@@ -60,7 +66,8 @@ def tub(car: Build) -> bpy.types.Object:
         ahead = lambda s: smooth((reach - s) / blend)
         sharp = body.hood_form.fender_edge
         rules[0] = ('crest', lambda s: max(crest_weight * smooth((s - crest_from) / crest_length), sharp * ahead(s)))
-        rules += [(key, lambda s: 0.7 * ahead(s)) for key in ('hood_crease', 'ridge_foot', 'ridge_top') if key in marks]
+        pressed = ['ridge_foot', 'ridge_top'] + (['hood_crease', 'hood_step'] if body.hood_form.drop else [])
+        rules += [(key, lambda s: ahead(s)) for key in pressed if key in marks]
     for key, weight in rules:
         k = marks[key]
         for s, a, b in zip(along_car[:-1], verts[:-1], verts[1:]):

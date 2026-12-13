@@ -13,7 +13,7 @@ from vehicles.derive import Choices, derive, lamps, on_end
 from vehicles.greenhouse import Greenhouse
 from vehicles.modernise import end_profile
 from vehicles.profile import at
-from vehicles.roundness import LEAST, flat
+from vehicles.roundness import flat
 from vehicles.surface import face, section
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
@@ -184,7 +184,6 @@ def test_the_boot_lid_does_not_rise_above_the_back_window_s_foot() -> None:
     spec, _choices = _derived('wagon79', body='saloon')
     for s in np.linspace(spec.cabin.backlight[0][0] + 0.02, spec.body.length - 0.05, 8):
         assert at(spec.body.crown, s) <= spec.cabin.backlight[0][1] + 1e-9
-    assert spec.body.end_round[0] >= LEAST['nose top roll'][0]
 
 
 @pytest.mark.parametrize('name, change', CARS_TRACED)
@@ -307,3 +306,8 @@ def test_every_hood_is_pressed_flatter_in_its_years_and_curved_outside_them() ->
     ridged = _wagon(hood='ridged')
     assert ridged.body.hood_form.ridge > 0 and ridged.grille.peak > 0 and ridged.grille.peak_rise > 0
     assert ridged.grille.top_z + ridged.grille.peak_rise < at(ridged.body.crown, 0.1)
+
+
+def test_a_creased_car_s_nose_has_a_sharp_top_edge_and_a_curved_one_s_does_not() -> None:
+    assert _derived('wagon79', body='saloon', year=1975)[0].body.nose_edge
+    assert not _derived('wagon79', body='saloon', year=2020)[0].body.nose_edge

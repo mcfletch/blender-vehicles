@@ -145,6 +145,8 @@ at their top.
 | Box-shaped bodies | the side trace gives no curve across the car | roundness limits; `docs/PROCESS.md` 2c |
 | Wrong windows and roof, found one at a time | controlling lines never listed | the traced lines |
 | Lamps buried or hanging off the body | placed by numbers, never looked at | lamp visibility check |
+| A back seat passenger's head through the rear window | a fastback's window over the back seat | the back seat head room check |
+| A headrest against the roof, the driver's head in it | the figure's eye height shrunk to fit a low roof | the front head room check, with an adult's eye height |
 | Upright seats, wheel in the dash, no room for feet | no figure in the cabin | cockpit checks; `cutaway` |
 | A windshield full of the dash's reflection | a pane of one sheet rendered as the face of a solid block of glass | the sight check |
 | Visors and the dash's cap standing through a wrapped windshield | set out straight across glass that runs back at its sides | the through-the-glass check |

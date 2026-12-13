@@ -90,7 +90,8 @@ SPEC = Spec(
     interior=Interior(upholstery='vinyl', headrests=True,
                       wheel_style='sport',
                       span=(1.96, 3.85), cut_top=0.90, half_width=0.775, seats=(2.88, 3.55), dash_s=2.34, dash_z=0.93, wheel_s=2.67,
-                      wheel_z=0.87, floor_z=0.22, seat_height=0.12, eye_height=0.72, seat_style='bucket', shifter='floor', pedals=3,
+                      wheel_z=0.87, floor_z=0.22, rear_drop=0.04, seat_height=0.12, eye_height=0.72, seat_style='bucket', shifter='floor',
+                      pedals=3,
                       wheel_radius=0.19, wheel_tilt=62.0,
                       gauges=((-0.11, 0.07, 'speed'), (0.11, 0.07, 'tach'), (0.0, 0.035, 'fuel')), gauge_colour=(0.85, 0.92, 1.0, 1.0)),
     # a deep rounded bar following the corners of the body

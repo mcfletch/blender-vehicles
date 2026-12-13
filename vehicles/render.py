@@ -14,6 +14,7 @@ from mathutils import Matrix, Vector
 from vehicles import framing
 from vehicles.convertible import set_top
 from vehicles.driver import LEG_SPREAD, THIGH_RADIUS, figure, wheel_hub
+from vehicles.headroom import HEAD_HALF
 from vehicles.lod import groups
 from vehicles.openings import motion, pose
 from vehicles.parts import tube
@@ -382,7 +383,8 @@ def _driver(car: Build) -> list[bpy.types.Object]:
     limbs = [([at_(hip_s, hip_z), at_(shoulder_s, shoulder_z)], 0.11),
              ([at_(shoulder_s, shoulder_z, -0.08), at_(0.5 * (shoulder_s + hand_s) + 0.08, hand_z - 0.04, -0.1),
                at_(hand_s, hand_z, -0.1)], 0.04),
-             ([at_(head_s - 0.0025, head_z - 0.04), at_(head_s + 0.0025, head_z + 0.04)], 0.1)]
+             ([at_(head_s, head_z - HEAD_HALF), at_(head_s + 0.005, head_z + HEAD_HALF)], 0.085),
+             ([at_(shoulder_s, shoulder_z), at_(head_s, head_z - HEAD_HALF)], 0.045)]
     for dx in (-LEG_SPREAD, LEG_SPREAD):
         limbs += [([at_(*body.hip[1:], dx), at_(*body.knee[1:], dx)], THIGH_RADIUS),
                   ([at_(*body.knee[1:], dx), at_(*body.heel[1:], dx)], 0.055),
