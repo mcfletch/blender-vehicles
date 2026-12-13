@@ -56,8 +56,9 @@ def assemble(spec: Spec, fittings: Fittings | None = None) -> tuple[Build, bpy.t
     cutters = fittings(car, body) if fittings is not None else []
     cutters += grille(car)
     cut(car, body, *cutters)
-    bumper(car, car.name('bumper', 'front'), True)
-    bumper(car, car.name('bumper', 'rear'), False)
+    if not spec.bumper.integral:
+        bumper(car, car.name('bumper', 'front'), True)
+        bumper(car, car.name('bumper', 'rear'), False)
     trim(car, body)
     dressing(car, body)
     chassis(car, body)

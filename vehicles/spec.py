@@ -123,7 +123,9 @@ class Wheels:
     rear_arch: Sequence[Point]
     width: float = 0.21
     whitewall: tuple[float, float] | None = (0.58, 0.84)   # the white band's inner and outer radius, as shares of ``radius``
-    hubcap: str = 'bowl'                # 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap; 'wire': spokes
+    #: 'bowl': a domed chrome cap; 'dish': a flat dish with a trim ring and a cap; 'wire': spokes; 'aero': a flat alloy disc.
+    hubcap: str = 'bowl'
+    rim: float = 0.56                   # the wheel's rim as a share of ``radius``; higher leaves a lower tyre wall
     wheelhouse_lift: float = 0.0166
     steer_degrees: float = 35.0
 
@@ -314,6 +316,8 @@ class Doors:
     slide: SlidingDoor | None = None
     barn: BarnDoors | None = None
     tailgate: Tailgate | None = None
+    handle_style: str = 'bar'           # 'bar', a chrome pull; or 'flush', a painted plate level with the skin
+    mirror_style: str = 'round'         # 'round', chrome on a stalk; or 'pod', a dark streamlined housing
 
 
 @dataclass
@@ -341,6 +345,10 @@ class Interior:
     wheel_style: str = field(kw_only=True)        # 'classic' (to 1966), 'sport' or 'padded' (1967 on)
     wheel_tilt: float = 60.0            # degrees the wheel's plane stands from flat; the column's below the horizontal is 90 less
     recline: float = 20.0               # degrees the seat backs lean rearward from upright
+    #: 'dials': chrome-bezelled instruments under a hood, a radio and knobs; 'screens': a flat screen behind the wheel showing
+    #: the same instruments and a second one in the middle of the dash.
+    dash_style: str = 'dials'
+    window_cranks: bool = True          # a crank on each door card
     #: The floor rises in a box over each wheel that stands into the cabin, as a van's does.
     wheel_boxes: bool = False
     headrests: bool = field(kw_only=True)              # on the front seats
@@ -381,6 +389,9 @@ class Bumper:
     overrider_radius: float = 0.058
     brackets: Sequence[float] = (-0.55, -0.2, 0.2, 0.55)
     material: str = 'chrome'
+    #: The ends of the body are the bumpers, painted: no bar is built, and ``front_z`` and ``rear_z`` still say where one
+    #: would stand, for the plates and lamps.
+    integral: bool = False
     reach: float | None = None       # how far the bar's face stands past the end at its middle; ``standoff`` sets it when None
     split: float = 0.0                  # half the width of a break in the middle of each bar, leaving two quarter bumpers
     measure_z: float | None = None   # the height the body's width is read at for the wrap; the bar's own when None
@@ -399,6 +410,8 @@ class Trim:
     exhaust_z: float | None = None
     exhaust_radius: float = 0.036
     wipers: bool = True
+    badges: bool = True                 # a plain disc on the nose and another on the tail
+    brightwork: str = 'chrome'          # the material of the wiper arms and plate frames
     plate_x: float = 0.0                    # the rear number plate's middle across the car,
     rear_badge_x: float = 0.0               # and the rear badge's
 
@@ -484,6 +497,11 @@ class Spec:
     colours: dict[str, RGBA] = field(default_factory=dict)
     #: How far behind the reference side picture's ``nose_px`` the body's own nose is, where a trace is measured from a bumper.
     trace_offset: float = 0.0
+    #: Knots, ``(traced, built)`` in metres from the side picture's ``nose_px``, by which the car is longer than its trace
+    #: (:mod:`vehicles.proportion`); () for a car built to its trace.
+    trace_stretch: Sequence[Point] = ()
+    #: Required parts this car's design has none of, by label (:mod:`vehicles.inventory`), each with the reason.
+    waived: dict[str, str] = field(default_factory=dict)
     #: Other settings of a material by name, replacing the defaults': ``rough``, ``coat``, ``metal``.
     finishes: dict[str, dict[str, float]] = field(default_factory=dict)
     #: The coarser levels, in decreasing detail, and the share of the window's height each level is drawn from, finest first.

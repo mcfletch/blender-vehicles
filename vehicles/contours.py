@@ -22,10 +22,12 @@ CLOSED_LINES = LINES
 TOP_LINES = ('roof', 'backlight', 'side window')
 
 
-def lines_for(open_top: bool, lid: bool = True) -> tuple[str, ...]:
-    """The lines a car's side view is traced for: all of :data:`LINES`, less those of the raised top on an open car, and less
-    the deck for a body with no ``lid`` behind its back window, as an estate or a van has none."""
-    left_out = (*(TOP_LINES if open_top else ()), *(() if lid else ('deck',)))
+def lines_for(open_top: bool, lid: bool = True, bumpers: bool = True) -> tuple[str, ...]:
+    """The lines a car's side view is traced for: all of :data:`LINES`, less those of the raised top on an open car, less
+    the deck for a body with no ``lid`` behind its back window, as an estate or a van has none, and less the bumpers' where
+    the body's ends are the ``bumpers`` and no bar is built."""
+    left_out = (*(TOP_LINES if open_top else ()), *(() if lid else ('deck',)),
+                *(() if bumpers else ('front bumper', 'rear bumper')))
     return tuple(name for name in LINES if name not in left_out)
 
 

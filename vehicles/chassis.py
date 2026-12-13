@@ -87,6 +87,10 @@ def chassis(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     for face in body.data.polygons:
         s = min(max(spec.nose_y - face.center.y, 0.0), length)
         overhang = not first <= s <= last                          # where the body rolls up to meet a bumper
-        if face.normal.z < (-0.4 if overhang else -0.6) and face.center.z < w.axle_z + 0.2:
+        if spec.bumper.integral:        # painted ends curve under as they are: only what lies along the floor is dark
+            under = face.normal.z < -0.6 and face.center.z < at(spec.body.bottom, s) + 0.07
+        else:
+            under = face.normal.z < (-0.4 if overhang else -0.6) and face.center.z < w.axle_z + 0.2
+        if under:
             face.material_index = slot
     return parts

@@ -9,13 +9,18 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from vehicles.contours import LINES
+from vehicles.era import KINDS, style
+from vehicles.modernise import end_profile, modernise
 from vehicles.profile import Picture, Point, at
+from vehicles.proportion import SLACK, to_length
+from vehicles.rooflines import back_window_under, trim_after
 from vehicles.spec import Body, Bumper, Cabin, Doors, Grille, Interior, RearDoor, Spec, Tailgate, Trim, Wheels
 from vehicles.surface import face
 
@@ -33,7 +38,8 @@ class Choices:
     ``size`` is the type's ``length``, ``wheelbase`` and ``height`` in metres,
     and may give ``width``, the body's. ``paint`` is the colour as seen, such as
     ``'#c8102e'``. ``dear`` is for a car with leather; ``sporting`` for bucket
-    seats and a sports wheel.
+    seats and a sports wheel. ``power`` is 'petrol' or 'electric'. ``roof`` is the colour of a roof painted apart from the
+    body, ``#rrggbb``, or '' for one colour. The kinds of part left at None are the year's (:func:`vehicles.era.style`).
     """
 
     body: str
@@ -43,19 +49,25 @@ class Choices:
     size: dict = field(default_factory=dict)
     dear: bool = False
     sporting: bool = False
-    headlamps: str = 'round'            # or 'rectangular'
-    tail_lamps: str = 'upright'         # or 'wide'
-    bumpers: str | None = None          # 'chrome' or 'plastic'; by the year when None
+    headlamps: str | None = None        # 'round', 'rectangular' or 'blade'
+    tail_lamps: str | None = None       # 'upright', 'wide' or 'bar'
+    bumpers: str | None = None          # 'chrome', 'plastic' or 'body'
     gearbox: str = 'automatic'          # or 'manual'
+    power: str = 'petrol'               # or 'electric'
+    wheels: str | None = None           # 'bowl', 'dish' or 'aero'
+    handles: str | None = None          # 'bar' or 'flush'
+    mirrors: str | None = None          # 'round' or 'pod'
+    dash: str | None = None             # 'dials' or 'screens'
+    roof: str = ''
 
     def __post_init__(self) -> None:
         for name, value, allowed in (('body', self.body, BODIES), ('doors', self.doors, (2, 4)),
-                                     ('headlamps', self.headlamps, ('round', 'rectangular')),
-                                     ('tail_lamps', self.tail_lamps, ('upright', 'wide')),
-                                     ('bumpers', self.bumpers, (None, 'chrome', 'plastic')),
-                                     ('gearbox', self.gearbox, ('automatic', 'manual'))):
+                                     ('gearbox', self.gearbox, ('automatic', 'manual')), ('power', self.power, ('petrol', 'electric')),
+                                     *[(name, getattr(self, name), (None, *kinds)) for name, kinds in KINDS.items()]):
             if value not in allowed:
                 raise ValueError('%s must be one of %s: %r' % (name, ', '.join(map(str, allowed)), value))
+        if self.roof and not re.fullmatch(r'#[0-9a-fA-F]{6}', self.roof):
+            raise ValueError("roof must be a colour such as '#101014': %r" % self.roof)
 
 
 def _linear(colour: str) -> tuple[float, float, float, float]:
@@ -98,6 +110,22 @@ def _one_crown(line: Sequence[Point]) -> list[Point]:
     return sorted(keep)
 
 
+def _rising(line: Sequence[Point], start: float) -> list[Point]:
+    """``line`` never falling from ``start`` on."""
+    out, level = [], start
+    for s, z in line:
+        level = max(level, z)
+        out.append((s, level))
+    return out
+
+
+def _eased(start: Point, end: Point) -> list[Point]:
+    """Points on a curve from ``start`` up to ``end``, ``end`` among them, that arrives level: the line runs on without a
+    corner."""
+    return [(start[0] + (end[0] - start[0]) * f, start[1] + (end[1] - start[1]) * (1.0 - (1.0 - f) ** 2))
+            for f in (0.2, 0.4, 0.6, 0.8, 1.0)]
+
+
 def _bar(points: Sequence[Point]) -> float:
     """The height of a bumper's middle from its trace: down its face, or along its top edge."""
     heights = [z for _s, z in points]
@@ -137,15 +165,17 @@ def lamps(spec: Spec, choices: Choices) -> list[Lamp]:
     each rear corner a cluster of tail, turn and reversing lamps, clear of a tailgate."""
     half = max(v for _s, v in spec.body.half_width)
     gate = spec.doors.tailgate
-    high = spec.grille.top_z
+    kinds = style(choices)
+    high = spec.grille.top_z if spec.grille else at(spec.body.crown, 0.1) - 0.05
     low = spec.bumper.front_z + 0.07
-    wide, tall = (0.14, 0.14) if choices.headlamps == 'round' else (0.16, 0.1)
+    round_ = kinds.headlamps == 'round'
+    wide, tall = (0.14, 0.14) if round_ else (0.16, 0.1)
     mid = max(high - 0.04, low + 0.5 * tall + 0.005)
-    front = [Lamp('headlamp', 'nose', 0.64 * half, 0.0, mid, wide, tall, 'lens_clear', choices.headlamps == 'round'),
+    front = [Lamp('headlamp', 'nose', 0.64 * half, 0.0, mid, wide, tall, 'lens_clear', round_),
              Lamp('turn.front', 'nose', 0.64 * half + 0.5 * wide + 0.045, 0.0, mid, 0.075, 0.08, 'lens_amber')]
     base = spec.bumper.rear_z + 0.105
     corner = max(0.78 * half, gate.half_width + 0.065 if gate else 0.0)
-    if choices.tail_lamps == 'upright':
+    if kinds.tail_lamps == 'upright':
         rear = [Lamp('reverse', 'tail', corner, 0.0, base, 0.09, 0.055, 'lens_clear'),
                 Lamp('tail', 'tail', corner, 0.0, base + 0.095, 0.09, 0.125, 'lens_red'),
                 Lamp('turn.rear', 'tail', corner, 0.0, base + 0.195, 0.09, 0.07, 'lens_amber')]
@@ -153,12 +183,16 @@ def lamps(spec: Spec, choices: Choices) -> list[Lamp]:
         rear = [Lamp('tail', 'tail', corner, 0.0, base + 0.07, 0.09, 0.11, 'lens_red'),
                 Lamp('turn.rear', 'tail', corner - 0.1, 0.0, base + 0.07, 0.09, 0.11, 'lens_amber'),
                 Lamp('reverse', 'tail', corner - 0.2, 0.0, base + 0.07, 0.09, 0.11, 'lens_clear')]
-    return _cluster(spec, front) + _cluster(spec, rear)
+    # blade headlamps and a light bar are strips that follow the body (vehicles.blades)
+    return ((_cluster(spec, front) if kinds.headlamps != 'blade' else [])
+            + (_cluster(spec, rear) if kinds.tail_lamps != 'bar' else []))
 
 
 def _cluster(spec: Spec, wanted: list[Lamp]) -> list[Lamp]:
     """The lamps of one end placed together: moved down, then inboard, then made shallower as one, until every face lies on the
     body, so that they keep their places beside each other."""
+    if not wanted:
+        return []
     tail = wanted[0].end == 'tail'
     least = spec.doors.tailgate.half_width if tail and spec.doors.tailgate else 0.0
     middle = float(np.mean([lamp.z for lamp in wanted]))
@@ -200,22 +234,37 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         raise ValueError('trace these lines too: %s' % ', '.join(missing))
     picture = Picture(trace['mpp'], trace['nose_px'], trace['ground_py'])
     lines = {key: [picture.point(px, py) for px, py in points] for key, points in trace['lines'].items()}
-    # the bumpers stand proud of the body: its nose and tail are that far inside the trace's two ends
-    reach = 0.1
+    kinds = style(choices)
+    integral = kinds.bumpers == 'body'
+    # separate bumpers stand proud of the body: its nose and tail are that far inside the trace's two ends
+    reach = 0.0 if integral else 0.1
     offset = min(s for s, _z in lines['front bumper'] + lines['nose']) + reach
     lines = {key: [(s - offset, z) for s, z in points] for key, points in lines.items()}
     length = max(s for s, _z in lines['rear bumper'] + lines['tail']) - reach
+    # a picture short of its type's length is made up in the overhangs, outside the wheel openings
+    target = choices.size.get('length')
+    stretch = to_length(min(s for s, _z in lines['front arch']), max(s for s, _z in lines['rear arch']), length,
+                        target - 2 * reach if target else None, SLACK)
+    knots: tuple = ()
+    if stretch is not None:
+        lines = {key: [(stretch(s), z) for s, z in points] for key, points in lines.items()}
+        knots = tuple((s + offset, stretch(s) + offset - stretch.shift) for s, _to in stretch.knots)
+        offset, length = offset - stretch.shift, stretch(length)
     width = choices.size.get('width') or min(1.94, 1.06 + 0.17 * length)
     half = 0.5 * width
     lid = choices.body in ('saloon', 'coupe')
 
     # -- wheels: each arch's crown is over its axle, two wheel radii up --
     crowns = {end: max(lines[end + ' arch'], key=lambda p: p[1]) for end in ('front', 'rear')}
-    radius = float(np.clip(0.5 * np.mean([z for _s, z in crowns.values()]) + 0.005, 0.26, 0.40))
+    crown_z = float(np.mean([z for _s, z in crowns.values()]))
+    modern = choices.year >= 1995             # wide low-profile tyres on big rims, flush with the body and close in their arches
+    radius = float(np.clip(0.5 * crown_z - 0.02, 0.26, 0.41) if modern else np.clip(0.5 * crown_z + 0.005, 0.26, 0.40))
     front_s, rear_s = crowns['front'][0], crowns['rear'][0]
-    wheels = Wheels(front_s=front_s, rear_s=rear_s, axle_z=radius - 0.005, radius=radius, track=half - 0.16, width=0.2,
+    wheels = Wheels(front_s=front_s, rear_s=rear_s, axle_z=radius - 0.005, radius=radius,
+                    track=half - (0.135 if modern else 0.16), width=0.235 if modern else 0.2,
+                    rim=0.76 if kinds.wheels == 'aero' else 0.7 if modern else 0.56,
                     front_arch=_ascending(lines['front arch']), rear_arch=_ascending(lines['rear arch']),
-                    whitewall=(0.66, 0.8) if choices.year < 1970 else None, hubcap='bowl' if choices.year < 1975 else 'dish')
+                    whitewall=(0.66, 0.8) if choices.year < 1970 else None, hubcap=kinds.wheels)
 
     # -- the lines of the glass --
     belt = float(np.median([z for _s, z in lines['belt']]))
@@ -231,7 +280,12 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
         foot_z = belt - 0.045                               # under the belt, so the body closes over its foot
         foot_s = float(np.interp(foot_z, [z for _s, z in down], [s for s, _z in down]))
         backlight = ((min(foot_s, length - 0.03), foot_z), high_end)
+    # the traced roof is the car's outline: where it runs on over the back window, the glass lies under it
+    under_roof = back_window_under(roof, backlight) if lid else None
+    backlight = under_roof or backlight
     (foot_back, header_back) = backlight
+    if under_roof:
+        roof = trim_after(roof, header_back[0])
 
     def inside(s: float, z: float) -> tuple[float, float]:
         """A traced window point kept clear of the roof above it and the back window behind it."""
@@ -290,11 +344,10 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     bumper_z = {end: _bar(lines[end + ' bumper']) for end in ('front', 'rear')}
     nose_height = at(_ascending([p for p in lines['hood'] if p[0] > 0.0]), 0.1)
     bumper_z['front'] = min(bumper_z['front'], nose_height - 0.2)
-    material = choices.bumpers or ('chrome' if choices.year < 1975 else 'plastic')
     ends = (max(0.18, max(s for s, _z in lines['front bumper'])), min(length - 0.18, min(s for s, _z in lines['rear bumper'])))
     bumper = Bumper(front_z=bumper_z['front'], rear_z=bumper_z['rear'], wrap=ends, bow=0.02, standoff=0.03,
-                    swell=0.0, corner_radius=0.05, overriders=(), brackets=(-0.6, -0.2, 0.2, 0.6), material='chrome' if
-                    material == 'chrome' else 'plastic',
+                    swell=0.0, corner_radius=0.05, overriders=(), brackets=(-0.6, -0.2, 0.2, 0.6), integral=integral,
+                    material='chrome' if kinds.bumpers == 'chrome' else 'plastic',
                     section=((0.0, -0.075), (0.05, -0.072), (0.062, -0.05), (0.062, 0.05), (0.05, 0.072), (0.0, 0.075),
                              (-0.015, 0.04), (-0.015, -0.04)))
 
@@ -303,7 +356,10 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     under = belt - 0.02                 # the body's top under the glass
     nose_top = at(hood, 0.1)
     tail_top = float(max(z for _s, z in lines['tail']))
-    behind = [(s, min(z, backlight[0][1] - 0.012)) for s, z in deck] if lid and deck else [(length - 0.02, min(tail_top, under))]
+    behind = [(s, min(z, backlight[0][1] - 0.012)) for s, z in deck if not under_roof or s > backlight[0][0]] if lid else []
+    behind = behind or [(length - 0.02, min(tail_top, under))]
+    if under_roof:      # the short lid behind the glass stands crowned between its wings
+        behind = [(length - 0.4, backlight[0][1]), (length - 0.02, min(tail_top, under))]
     # comes down through the body's top at a clear angle
     glass = [(backlight[0][0] - 0.02, under)] if slope else []                  # flat up to the hatch's wall, which
     crown = _ascending([(0.0, nose_top - 0.02), *hood, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *glass, *behind,
@@ -311,31 +367,48 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     # the crest of the fenders: the traced line ahead of the doors, then just under the belt to the tail
     # a line traced well under the belt is a rib pressed in the side, not the top of the fender
     line = lines.get('fender line') or []
-    crease = bool(line) and float(np.median([z for _s, z in line])) < belt - 0.1
-    traced = [(s, min(z, under)) for s, z in ([(s, z - 0.045) for s, z in hood] if crease or not line else line)
+    crease = bool(line) and float(np.median([z for _s, z in line])) < belt - 0.1 and max(s for s, _z in line) > door_front + 0.5
+    over_hood = crease or not line or max(s for s, _z in line) <= door_front + 0.5 and min(z for _s, z in line) < belt - 0.2
+    traced = [(s, min(z, under)) for s, z in ([(s, z - 0.045) for s, z in hood] if over_hood else line)
               if 0.0 < s < door_front - 0.2]
-    crest = _ascending([(0.0, nose_top - 0.06), *traced, (door_front, under), (backlight[0][0] - 0.2, under),
-                        (length, min(tail_top, under) - 0.045)])
+    if over_hood:       # a wing read off the hood rises from the nose to the glass: a dip in the trace kinks or starves it
+        traced = _rising([p for p in traced if p[0] < door_front - 0.5], nose_top - 0.06)
+        traced += _eased(traced[-1] if traced else (0.0, nose_top - 0.06), (door_front, under))
+    rear_wing = [(length, min(tail_top, under) - 0.045)]
+    if under_roof:      # the wings fall away from the glass's foot, so that the short lid stands crowned between them
+        rear_wing = [(length - 0.4, under - 0.048), (length, min(tail_top, under) - 0.07)]
+    crest = _ascending([(0.0, nose_top - 0.06), *traced, *([] if over_hood else [(door_front, under)]),
+                        (backlight[0][0] - 0.2, under), *rear_wing])
     half_width = ((0.0, half - 0.055), (0.12, half - 0.015), (0.3 * length, half), (0.72 * length, half), (length - 0.3, half - 0.01),
                   (length, half - 0.035))
     # how far the tail leans in as it rises, read off the traced tail and the foot of a hatch's glass
     leans = [*lines['tail'], *([min(deck, key=lambda p: p[1])] if slope else [])]
     tail_rake = tuple((z, float(np.clip(length - s, 0.0, 0.16))) for z, s in sorted({round(z, 2): s for s, z in leans}.items()))
+    bottom = _ascending([(0.0, min(bumper_z['front'] - 0.14, nose_top - 0.45)), (front_s - radius - 0.1, sill - 0.035),
+                         (rear_s + radius + 0.1, sill - 0.035), (length - 0.25, sill - 0.01),
+                         (length, max(sill + 0.04, bumper_z['rear'] - 0.1))])
+    # a short overhang has the sill rising while the nose is still low: it stays far enough under the side for one to stand
+    bottom = [(s, min(z, at(crest, s) - 0.085 - 0.32) if s < front_s else z) for s, z in bottom]
+    nose_rake: tuple = ()
+    if integral:                # the ends run down to the foot of their traced outlines, and follow them
+        low_nose = lines['nose']
+        low_tail = [*lines['tail'], *lines['rear bumper']]
+        bottom = [(0.0, max(min(z for _s, z in low_nose), 0.2)), *bottom[1:-1], (length, max(min(z for _s, z in low_tail), 0.24))]
+        nose_rake, tail_rake = end_profile(low_nose, 0.0), end_profile(low_tail, length)
     body = Body(
         length=length, crown=crown, fender=crest,
         fender_x=((0.0, 0.9), (0.5 * length, 0.91), (length, 0.9)),
         hood=((0.0, 0.74), (foot_s, 0.82), (length, 0.84)),
         shelf_drop=((0.0, 0.004), (length, 0.004)),
         shoulder=_ascending([(s, z - 0.085) for s, z in crest]),
-        bottom=_ascending([(0.0, min(bumper_z['front'] - 0.14, nose_top - 0.45)), (front_s - radius - 0.1, sill - 0.035),
-                           (rear_s + radius + 0.1, sill - 0.035), (length - 0.25, sill - 0.01),
-                           (length, max(sill + 0.04, bumper_z['rear'] - 0.1))]),
+        bottom=bottom, nose_rake=nose_rake,
         half_width=half_width,
         sweep=((0.7 * length, sill), (length, belt - 0.3)),
         hood_shut=(0.06, foot_s - 0.02),
         trunk_shut=backlight[0][0] + 0.08 if lid else None,
         panel_line=(0.008, 0.01), fin_crest=(0.0, 0.5, 0.0), cowl=(foot_s - 0.35, foot_s + 1.0, 0.15),
-        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08, 0.07), tail_rake=tail_rake, rake_length=0.3,
+        tumble=(0.45, 0.07, 0.16), shoulder_radius=0.05, end_round=(0.08, 0.085 if integral else 0.07), tail_rake=tail_rake,
+        rake_length=0.3,
         plan_round=(0.14, 0.15), end_bow=(0.042, 0.033))
 
     tailgate = None
@@ -366,14 +439,18 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
 
     grille_top = min(bumper_z['front'] + 0.29, nose_top - 0.05)
     grille_foot = min(bumper_z['front'] + 0.11, grille_top - 0.05)
-    return Spec(
+    if choices.roof:
+        cabin = replace(cabin, roof='roof')
+    colours = {'paint': _linear(choices.paint), **({'roof': _linear(choices.roof)} if choices.roof else {})}
+    spec = Spec(
         name=name, prefix=name.rstrip('0123456789'), body=body, wheels=wheels, cabin=cabin, doors=doors, interior=inside,
         bumper=bumper,
         grille=Grille(half_width=0.5 * half, foot_z=grille_foot, top_z=grille_top, end_z=grille_top, round=14.0, proud=0.02,
                       uprights=21, bars=tuple((v, 0.005) for v in (-0.5, 0.0, 0.5)), recess=0.04),
         trim=Trim(plate_z=bumper_z['rear'] + 0.16 if tailgate else None, exhaust_x=(0.3 * half,)),
         swages=(_ascending([p for p in line if 0.1 < p[0] < length - 0.1]),) if crease else (),
-        belt_z=belt, trace_offset=offset, colours={'paint': _linear(choices.paint)})
+        belt_z=belt, trace_offset=offset, trace_stretch=knots, colours=colours)
+    return modernise(spec, kinds, choices.year)
 
 
 def load(name: str, choices: Choices) -> Spec:

@@ -17,6 +17,7 @@ from vehicles.driver import LEG_SPREAD, THIGH_RADIUS, figure, wheel_hub
 from vehicles.lod import groups
 from vehicles.openings import motion, pose
 from vehicles.parts import tube
+from vehicles.proportion import margin
 from vehicles.scene import Build
 
 __all__ = ['CLOSEUPS', 'TOPS', 'VIEWS', 'door_views', 'render_closeups', 'render_edges', 'render_levels', 'render_views', 'wanted']
@@ -343,15 +344,17 @@ def render_edges(car: Build, directory: str, references: str) -> list[str]:
 def _edges(car: Build, path: str, references: str, d: dict) -> str:
     """One outlined side view into ``path``, framed as the picture ``d`` names, at its scale."""
     picture = bpy.data.images.load(os.path.join(references, d['picture']))
-    width, height = picture.size
     mpp = d['mpp']
+    width, height = picture.size
+    width += 2 * margin(mpp, car.spec.trace_stretch)          # room for what a lengthened car's ends moved outward
     scene = bpy.context.scene
     scene.render.resolution_x, scene.render.resolution_y = width, height
     scene.render.film_transparent = True            # a picture is the same whether or not others were rendered before it
     cam = _camera(car, 'cam.side')
     cam.data.type, cam.data.ortho_scale = 'ORTHO', max(width, height) * mpp
     cam.data.sensor_fit = 'AUTO'
-    cam.location = Vector((-10.0, car.y((width / 2 - d['nose_px']) * mpp - car.spec.trace_offset), (d['ground_py'] - height / 2) * mpp))
+    middle = car.y((picture.size[0] / 2 - d['nose_px']) * mpp - car.spec.trace_offset)
+    cam.location = Vector((-10.0, middle, (d['ground_py'] - height / 2) * mpp))
     cam.rotation_euler = (math.pi / 2, 0.0, -math.pi / 2)
     scene.camera = cam
     engine = scene.render.engine

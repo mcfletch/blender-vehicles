@@ -21,6 +21,7 @@ import numpy as np
 from vehicles import fit, levels
 from vehicles.inventory import DIALS, LIGHTS, missing
 from vehicles.profile import at
+from vehicles.proportion import SLACK
 from vehicles.roundness import flat
 from vehicles.surface import section
 
@@ -34,7 +35,7 @@ HARD_EDGE = 0.6
 FOOTWELL = 0.35
 
 #: How far, as a share, a car's overall size may be from the figures for its type.
-SIZE_SLACK = 0.05
+SIZE_SLACK = SLACK
 
 
 @dataclass(frozen=True)
@@ -719,7 +720,8 @@ def measure(car, early: list[str]) -> dict:
     found['creases_smoothed'] = sum(e.smooth and len(e.link_faces) == 2 and e.calc_face_angle(0.0) > HARD_EDGE for e in bm.edges)
     bm.free()
     bumpers = [v.y for ob in car.collection.objects if ob.name.startswith(car.name('bumper')) for v in verts(ob)]
-    found['ends'] = [max(bumpers) - car.y(0.0), car.y(body.length) - min(bumpers)]
+    # none where the ends of the body are the bumpers
+    found['ends'] = [max(bumpers) - car.y(0.0), car.y(body.length) - min(bumpers)] if bumpers else []
     buried = {}
     for ob in car.collection.objects:
         if 'stoneguard' in ob.name:
@@ -1145,7 +1147,7 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
     def check(name: str, ok: bool, measured: object, fix: str) -> None:
         out.append(Finding(name, bool(ok), str(measured), fix))
 
-    lacking = missing(found['names'], getattr(module, 'WAIVED', {}))
+    lacking = missing(found['names'], {**module.SPEC.waived, **getattr(module, 'WAIVED', {})})
     check('every required part', not lacking, ', '.join('%s (%s %d of %d)' % (m.label, m.zone, m.found, m.wanted) for m in lacking),
           'add the part in the car\'s fittings or Trim; WAIVED only for a part the real car has not got')
     if found.get('backlight') is not None:      # neither a blind tail nor an open car has a back window

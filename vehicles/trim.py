@@ -29,12 +29,12 @@ def trim(car: Build, body: bpy.types.Object) -> list[bpy.types.Object]:
     y = _surface(car, shell, t.plate_x, plate_z, front=False)
     parts += _on_door(car, _plate(car, 'rear', t.plate_x, y - 0.006, plate_z), t.plate_x, plate_z)
     front_z = t.front_plate_z if t.front_plate_z is not None else bumper.front_z - 0.03
-    if bumper.split:            # no bar across the middle: the plate stands on the nose between the quarter bumpers
+    if bumper.split or bumper.integral:            # no bar across the middle: the plate stands on the nose
         front_y = _surface(car, shell, 0.0, front_z, front=True) + 0.01
     else:
         front_y = _foremost(car.collection.objects[car.name('bumper', 'front')], graph) + 0.006
     parts += _plate(car, 'front', 0.0, front_y, front_z)
-    for name, x, z, front in (('front', 0.0, badge_z, True), ('rear', t.rear_badge_x, rear_badge_z, False)):
+    for name, x, z, front in (('front', 0.0, badge_z, True), ('rear', t.rear_badge_x, rear_badge_z, False)) if t.badges else ():
         y = _surface(car, shell, x, z, front)
         sign = 1.0 if front else -1.0
         badge = lathe(car, car.name('badge', name), [(0.0, 0.012), (0.03, 0.01), (0.042, 0.004), (0.045, -0.004)],
@@ -81,8 +81,8 @@ def _plate(car: Build, end: str, middle: float, y: float, z: float) -> list[bpy.
     """A number plate in a chrome frame."""
     half, high = 0.16, 0.055
     edge = [(-half, -high), (half, -high), (half, high), (-half, high)]
-    frame = tube(car, car.name('plate', end, 'frame'), [(middle + x, y, z + dz) for x, dz in edge], 0.007, car.mat['chrome'], profile=True,
-                 closed=True)
+    around = [(middle + x, y, z + dz) for x, dz in edge]
+    frame = tube(car, car.name('plate', end, 'frame'), around, 0.007, car.mat[car.spec.trim.brightwork], profile=True, closed=True)
     face = box(car, car.name('plate', end), (middle, y, z), (2 * half, 0.012, 2 * high), car.mat['whitewall'], bevel=0.003)
     return [frame, face]
 
@@ -117,6 +117,6 @@ def _wipers(car: Build, graph: bpy.types.Depsgraph) -> None:
     for side, pivot in (('left', -0.45), ('right', 0.12)):
         tip = pivot + 0.36
         tube(car, car.name('wiper', side, 'arm'), [on_glass(pivot, 0.03), on_glass(pivot + 0.12, 0.09), on_glass(pivot + 0.2, 0.13)],
-             0.006, car.mat['chrome'])
+             0.006, car.mat[car.spec.trim.brightwork])
         tube(car, car.name('wiper', side, 'blade'), [on_glass(x, 0.13) for x in (tip - 0.34, tip - 0.17, tip)], 0.007,
              car.mat['rubber'])

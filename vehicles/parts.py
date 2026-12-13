@@ -17,6 +17,7 @@ from vehicles.scoop import ring
 from vehicles.solids import box, front_prism, mesh_object, outward
 from vehicles.spec import Scoop
 from vehicles.surface import body_half_width, raked, tumble
+from vehicles.wheelform import sidewall
 
 __all__ = [
     'arch_lip', 'bumper', 'dome', 'fuel_flap', 'grille', 'hood_scoop', 'lamp',
@@ -107,7 +108,7 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
     loc = (side * w.track, car.y(s), w.axle_z)
     rot = (0, math.pi / 2 * side, 0)
     half = 0.5 * w.width
-    wall = [0.56, 0.58, 0.66, 0.74, 0.84, 0.9, 0.94]
+    wall = sidewall(w.rim)
     outer = [(f * r, half * (0.9 + 0.1 * f)) for f in wall]
     tread = [(0.965 * r, half * 0.92), (r, half * 0.55), (r, -half * 0.55), (0.965 * r, -half * 0.92)]
     profile = [(f * r, -half * (0.9 + 0.1 * f)) for f in wall] + tread[::-1] + outer[::-1]
@@ -120,9 +121,12 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
             if poly.center[2] > 0.05 and inner * r < rr < outer_r * r:
                 poly.material_index = 1
     rim = car.mat['dark' if w.hubcap == 'bowl' else 'steel']
-    parts = [tyre, lathe(car, name + '.rim', [(0.0, 0.07), (0.5 * r, 0.07), (0.56 * r, 0.06), (0.56 * r, -0.06)], rim, 48,
+    edge = w.rim * r
+    parts = [tyre, lathe(car, name + '.rim', [(0.0, 0.07), (edge - 0.06 * r, 0.07), (edge, 0.06), (edge, -0.06)], rim, 48,
                          location=loc, rotation=rot)]
-    if w.hubcap == 'wire':
+    if w.hubcap == 'aero':
+        parts += _aero(car, name, r, edge, loc, rot)
+    elif w.hubcap == 'wire':
         parts += _wires(car, name, r, loc, rot)
     elif w.hubcap == 'bowl':
         # a bowl: a shallow cone with rounded flanks, rising from the rim to a small rounded point
@@ -145,6 +149,27 @@ def wheel(car: Build, name: str, s: float, side: int) -> list[bpy.types.Object]:
                                12, location=loc, rotation=rot))
             parts[-1].data.transform(_offset(0.28 * r * math.cos(a), 0.28 * r * math.sin(a)))
     return parts
+
+
+def _aero(car: Build, name: str, r: float, edge: float, loc: tuple, rot: tuple) -> list[bpy.types.Object]:
+    """A flat aerodynamic cover over a wheel out to its rim's ``edge``: a shallow cone, a bright rim edge round it, five slim
+    dark vents and a small hub."""
+    face = [(0.0, 0.112), (0.12 * r, 0.108), (edge - 0.1 * r, 0.096), (edge - 0.02 * r, 0.084), (edge, 0.07), (edge, 0.05)]
+    parts = [lathe(car, name + '.cap', face, car.mat['alloy'], 64, location=loc, rotation=rot),
+             lathe(car, name + '.ring', [(edge - 0.035 * r, 0.089), (edge - 0.02 * r, 0.094), (edge, 0.085), (edge + 0.008 * r, 0.068)],
+                   car.mat['chrome'], 64, location=loc, rotation=rot),
+             lathe(car, name + '.hub', [(0.0, 0.117), (0.08 * r, 0.116), (0.11 * r, 0.112), (0.12 * r, 0.106)], car.mat['dark'], 32,
+                   location=loc, rotation=rot)]
+    verts, faces = [], []
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        for f, spread in ((0.24, 0.035), (edge / r - 0.12, 0.07)):
+            height = 0.112 - (0.112 - 0.096) * f * r / (edge - 0.1 * r) + 0.0015
+            verts += [(f * r * math.cos(a + d), f * r * math.sin(a + d), height) for d in (-spread, spread)]
+        faces.append([4 * k, 4 * k + 2, 4 * k + 3, 4 * k + 1])
+    vents = mesh_object(car, name + '.vents', verts, faces, car.mat['dark'])
+    vents.location, vents.rotation_euler = loc, rot
+    return [*parts, vents]
 
 
 def _wires(car: Build, name: str, r: float, loc: tuple, rot: tuple) -> list[bpy.types.Object]:
