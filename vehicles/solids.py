@@ -15,8 +15,8 @@ from vehicles.checks import HARD_EDGE
 from vehicles.profile import Point
 from vehicles.scene import Build
 
-__all__ = ['apply_boolean', 'apply_modifiers', 'box', 'copy_object', 'cut', 'cylinder', 'drop_scaffold', 'elements', 'front_prism',
-           'loft', 'mesh_object', 'open_edges', 'scaffold', 'sharpen', 'side_prism']
+__all__ = ['apply_boolean', 'apply_modifiers', 'box', 'copy_object', 'cut', 'cylinder', 'drop_scaffold', 'elements', 'front_prism', 'loft',
+           'mesh_object', 'open_edges', 'plan_prism', 'scaffold', 'sharpen', 'side_prism']
 
 SCAFFOLD = 'scaffold'
 
@@ -48,6 +48,18 @@ def side_prism(car: Build, name: str, outline: Sequence[Point], x0: float, x1: f
     """A solid made by pushing ``outline``, ``(s, z)`` on the side view, across the car from ``x0`` to ``x1``."""
     verts = [(x, car.y(s), z) for x in (x0, x1) for s, z in outline]
     return _prism(car, name, verts, len(outline), material)
+
+
+def plan_prism(car: Build, name: str, outline: Sequence[Point], z0: float, z1: float,
+               material: bpy.types.Material | None = None, bevel: float = 0.0) -> bpy.types.Object:
+    """A solid made by pushing ``outline``, ``(x, s)`` seen from above, up from ``z0`` to ``z1``, its edges rounded by
+    ``bevel``."""
+    verts = [(x, car.y(s), z) for z in (z0, z1) for x, s in outline]
+    ob = _prism(car, name, verts, len(outline), material)
+    if bevel:
+        b = ob.modifiers.new('bevel', 'BEVEL')
+        b.width, b.segments = bevel, 3
+    return ob
 
 
 def front_prism(car: Build, name: str, outline: Sequence[Point], s0: float, s1: float,

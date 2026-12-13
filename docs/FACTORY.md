@@ -124,7 +124,7 @@ nothing; `--all` takes every car, three at once.
   undercarriage reaching more than 8 cm under the body's bottom line beyond the
   wheel openings;
 - a surface fault: back window or header out of shape, a kink in the fender
-  line, a hole under the windows, an end panel twisted or folded, a trim strip
+  line, a hole under the windows or beside the windshield's foot, an end panel twisted or folded, a trim strip
   buried, bumpers standing off, a cut edge shaded smooth
   (`vehicles/checks.py`);
 - on a car with no roof (`Cabin.open_top`): a windshield frame that has open

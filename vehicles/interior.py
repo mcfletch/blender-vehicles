@@ -24,18 +24,20 @@ from vehicles.doors import Door, leaves
 from vehicles.driver import figure, wheel_hub
 from vehicles.greenhouse import Greenhouse
 from vehicles.headroom import HEADREST_UP, SEAT_BACK, headrest_shift
-from vehicles.openings import floor_height, wheel_box
+from vehicles.openings import cabin_plan, floor_height, wheel_box
 from vehicles.panels import lined
 from vehicles.parts import lathe, rotation_to, tube
 from vehicles.profile import along, at, inset_polygon, smooth
 from vehicles.scene import Build
-from vehicles.solids import apply_boolean, box, cut, loft, mesh_object, side_prism
+from vehicles.solids import apply_boolean, box, cut, loft, mesh_object, plan_prism, side_prism
 from vehicles.upholstery import padding
 from vehicles.visors import DEPTH, THICK, stowed
 
 __all__ = ['driver_eye', 'furnish', 'hollow', 'steering_axis']
 
 INTERIOR = 'interior'
+#: How far under the cabin's top the footwell of a cabin starting at the windshield's foot is cut, in metres.
+UNDER_CORNERS = 0.03
 
 
 def _tag(objects: Sequence[bpy.types.Object] | bpy.types.Object, group: str = INTERIOR):
@@ -51,21 +53,27 @@ def hollow(car: Build, body: bpy.types.Object) -> bpy.types.Object:
     s0, s1 = inside.span
     floor, top = inside.floor_z, inside.cut_top
     foot = car.spec.cabin.windshield[0][0]
-    # ahead of the windshield the body's top is the hood, which the cut stays under
-    ahead = [min(at(car.spec.body.crown, s), at(car.spec.body.fender, s)) for s in np.linspace(s0, foot, 8)] if s0 < foot else []
-    low = min([top, *(z - 0.04 for z in ahead)])
-    def room(name: str, front: float, back: float, roof: float) -> bpy.types.Object:
-        return box(car, name, (0.0, (car.y(front) + car.y(back)) / 2, 0.5 * (floor + roof)),
-                   (2 * inside.half_width, back - front, roof - floor), car.mat['interior'], bevel=0.06, hidden=True)
-
+    plan = cabin_plan(car.spec)
+    corner = max(s for _x, s in plan[:-2])
+    # The footwell stays under the body's top: the hood ahead of the windshield, or, in a cabin that starts behind the glass's
+    # foot, what stands ahead of the glass's corners.
+    beside = s0 >= foot
+    under = [min(at(car.spec.body.crown, s), at(car.spec.body.fender, s))
+             for s in np.linspace(s0, max(corner, s0) if beside else foot, 8)]
+    low = min([top - UNDER_CORNERS if beside else top, *(z - 0.04 for z in under)])
     if low < top:
-        # two rooms: the footwell under the hood, reaching back into the cabin, which is as high as cut_top
-        cut(car, body, room('cut.footwell', s0, foot + 0.15, low))
-        c = room('cut.cabin', foot, s1, top)
+        # two rooms: the footwell under the hood, reaching back into the cabin, whose room, as high as cut_top, begins at the
+        # foot of the glass right across the car
+        back = corner + 0.1
+        footwell = box(car, 'cut.footwell', (0.0, (car.y(s0) + car.y(back)) / 2, 0.5 * (floor + low)),
+                       (2 * inside.half_width, back - s0, low - floor), car.mat['interior'], bevel=0.06, hidden=True)
+        cut(car, body, footwell)
+        room = plan_prism(car, 'cut.cabin', plan, floor, top, car.mat['interior'], bevel=0.06)
     else:
-        c = room('cut.cabin', s0, s1, top)
-    cut(car, body, c)
-    return c
+        room = box(car, 'cut.cabin', (0.0, (car.y(s0) + car.y(s1)) / 2, 0.5 * (floor + top)),
+                   (2 * inside.half_width, s1 - s0, top - floor), car.mat['interior'], bevel=0.06, hidden=True)
+    cut(car, body, room)
+    return room
 
 
 def steering_axis(car: Build) -> tuple[Vector, Vector]:

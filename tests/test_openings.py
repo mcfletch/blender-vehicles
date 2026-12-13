@@ -13,6 +13,7 @@ from vehicles.greenhouse import Greenhouse
 from vehicles.openings import (
     WHEELHOUSE_IN,
     barn_outline,
+    cabin_plan,
     door_keys,
     door_outline,
     floor_height,
@@ -144,3 +145,15 @@ def test_a_wheel_box_covers_the_wheelhouse_wall() -> None:
     boxed = replace(SPEC, interior=replace(SPEC.interior, wheel_boxes=True), wheels=replace(SPEC.wheels, width=0.18))
     top, inner = wheel_box(boxed, boxed.wheels.rear_s)
     assert inner <= boxed.wheels.track - WHEELHOUSE_IN
+
+
+@pytest.mark.parametrize('car', ['evsedan24', 'saloon68', 'cargovan75'])
+def test_the_cabin_s_cut_stays_behind_the_foot_of_the_windshield_right_across(car):
+    spec = importlib.import_module('cars.' + car).SPEC
+    row = Greenhouse(spec.cabin).windshield()[0]
+    half = row[row[:, 0] >= 0.0]
+    front = cabin_plan(spec)[:-2]
+    assert [x for x, _s in front][0] == -spec.interior.half_width
+    assert [x for x, _s in front][-1] == spec.interior.half_width
+    for x, s in front:
+        assert s > float(np.interp(abs(x), half[:, 0], half[:, 1]))

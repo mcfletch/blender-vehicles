@@ -583,6 +583,30 @@ def _bare_underside(car) -> list:
     return found
 
 
+def _cowl_holes(car, graph) -> list:
+    """The points ``(x, s)`` just ahead of the windshield's foot from which a look straight down sees into the cabin, or
+    through the car."""
+    import bpy
+    spec = car.spec
+    from vehicles.greenhouse import Greenhouse
+    row = Greenhouse(spec.cabin).windshield()[0]
+    half = row[row[:, 0] >= 0.0]
+    wide = min(spec.interior.half_width, float(half[-1, 0]))
+    found = []
+    for x in np.linspace(-wide + 0.01, wide - 0.01, 41):
+        foot = float(np.interp(abs(x), half[:, 0], half[:, 1]))
+        for s in np.arange(spec.cabin.windshield[0][0] - 0.05, foot - 0.04, 0.02):
+            hit, _at, _normal, index, ob, _matrix = bpy.context.scene.ray_cast(
+                graph, (float(x), car.y(float(s)), 3.0), (0.0, 0.0, -1.0))
+            if hit:
+                me = ob.evaluated_get(graph).data
+                seen = me.materials[me.polygons[index].material_index].name if getattr(me, 'polygons', None) and me.materials else ''
+                if ob.get('group') != 'interior' and seen != car.name('interior'):
+                    continue
+            found.append((round(float(x), 2), round(float(s), 2)))
+    return found
+
+
 def _low_headliner(car) -> float:
     """The area of the roof lining's own trim that hangs below the belt, in square metres."""
     ob = car.collection.objects.get(car.name('headliner'))
@@ -712,6 +736,7 @@ def measure(car, early: list[str]) -> dict:
             if deepest is None or deepest > -0.45:
                 holes.append((round(s, 2), round(z, 2)))
     found['holes'] = holes
+    found['cowl_holes'] = _cowl_holes(car, graph)
     found['doorway'], found['posts'] = _openings(car, tree_of, cast)
     found['bare_underside'] = _bare_underside(car)
     found['low_headliner'] = _low_headliner(car)
@@ -1195,6 +1220,9 @@ def judge(found: dict, module: ModuleType) -> list[Finding]:
               and all(b <= a + 0.006 for a, b in zip(crest[peak:], crest[peak + 1:])), [round(z, 3) for z in crest], 'Body.fender')
     check('no hole under the windows', not found['holes'], found['holes'][:5],
           'Cabin.belt_half_width narrower, or the body higher and wider there')
+    check('no hole beside the foot of the windshield', not found['cowl_holes'],
+          '%d points, such as %s' % (len(found['cowl_holes']), found['cowl_holes'][:4]),
+          'vehicles.interior.hollow: the cabin\'s cut stays behind the foot of the glass')
     check('the doorways are clear', not found['doorway'], found['doorway'][:5],
           'something of the body or the greenhouse runs across a door opening: a fault of the library')
     check('a post stands between the doors', not found['posts'], found['posts'][:5], 'vehicles.doors: the post behind the shut line')

@@ -9,7 +9,8 @@ from vehicles.checks import judge
 SOUND: dict = {
     'names': [], 'windshield': [(x / 10, 1.3) for x in range(-6, 7)],
     'backlight': [(x / 10, 1.3 + 0.01 * (6 - abs(x))) for x in range(-6, 7)],
-    'crest': [(0.4, 1.0), (0.45, 1.0), (0.5, 1.0)], 'creases_smoothed': 0, 'holes': [], 'doorway': [], 'posts': [], 'door_tops': [],
+    'crest': [(0.4, 1.0), (0.45, 1.0), (0.5, 1.0)], 'creases_smoothed': 0, 'holes': [], 'cowl_holes': [],
+    'doorway': [], 'posts': [], 'door_tops': [],
     'broken_posts': [], 'bare_underside': [], 'chassis_triangles': 100,
     'low_headliner': 0.0, 'sheets': [], 'ledges': [], 'cut_under_smoothing': [],
     'ends': [0.1, 0.1], 'buried': {}, 'twist': [0.0], 'folded': [0.0], 'wheel_touches': [], 'wheel_clearance': 0.1, 'recline': {},
@@ -42,6 +43,10 @@ def test_each_fault_of_a_door_or_a_load_bay_is_found() -> None:
     assert _failed(handles_off=[('slide_right', 0.1)]) == {'the sliding door\'s handle is level with the cab door\'s'}
     assert _failed(uncarried=[('slide_right', [1.2])]) == {'an open sliding door is carried at two heights or more'}
     assert _failed(window_gaps=[('left', 1.9, 1.7)]) == {'each framed door is closed round its window'}
+
+
+def test_a_hole_beside_the_foot_of_the_windshield_is_found() -> None:
+    assert 'no hole beside the foot of the windshield' in _failed(cowl_holes=[(-0.71, 1.32)])
 
 
 def test_roof_lining_below_the_belt_is_found() -> None:

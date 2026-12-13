@@ -18,7 +18,7 @@ from vehicles.greenhouse import Greenhouse
 from vehicles.profile import Point, inset_polygon
 from vehicles.spec import BarnDoors, Doors, Spec, Tailgate
 
-__all__ = ['BOX_OVER', 'SIDES', 'WHEELHOUSE_IN', 'barn_outline', 'door_keys', 'door_outline', 'floor_height', 'inside',
+__all__ = ['BOX_OVER', 'SIDES', 'WHEELHOUSE_IN', 'barn_outline', 'cabin_plan', 'door_keys', 'door_outline', 'floor_height', 'inside',
            'level_handle', 'motion', 'pose', 'side_openings', 'tailgate_half', 'tailgate_hinge', 'tailgate_outline', 'tailgate_window',
            'wheel_box']
 
@@ -30,6 +30,8 @@ STEP_OUT = 0.2
 #: How far a wheel box stands above its wheel opening or its tyre, whichever is higher, and in from the tyre's inner face.
 BOX_OVER, BOX_IN = 0.03, 0.1
 #: How far the inner face of a wheelhouse's wall stands in from the middle of its tyre.
+#: How far behind the foot of the windshield the cut that opens the cabin begins, in metres.
+BEHIND_GLASS = 0.02
 WHEELHOUSE_IN = 0.22
 
 
@@ -129,6 +131,17 @@ def level_handle(doors: Doors, s: float) -> list[Point]:
     ends = [p for p, _z in doors.handle]
     shift = s - 0.5 * (min(ends) + max(ends))
     return [(p + shift, z) for p, z in doors.handle]
+
+
+def cabin_plan(spec: Spec) -> list[Point]:
+    """``(x, s)`` round the part of the cabin that opens the body up to its top, seen from above: its front follows the
+    windshield's foot, :data:`BEHIND_GLASS` behind it, so that a wrapped windshield has body ahead of it right to its corners."""
+    room = spec.interior
+    row = Greenhouse(spec.cabin).windshield()[0]
+    half = row[row[:, 0] >= 0.0]
+    front = [(float(x), float(np.interp(abs(x), half[:, 0], half[:, 1])) + BEHIND_GLASS)
+             for x in np.linspace(-room.half_width, room.half_width, 17)]
+    return [*front, (room.half_width, room.span[1]), (-room.half_width, room.span[1])]
 
 
 def inside(outline: Sequence[Point], a: float, b: float) -> bool:
