@@ -45,7 +45,8 @@ BODY = Body(
     cowl=(1.7, 2.75, 0.15),
     tumble=(0.48, 0.10, 0.15),
     shoulder_radius=0.06,
-    end_round=(0.06, 0.11),
+    end_round=(0.023, 0.11),
+    nose_edge=0.9,
     plan_round=(0.15, 0.18),
     # a raised middle carries the scoop, its edges running back to the windshield
     hood_form=HoodForm(ridge=0.4, step=0.022),
