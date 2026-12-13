@@ -438,7 +438,7 @@ eyes. The parts:
   knobs and heater levers;
 - the steering wheel and column, its shroud and stalks, a column or floor
   shifter;
-- the pedals;
+- the pedals, at the feet of the driver in `vehicles.driver.figure`;
 - door cards with armrest, window crank and handle;
 - the headliner, visors, dome lamp and parcel shelf.
 
@@ -448,6 +448,14 @@ A side door hinges about its front edge or slides, a barn door hinges about
 its outer edge and a tailgate about its top edge; each carries its glass and its
 share of the trim. Front wheels sit
 under a steering node.
+
+`vehicles.driver` holds the seated figure that the `cutaway` draws and the
+cabin is judged round. The wheel's hub is at `Interior.wheel_s` and `wheel_z`,
+raised where the rim would come down on the figure's thighs. The dash's cap and
+the sun visors follow the windshield back towards its sides
+(`Greenhouse.glass_s`), and each door card is kept inside its door's skin. The
+glass is thin walled: one sheet, which bends and mirrors nothing seen through
+it, in the renders as in glTF.
 
 Interior parts are sized from the cabin, so a change to the body can expose
 them. The dash is clipped to the greenhouse's solid

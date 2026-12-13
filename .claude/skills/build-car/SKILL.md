@@ -222,7 +222,9 @@ Cockpit (`closeups.jpg`, the `cutaway` above all):
 - The dash has the reference's shape and instrument layout.
 - Seats, wheel and pedals are where a driver could use them, and nothing passes
   through anything else.
-- In `cockpit.png` the driver sees the road through the windshield.
+- In `cockpit.png` the driver sees the road through the windshield. A driver
+  who looks into the dash or the header wants a different `eye_height`,
+  `seat_height`, `dash_z` or `wheel_z`.
 - From outside, nothing of the interior stands through the glass or the body,
   least of all at the windshield's corners.
 
