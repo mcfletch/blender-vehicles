@@ -5,10 +5,10 @@ description: Build one car model in blender-vehicles from pictures of it, until 
 
 # Build a car
 
-A saloon, coupe, hatchback or estate is **derived**: you trace its side picture
-and state a few choices, and the library draws the car. A sport utility or a
-minivan with a tailgate is an estate, and a small city car is a hatchback. For a
-van or an open car, or to add parts to the library, read by-hand.md instead.
+A saloon, coupe, hatchback, estate or sport utility is **derived**: you trace its side picture
+and state a few choices, and the library draws the car. A minivan with a
+tailgate is an estate, and a small city car is a hatchback. For a van or an open
+car, or to add parts to the library, read by-hand.md instead.
 
 You write two things, in `cars/<name>/` and `references/<name>/`. Change nothing
 else.
@@ -43,14 +43,21 @@ for, at the proportions of its type. Reach the image service only through
 In `cars/<name>/__init__.py`:
 
 - the docstring: five or more things that mark the type and its decade;
-- `SIZE`: length, wheelbase and height of the type, in metres;
-- `CHOICES`: `body` (saloon, coupe, hatchback, estate), `doors` (2 or 4),
+- `SIZE`: length, wheelbase and height of the type, in metres, the height to
+  the roof panel (roof rails may stand up to 8 cm over it);
+- `CHOICES`: `body` (saloon, coupe, hatchback, estate, or `utility` for a sport
+  utility), `doors` (2 or 4),
   `year`, `paint` as `'#rrggbb'`, `headlamps` (round, rectangular), `tail_lamps`
   (upright, wide), `gearbox`, and `dear=True` or `sporting=True` where the car
   is (both are False otherwise). Take `paint` from a flat, lit panel of the side
   picture, clear of highlights and shadow. A car before 1975 gets chrome
   bumpers and one before 1970 whitewall tyres; where the picture differs, say
   so with `bumpers` ('chrome', 'plastic') and `whitewalls` (True, False).
+
+A `utility` has `cladding` (flares and a band along the sides) and roof `rails`;
+either can be given as True or False, as can `wheels` ('bowl', 'dish', 'wire',
+'alloy') and `trim` ('#rrggbb', the bumpers, cladding and rails). From 1985 the
+year gives black trim, box mirrors, a moulded dash and grey cloth.
 
 Add no other numbers.
 
@@ -97,6 +104,11 @@ edge, that `trace.jpg` shows lying on the right edge, may stay. Where it says to
 change `mpp` or `SIZE`, do that and run it again: the picture wins over the
 figures. A picture far from its type's proportions is better drawn again with
 another `--seed`, and traced again.
+
+On a car with a tailgate, `tail` follows the body behind the bumper and may run
+from the roof's end down; a wheel arch is the edge of the opening the tyre
+stands in, inside any cladding; `sill` is the foot of the side, or of the
+cladding along it.
 
 A trace with nothing to correct can still fail a `line:` check in step 6, which
 holds each line to the built car.

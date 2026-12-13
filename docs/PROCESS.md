@@ -180,7 +180,16 @@ the edge of a wheel opening.
   lifted over the wheel arches and carried across the tail.
 - `Spec.mouldings` are chrome strips by their lines on the side view. Woodgrain
   and mouldings are parted at the doors' shut lines and swing with the doors.
-- `Spec.rack` is a roof rack; `Wheels.hubcap='wire'` a wire wheel.
+- `Spec.rack` is a roof rack or a pair of roof rails, in `Rack.material`.
+- `Spec.cladding` is moulded plastic: a flare `width` (0.09 m) across round
+  each wheel opening, and between them a band from the body's foot to `top_z`.
+  `vehicles.cladding` draws the outlines; both are parted at the doors' shut
+  lines and swing with the doors.
+- `Wheels.hubcap` is `'bowl'`, `'dish'`, `'wire'` (a wire wheel) or `'alloy'`
+  (six cast spokes).
+- `Spec.bright` is the material of the door handles, wiper arms, plate frames
+  and lamp bezels; `Spec.mirror` is `'round'` or `'box'`; `Grille.surround` the
+  material round the grille's opening.
 
 An estate's back window reaches the tail, so it is held to no lid crown, and
 the walls of its load space near the tail are not counted as a folded end.

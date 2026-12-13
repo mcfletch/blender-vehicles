@@ -81,7 +81,7 @@ def tailgate(car: Build, body: bpy.types.Object, carried: list[bpy.types.Object]
     if at_s is not None:
         y = car.y(at_s) - 0.018
         parts.append(tube(car, car.name('door', 'tailgate', 'handle'), [(-0.06, y, handle_z), (0.06, y, handle_z)], 0.011,
-                          car.mat['chrome'], profile=True))
+                          car.mat[spec.bright], profile=True))
     for part in parts:
         part.parent = door
         part.matrix_parent_inverse = Matrix.Translation(-hinge)

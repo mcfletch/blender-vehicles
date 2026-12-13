@@ -16,7 +16,7 @@ __all__ = ['fittings']
 
 def _framed(car: Build, name: str, x: float, y: float, z: float, width: float, height: float, lens: str, facing: int) -> None:
     """A rounded lens on a chrome back plate that shows round it as a bezel."""
-    dome(car, name + '.bezel', (x, y - facing * 0.006, z), width + 0.016, height + 0.016, 0.008, car.mat['chrome'], facing=facing)
+    dome(car, name + '.bezel', (x, y - facing * 0.006, z), width + 0.016, height + 0.016, 0.008, car.mat[car.spec.bright], facing=facing)
     dome(car, name, (x, y, z), width, height, 0.024, car.mat[lens], facing=facing)
 
 
