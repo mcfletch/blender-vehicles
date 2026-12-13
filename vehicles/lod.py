@@ -29,7 +29,7 @@ from mathutils import Matrix, Vector
 from vehicles import glb, seats
 from vehicles.convertible import soft_top
 from vehicles.interior import driver_eye, steering_axis
-from vehicles.levels import GROUP_LEVELS, GROUP_TOLERANCE, drawn_at, held, proud, scheduled, segments
+from vehicles.levels import GROUP_LEVELS, GROUP_TOLERANCE, closeness, drawn_at, held, proud, scheduled, segments
 from vehicles.openings import motion
 from vehicles.parts import rotation_to
 from vehicles.reduce import Surface, reduced, shade_like, thinned, within
@@ -156,7 +156,8 @@ def _level_mesh(car: Build, ob: bpy.types.Object, into: Matrix, level: LevelOfDe
     part = built.get(ob)
     if part is None or _size(ob) < level.drop:
         return None
-    tolerance = held(level.tolerance * fineness, _size(ob), _radius(ob))
+    worn = [m.name for m in part.mesh.materials if m is not None]
+    tolerance = held(level.tolerance * fineness * closeness(worn), _size(ob), _radius(ob))
     skin = {car.mat[name] for name in ('paint', 'roof') if name in car.mat}
     outside = proud(tolerance, _size(ob), any(m in skin for m in part.mesh.materials))
     temp, most = None, part.share

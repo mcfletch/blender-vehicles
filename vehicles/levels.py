@@ -8,12 +8,16 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-__all__ = ['BUDGETS', 'DEPARTS', 'DISTANCES', 'GROUP_LEVELS', 'GROUP_TOLERANCE', 'PATCH', 'drawn', 'drawn_at', 'faults', 'held',
-           'likeness', 'pixel', 'proud', 'scheduled', 'rings', 'segments']
+__all__ = ['BUDGETS', 'DEPARTS', 'DISTANCES', 'GROUP_LEVELS', 'GROUP_TOLERANCE', 'PATCH', 'TRIM', 'closeness', 'drawn', 'drawn_at',
+           'faults', 'held', 'likeness', 'pixel', 'proud', 'scheduled', 'rings', 'segments']
 
 #: How many times a level's tolerance each kind of group is held to, 1 where not named: a wheel's outline is a circle against
 #: the road and shows its corners before a panel does, and the cabin is seen only through the glass.
 GROUP_TOLERANCE = {'wheel': 0.5, 'interior': 2.0, 'steering': 2.0}
+
+#: The share of a level's tolerance a part that is black trim all over is held to. Such a part is a thin strip (a seal, a
+#: slot, the gap round a lamp), and the paint beside it covers it when it moves.
+TRIM = 0.65
 
 #: The most a part is moved, as a share of its largest dimension, and the closest any part is held, in metres.
 KEEPS = 0.05
@@ -50,6 +54,11 @@ LINES = 2160
 FINEST = 0.01
 #: The fewest segments that still read as round.
 ROUND = 12
+
+
+def closeness(materials: Sequence[str]) -> float:
+    """The share of a level's tolerance that a part with ``materials``, by name, is held to."""
+    return TRIM if materials and all(name.rsplit('.', 1)[-1] == 'dark' for name in materials) else 1.0
 
 
 def held(tolerance: float, size: float, radius: float = 0.0) -> float:

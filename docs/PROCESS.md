@@ -536,7 +536,8 @@ shape (`vehicles.levels.held`): to a twentieth of its largest dimension, a tube
 to its radius, never closer than 2 mm. Wheels are held to half the tolerance;
 the interior and the steering wheel, seen through glass, to twice. A painted
 part a metre or more across comes outside itself by no more than a quarter of
-the tolerance, so that the nose does not rise through a grille's back.
+the tolerance, so that the nose does not rise through a grille's back. A part that is black all over (a seal, a slot, a lamp's surround) is
+held to 65% of it, so that the paint beside it does not cover it.
 
 `Spec.coverage` gives the share of the window's height the car covers where each
 level takes over. The engine judges each node by its own size, so a node states

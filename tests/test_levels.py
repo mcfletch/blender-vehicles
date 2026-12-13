@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from vehicles.levels import BUDGETS, drawn, faults, held, likeness, proud, rings, scheduled, segments
+from vehicles.levels import BUDGETS, TRIM, closeness, drawn, faults, held, likeness, proud, rings, scheduled, segments
 
 COVERAGE = (0.25, 0.08, 0.025, 0.0)
 SOUND = {'body': [200_000, 40_000, 9_000, 4_000], 'door.left': [20_000, 4_000, 1_000, 400],
@@ -108,3 +108,8 @@ def test_a_revolved_profile_keeps_its_corners_and_where_its_material_changes() -
     assert rings(wall, ['black', 'white', 'white', 'black', 'black'], 0.01) == [0, 1, 3, 4, 5]
     assert rings(wall, ['black'] * 5, 0.01) == [0, 4, 5]
     assert rings(wall, ['black'] * 5, 0.0001) == [0, 1, 2, 3, 4, 5]
+
+
+def test_a_part_of_black_trim_is_held_closer_than_painted_skin() -> None:
+    assert closeness(['evsedan.dark']) == TRIM < 1.0
+    assert closeness(['evsedan.paint', 'evsedan.dark']) == closeness(['evsedan.paint']) == closeness([]) == 1.0
