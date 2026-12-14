@@ -1,0 +1,10 @@
+{
+  "seed": 21,
+  "size": "1024x1024",
+  "prompts": {
+    "front34": "Studio photograph of a 1950s two-tone hardtop coupe, mint green body with a cream roof and cream side flash, wide chrome bumpers, a chrome bar grille, round headlamps under chrome hoods, small tail fins with round red tail lamps, whitewall tyres, polished, front three-quarter view from the left, the whole vehicle in frame with a margin, plain pure white background, soft even studio lighting, no shadow on the ground, no text, no logos, no badges, no emblems, photorealistic",
+    "side": "The same vehicle as in the picture, unchanged in shape, colours, wear and every detail, now seen in a left side view, the whole vehicle in frame with a margin, plain pure white background, soft even studio lighting, no shadow on the ground, no text, no logos, no badges, no emblems, photorealistic",
+    "rear34": "The same vehicle as in the picture, unchanged in shape, colours, wear and every detail, now seen in a rear three-quarter view from the right, the whole vehicle in frame with a margin, plain pure white background, soft even studio lighting, no shadow on the ground, no text, no logos, no badges, no emblems, photorealistic"
+  },
+  "note": "view3 is view1 mirrored left to right"
+}
