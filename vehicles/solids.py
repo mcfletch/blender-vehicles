@@ -153,10 +153,13 @@ def copy_object(car: Build, ob: bpy.types.Object, name: str) -> bpy.types.Object
 
 
 def cut(car: Build, target: bpy.types.Object, *cutters: bpy.types.Object) -> None:
-    """Boolean modifiers subtracting ``cutters`` from ``target``, left unapplied; the cut faces are the wheel-well black."""
+    """Boolean modifiers subtracting ``cutters`` from ``target``, left unapplied; the cut faces are the wheel-well black.
+    A cutter with the custom property ``own_walls`` leaves them in its own material."""
     for c in cutters:
         b = target.modifiers.new(c.name, 'BOOLEAN')
         b.operation, b.object, b.solver = 'DIFFERENCE', c, 'MANIFOLD'
+        if c.get('own_walls'):
+            b.material_mode = 'TRANSFER'
         if not c.data.materials:
             c.data.materials.append(car.mat['well'])
 

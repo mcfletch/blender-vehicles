@@ -3,19 +3,14 @@ from __future__ import annotations
 
 import bmesh
 import bpy
-import numpy as np
 
 from vehicles.openings import WHEELHOUSE_IN
 from vehicles.profile import arch_opening, at, catmull, smooth
 from vehicles.scene import Build
 from vehicles.solids import cut, elements, side_prism
-from vehicles.surface import hood_end, raked, section, stations
+from vehicles.surface import cap_cuts, hood_end, raked, section, stations
 
 __all__ = ['arches', 'tub']
-
-#: The cell of the grid closing an end of the loft, in metres.
-CAP_CELL = 0.02
-
 
 def tub(car: Build) -> bpy.types.Object:
     """The lower body as one lofted shell: a ring across the car at each station, its side pushed out by the fenders, closed at
@@ -34,7 +29,7 @@ def tub(car: Build) -> bpy.types.Object:
             bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k])).smooth = True
     caps = []
     for s, ring in ((along_car[0], verts[0]), (along_car[-1], verts[-1])):
-        caps += _cap(bm, ring, car.y(s))
+        caps += _cap(bm, ring, car.y(s), car.spec.bumper.integral)
     for f in caps:
         f.smooth = body.cap_crease < 0.5
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -89,20 +84,20 @@ def tub(car: Build) -> bpy.types.Object:
     return ob
 
 
-def _cap(bm: bmesh.types.BMesh, ring: list, y: float) -> list:
+def _cap(bm: bmesh.types.BMesh, ring: list, y: float, fine: bool) -> list:
     """The end of the loft closed by a level grid inside ``ring``. A raked end moves each vertex by its height alone, so a level
     row stays straight across the car, and cells cut from the outline's own inside cannot fold however it is notched."""
     face = bm.faces.new(ring)
     face.normal_update()
     faces = list(bmesh.ops.triangulate(bm, faces=[face], ngon_method='EAR_CLIP')['faces'])     # a list: see solids.elements
-    for axis in (0, 2):
-        low, high = min(v.co[axis] for v in ring), max(v.co[axis] for v in ring)
+    spans = [(min(v.co[axis] for v in ring), max(v.co[axis] for v in ring)) for axis in (2, 0)]
+    for axis, value, above in cap_cuts(*spans[0], *spans[1], fine=fine):
+        point = (value, y, 0.0) if axis == 0 else (0.0, y, value)
         normal = (1.0, 0.0, 0.0) if axis == 0 else (0.0, 0.0, 1.0)
-        for value in np.arange(low + CAP_CELL, high - 0.3 * CAP_CELL, CAP_CELL):
-            point = (float(value), y, 0.0) if axis == 0 else (0.0, y, float(value))
-            cut = bmesh.ops.bisect_plane(bm, geom=elements(faces), plane_co=point, plane_no=normal, dist=1e-5)
-            made = (g for g in cut['geom'] if isinstance(g, bmesh.types.BMFace))
-            faces = [f for f in dict.fromkeys([*faces, *made]) if f.is_valid]
+        chosen = [f for f in faces if max(v.co.z for v in f.verts) > above + 1e-6]
+        cut = bmesh.ops.bisect_plane(bm, geom=elements(chosen), plane_co=point, plane_no=normal, dist=1e-5)
+        made = (g for g in cut['geom'] if isinstance(g, bmesh.types.BMFace))
+        faces = [f for f in dict.fromkeys([*faces, *made]) if f.is_valid]
     slanted = [e for e in dict.fromkeys(e for f in faces for e in f.edges)
                if len(e.link_faces) == 2 and all(f in faces for f in e.link_faces)
                and abs(e.verts[0].co.z - e.verts[1].co.z) > 1e-4 and abs(e.verts[0].co.x - e.verts[1].co.x) > 1e-4]

@@ -9,7 +9,7 @@ import pytest
 
 from cars.coupe50 import SPEC
 from vehicles.profile import at
-from vehicles.surface import face, raked, section, stations
+from vehicles.surface import cap_cuts, face, raked, section, stations
 
 BODY = SPEC.body
 
@@ -121,3 +121,24 @@ def test_the_face_of_an_end_is_further_in_towards_a_rounded_corner() -> None:
 
 def test_the_face_is_none_beside_the_car() -> None:
     assert face(BODY, 2.0, 0.6) is None
+
+
+def test_the_grid_closing_an_end_is_fine_just_under_its_top() -> None:
+    cuts = cap_cuts(0.2, 0.7, -0.8, 0.8, fine=True)
+    rows = sorted(value for axis, value, _above in cuts if axis == 2)
+    steps = np.diff(rows)
+    assert steps[np.array(rows[1:]) > 0.7 - 0.05].max() <= 0.0051        # the band under the top
+    assert steps[np.array(rows[1:]) < 0.6].min() >= 0.0199               # coarse below, for the triangles
+    columns = [(value, above) for axis, value, above in cuts if axis == 0]
+    fine = sorted(value for value, _above in columns)
+    assert np.diff(fine).max() <= 0.0101                                 # halved in the band
+    assert all(above == pytest.approx(0.64) for _value, above in columns if above > -np.inf)
+
+
+def test_an_end_under_its_own_bumpers_has_an_even_coarse_grid() -> None:
+    cuts = cap_cuts(0.2, 0.7, -0.8, 0.8)
+    assert all(above == -np.inf for _axis, _value, above in cuts)
+    axes = [axis for axis, _value, _above in cuts]
+    assert axes == sorted(axes)                  # the columns, then the rows: the order sets the mesh's
+    for axis in (0, 2):
+        assert np.diff([value for a, value, _above in cuts if a == axis]).min() >= 0.0199

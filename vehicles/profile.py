@@ -21,7 +21,7 @@ Table = Sequence[Point]
 if TYPE_CHECKING:                       # vehicles.spec imports this module
     from vehicles.spec import Grille
 
-__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'arch_opening',
+__all__ = ['Picture', 'Point', 'Table', 'along', 'arch', 'arch_opening', 'bent_over', 'eased',
            'at', 'catmull', 'grille_bar', 'grille_point', 'grille_reach',
            'inset_polygon', 'line_at', 'parted', 'smooth',
            'superellipse']
@@ -204,3 +204,26 @@ def arch_opening(outline: Sequence[Point], bottom: Table) -> list[Point]:
         if z > floor:
             cut.insert(place, (s, floor))
     return cut
+
+
+def bent_over(line: Sequence[Point]) -> list[Point]:
+    """``line`` raised wherever it would turn back up, so that along ``s`` its slope only ever falls: the upper side of the
+    hull of its points. A hood bends over towards the windshield and has no hollow on the way."""
+    out: list[Point] = []
+    for s, z in line:
+        while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (z - out[-2][1]) - (out[-1][1] - out[-2][1]) * (s - out[-2][0])) >= 0:
+            out.pop()
+        out.append((s, z))
+    return out
+
+
+def eased(line: Sequence[Point], passes: int = 3) -> list[Point]:
+    """``line`` with each of its corners cut ``passes`` times, its two ends where they were: a curve that turns the way the
+    line turns, without its kinks."""
+    out = list(line)
+    for _ in range(passes):
+        if len(out) < 3:
+            break
+        cut = [(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])) for a, b in zip(out, out[1:]) for t in (0.25, 0.75)]
+        out = [out[0], *cut[1:-1], out[-1]]
+    return out

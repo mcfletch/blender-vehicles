@@ -6,11 +6,11 @@ from collections.abc import Callable
 import bpy
 from mathutils.bvhtree import BVHTree
 
-from vehicles.blades import panels
+from vehicles.blades import headlamp_opening, panels
 from vehicles.derive import Choices, lamps
 from vehicles.era import style
 from vehicles.greenhouse import Greenhouse
-from vehicles.modern import panel
+from vehicles.modern import headlamp, panel
 from vehicles.parts import dome, fuel_flap, lamp, rotation_to
 from vehicles.scene import Build
 from vehicles.solids import cylinder, loft
@@ -32,15 +32,16 @@ def _cowl(car: Build) -> None:
     loft(car, car.name('cowl'), rings, car.mat['dark'])
 
 
-def _strips(car: Build, body: bpy.types.Object, choices: Choices) -> None:
-    """The blade lamps, light bar and dark panels that :func:`vehicles.blades.panels` asks of this car."""
-    wanted = panels(car.spec, style(choices))
-    if not wanted:
-        return
+def _strips(car: Build, body: bpy.types.Object, choices: Choices) -> list[bpy.types.Object]:
+    """The blade headlamps, light bar and dark panels of :mod:`vehicles.blades`. Returns the solids to cut from the body."""
+    wanted, opening = panels(car.spec, style(choices)), headlamp_opening(car.spec, style(choices))
+    if not wanted and opening is None:
+        return []
     bpy.context.view_layer.update()
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     for shape in wanted:
         panel(car, tree, shape)
+    return [headlamp(car, tree, opening, side) for side in (-1, 1)] if opening is not None else []
 
 
 def fittings(choices: Choices) -> Callable[[Build, bpy.types.Object], list[bpy.types.Object]]:
@@ -67,7 +68,7 @@ def fittings(choices: Choices) -> Callable[[Build, bpy.types.Object], list[bpy.t
                                          (spot[0], car.y(found.s), found.z), rotation_to((0, 1, 0)), hidden=True))
                 else:
                     _framed(car, name, *spot, found.width, found.height, lens, facing)
-        _strips(car, body, choices)
+        cuts += _strips(car, body, choices)
         _cowl(car)
         s, z = spec.wheels.rear_s + 0.12, spec.belt_z - 0.13
         fuel_flap(car, body, [(s - 0.08, z + 0.06), (s + 0.08, z + 0.06), (s + 0.08, z - 0.06), (s - 0.08, z - 0.06),

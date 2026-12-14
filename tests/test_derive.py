@@ -284,11 +284,23 @@ def test_a_smooth_car_s_metal_is_rounded() -> None:
 
 
 def test_an_end_that_is_its_own_bumper_follows_its_traced_outline() -> None:
-    assert end_profile([(0.07, 0.76), (0.01, 0.55), (0.0, 0.5), (0.3, 0.25)], 0.0) == (
-        (0.25, 0.1), (0.5, 0.0), (0.55, 0.01), (0.76, 0.07))
+    made = end_profile([(0.07, 0.76), (0.01, 0.55), (0.0, 0.5), (0.3, 0.25)], 0.0)
+    assert made[0] == (0.25, 0.1) and made[-1] == (0.76, 0.07)
+    for z, back in ((0.5, 0.0), (0.55, 0.01)):
+        assert at(made, z) == pytest.approx(back, abs=0.012)
     spec, _choices = _smooth()
     assert spec.body.nose_rake and spec.body.tail_rake
     assert spec.body.bottom[0][1] < spec.body.crown[0][1] - 0.3
+
+
+def test_a_painted_end_curves_one_way_with_no_hollow_and_no_kink() -> None:
+    # a nose with a step traced between the bumper's foot and its face, at 0.41
+    made = end_profile([(0.07, 0.76), (0.03, 0.69), (0.005, 0.59), (0.005, 0.48), (0.027, 0.41), (0.009, 0.28), (0.064, 0.22)], 0.0)
+    z, back = (np.array(v) for v in zip(*made))
+    turns = np.diff(np.diff(back) / np.diff(z))
+    assert (turns >= -1e-6).all()
+    assert turns.max() < 0.35
+    assert at(made, 0.41) <= 0.01
 
 
 def test_a_windshield_foot_traced_under_the_hood_is_set_on_it() -> None:

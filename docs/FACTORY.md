@@ -175,6 +175,9 @@ at their top.
 | A door whose origin is at the world's origin in the file | its pivot read before the scene was updated | `tests/test_build.py` |
 | Grilles and interiors like a toy's | round tubes and slabs in flat colours | close-ups |
 | Spikes at the arches, holes in roofs, black wedges over windows and crushed lamps at a distance | every part decimated to one share of its triangles, however thin or small | the likeness of each level |
+| Headlamps that look stuck on the hood | plates laid over the paint, their edges across the hood's creases | `tests/test_blades.py` |
+| A painted nose with a hollow and a kink at each traced point | the outline copied point to point | `tests/test_derive.py` |
+| A ragged rim on a raked end | grid rows too coarse under the top | `tests/test_surface.py` |
 | Whitewall tyres solid white from level 1 on | an edge collapse dragged the band's edge out to the tread | each material's share of each level's pictures |
 
 ## Built for North American roads

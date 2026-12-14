@@ -9,14 +9,14 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from vehicles.blades import Panel
-from vehicles.parts import tube
+from vehicles.blades import Opening, Panel
+from vehicles.parts import lathe, rotation_to, tube
 from vehicles.profile import Point, at
 from vehicles.scene import Build
 from vehicles.solids import loft, mesh_object, outward
-from vehicles.surface import tumble
+from vehicles.surface import hood_patch, tumble
 
-__all__ = ['flush_handle', 'panel', 'pod_mirror']
+__all__ = ['flush_handle', 'headlamp', 'panel', 'pod_mirror']
 
 #: Rows of points up a strip.
 ROWS = 5
@@ -66,6 +66,74 @@ def panel(car: Build, tree: BVHTree, shape: Panel) -> bpy.types.Object:
         raise ValueError('nothing of the %s for %s to lie on' % (shape.end, shape.name))
     material = car.mat[car.light(shape.light, shape.material)] if shape.light else car.mat[shape.material]
     return _sheet(car, car.name(*shape.name.split('.')), grid, shape.lift, material)
+
+
+def headlamp(car: Build, tree: BVHTree, opening: Opening, side: int) -> bpy.types.Object:
+    """A headlamp let into the hood of the body that ``tree`` holds: in a dark housing two projectors and a bright line along
+    the crease, under a cover flush with the metal whose amber front is the turn signal and the rest clear.
+    Returns the solid to cut from the body for it."""
+    label = 'right' if side > 0 else 'left'
+    patch = hood_patch(car.spec.body, opening.front, opening.inner_end, opening.outer_end, cols=13, rows=25)
+    surface = [[tree.find_nearest(Vector((side * x, car.y(float(s)), z)))[0] for x, s, z in column] for column in patch]
+    grid = _with_normals(surface)
+
+    def plate(part: str, columns: slice, rows: slice, lift: float, material: bpy.types.Material) -> None:
+        _sheet(car, car.name(*part.split('.')), [column[rows] for column in grid[columns]], lift, material)
+
+    floor = 0.006 - opening.depth
+    plate('headlamp.%s.housing' % label, slice(None), slice(None), floor, car.mat['housing'])
+    plate('headlamp.%s.strip' % label, slice(1, 3), slice(6, -2), floor + 0.012, car.mat['chrome'])
+    for k, (column, row) in enumerate(((5, 14), (9, 17))):
+        point, normal = grid[column][row]
+        _projector(car, car.name('headlamp', label, 'projector%d' % k), point - normal * 0.022, normal)
+    plate('turn.front.%s.lens' % label, slice(None), slice(None, 5), -0.0015,
+          car.mat[car.light('turn.front.%s' % label, 'lens_amber')])
+    plate('headlamp.%s.lens' % label, slice(None), slice(4, None), -0.0015,
+          car.mat[car.light('headlamp.%s' % label, 'lens_smoke')])
+    return _prism(car, 'cut.headlamp.%s' % label, grid, 0.03, opening.depth)
+
+
+def _projector(car: Build, name: str, centre: Vector, facing: Vector) -> None:
+    """A headlamp's projector: a round lens in a bright ring, looking along ``facing``."""
+    turn = rotation_to(facing)
+    lathe(car, name + '.ring', [(0.022, 0.0), (0.028, 0.012), (0.034, 0.008), (0.035, -0.004)], car.mat['chrome'], 20,
+          location=centre, rotation=turn)
+    lathe(car, name + '.lens', [(0.0, 0.016), (0.012, 0.013), (0.023, 0.004)], car.mat['lens_clear'], 20, location=centre,
+          rotation=turn)
+
+
+def _with_normals(points: list[list[Vector]]) -> list[list[tuple[Vector, Vector]]]:
+    """Each point of a grid on the body with the grid's own normal there, outward: smoother than the faces' under it."""
+    columns, rows = len(points), len(points[0])
+    out = []
+    for c in range(columns):
+        column = []
+        for r in range(rows):
+            across = points[min(c + 1, columns - 1)][r] - points[max(c - 1, 0)][r]
+            along = points[c][min(r + 1, rows - 1)] - points[c][max(r - 1, 0)]
+            normal = across.cross(along).normalized()
+            column.append((points[c][r], normal if normal.y + normal.z > 0 else -normal))
+        out.append(column)
+    return out
+
+
+def _prism(car: Build, name: str, grid: list[list[tuple[Vector, Vector]]], above: float, below: float) -> bpy.types.Object:
+    """A closed solid over a patch of the surface, ``above`` it and ``below``, for a boolean to cut; its faces are dark."""
+    columns, rows = len(grid), len(grid[0])
+    verts = [p + n * above for column in grid for p, n in column] + [p - n * below for column in grid for p, n in column]
+    half = columns * rows
+    at_ = lambda c, r: c * rows + r
+    quads = [[at_(c, r), at_(c + 1, r), at_(c + 1, r + 1), at_(c, r + 1)]
+             for c in range(columns - 1) for r in range(rows - 1)]
+    faces = quads + [[half + i for i in quad[::-1]] for quad in quads]
+    rim = ([at_(c, 0) for c in range(columns)] + [at_(columns - 1, r) for r in range(1, rows)]
+           + [at_(c, rows - 1) for c in range(columns - 2, -1, -1)] + [at_(0, r) for r in range(rows - 2, 0, -1)])
+    faces += [[b, a, half + a, half + b] for a, b in zip(rim, [*rim[1:], rim[0]])]
+    ob = mesh_object(car, name, verts, faces, car.mat['housing'])
+    outward(ob)
+    ob.hide_viewport = ob.hide_render = True
+    ob['own_walls'] = True
+    return ob
 
 
 def flush_handle(car: Build, tree: BVHTree, name: str, line: Sequence[Point], side: int) -> list[bpy.types.Object]:

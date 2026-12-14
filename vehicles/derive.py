@@ -19,7 +19,7 @@ from vehicles.contours import LINES
 from vehicles.era import FLUSH, KINDS, MODERN, SMOOTH, style
 from vehicles.headroom import ADULT_EYE, seat_for_heads
 from vehicles.modernise import end_profile, modernise
-from vehicles.profile import Picture, Point, at
+from vehicles.profile import Picture, Point, at, bent_over
 from vehicles.spec import (
     Body,
     Bumper,
@@ -181,22 +181,11 @@ def _one_crown(line: Sequence[Point]) -> list[Point]:
     return sorted(keep)
 
 
-def _bent_over(line: Sequence[Point]) -> list[Point]:
-    """``line`` raised wherever it would turn back up, so that along ``s`` its slope only ever falls: the upper side of the
-    hull of its points. A hood bends over towards the windshield and has no hollow on the way."""
-    out: list[Point] = []
-    for s, z in line:
-        while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (z - out[-2][1]) - (out[-1][1] - out[-2][1]) * (s - out[-2][0])) >= 0:
-            out.pop()
-        out.append((s, z))
-    return out
-
-
 def _wing_beside(hood: Sequence[Point], end: float, under: float, nose_top: float) -> list[Point]:
     """The top of the wing from the nose back to ``end`` for a car whose wing is read off its ``hood``: 90 mm under the
     hood's line at the nose, closing evenly to nothing at the doors, so that it bends where the hood bends and nowhere else. It
     never falls: a dip in the trace would kink or starve it."""
-    line = _ascending(_bent_over([*(p for p in hood if p[0] < end - 0.2), (end, under)]))
+    line = _ascending(bent_over([*(p for p in hood if p[0] < end - 0.2), (end, under)]))
     level, out = nose_top - 0.06, []
     for s in np.linspace(0.04, end, 14):
         deep = 0.09 * (1 - s / end)                  # evenly, or the wing line turns where the hood does not
@@ -483,7 +472,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     glass = [] if lid else [(backlight[0][0] - 0.02, min(under, backlight[0][1] + 0.003))]
     lip = nose_top - (0.005 if choices.body == 'hatchback' else 0.02)        # a small hatch's hood runs straight to its nose
     # the trace's wobbles are not hollows in the hood, which runs into the foot of the glass just under it
-    top = _bent_over([(0.0, lip), *(p for p in hood if p[0] < foot_s - 0.05), (foot_s, windshield[0][1] - 0.01)])
+    top = bent_over([(0.0, lip), *(p for p in hood if p[0] < foot_s - 0.05), (foot_s, windshield[0][1] - 0.01)])
     crown = _ascending([*top, (foot_s + 0.15, under), (backlight[0][0] - 0.1, under), *glass, *behind,
                         (length, behind[-1][1] - 0.02)])
     # the crest of the fenders: the traced line ahead of the doors, then just under the belt to the tail
@@ -498,7 +487,7 @@ def derive(name: str, trace: dict, choices: Choices) -> Spec:
     # the fenders run under a boot lid's own line, so that the lid is crowned between them
     beside = [(s, min(z - LID_DROP, under)) for s, z in deck if backlight[0][0] + 0.1 < s < length - 0.15] if lid else []
     wing = ([(0.0, nose_top - 0.06), *traced] if over_hood else
-            _bent_over([(0.0, nose_top - 0.06), *[p for p in traced if p[0] > 0.0], (door_front, under)]))
+            bent_over([(0.0, nose_top - 0.06), *[p for p in traced if p[0] > 0.0], (door_front, under)]))
     crest = _ascending([*wing,
                         (backlight[0][0] - 0.2, under), *beside, (length, min(tail_top, under) - 0.045)])
     half_width = ((0.0, half - 0.055), (0.12, half - 0.015), (0.3 * length, half), (0.72 * length, half), (length - 0.3, half - 0.01),

@@ -160,10 +160,22 @@ apart, each with a test:
 grille and the lamps, as `(z, setback)` pairs, and `Bumper.reach` says how far
 the bar then stands past the end. Each end is closed by a level grid inside the
 end section, so the section must not cross itself: the shoulder is held 35 mm
-under the fender crest for the crest's lip. `Grille.recess` cuts a mouth in the
-nose for the grille. A hood scoop is a `Scoop`, lofted onto whatever hood it
-stands on (`vehicles.parts.hood_scoop`), and `vehicles.parts.arch_lip` rolls
-the edge of a wheel opening.
+under the fender crest for the crest's lip. The
+grid's rows on an end that is its own bumper are 5 mm within 60 mm of the top,
+where a raked end curves fastest.
+
+A car whose ends are its bumpers takes its rake from the traced outlines
+(`vehicles.modernise.end_profile`): a hollow in the outline is bridged and the
+corners between its points are rounded off. Its light bar and dark panels are
+thin plates laid on the body (`vehicles.blades`).
+
+A blade headlamp is an opening in the hood (`vehicles.blades.headlamp_opening`),
+bounded by the hood's own lines: the pressed crease on the inner side and the
+shut line on the outer (`vehicles.surface.hood_patch`). The skin inside is cut
+away into a recess, which holds the projectors, and closed by a cover flush with
+the metal, shaped from the same surface (`vehicles.modern.headlamp`). The
+cover's front is amber and is the turn signal. The body needs a pressed hood
+(`Body.hood_form`) for the lines to exist.
 
 ## 2d. Four doors, estates and trim
 

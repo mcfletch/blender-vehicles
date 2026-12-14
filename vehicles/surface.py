@@ -7,12 +7,33 @@ import numpy as np
 from vehicles.profile import at, smooth
 from vehicles.spec import Body
 
-__all__ = ['body_half_width', 'end_inset', 'face', 'fender_offset', 'hood_end', 'raked', 'section', 'stations', 'tumble']
+__all__ = ['body_half_width', 'cap_cuts', 'end_inset', 'face', 'fender_offset', 'hood_end', 'hood_patch',
+           'raked', 'section', 'stations', 'tumble']
 
 #: A crown this far under the fender crest, in metres, is level with it: the two are read from different tables.
 LEVEL = 1e-6
 #: The least the shoulder lies below the fender crest, in metres: the crest's lip is 22 mm deep.
 CREST_CLEAR = 0.035
+#: The cell of the grid closing an end of the loft, in metres.
+CAP_CELL = 0.02
+#: The rows of that grid within :data:`CAP_BAND` under its top, metres: a raked end curves fastest there, and a coarse row
+#: leaves the rim ragged once the surface is smoothed.
+CAP_FINE, CAP_BAND = 0.005, 0.06
+
+
+def cap_cuts(low: float, high: float, left: float, right: float, fine: bool = False) -> list[tuple[int, float, float]]:
+    """The cuts of the grid closing an end whose outline spans ``low`` to ``high`` and ``left`` to ``right``, in order: each
+    ``(axis, value, above)``, a plane at ``value`` across axis 0 (a column) or 2 (a row) through the faces reaching over
+    ``above``. With ``fine``, for a painted end that is its own bumper, rows are fine within :data:`CAP_BAND` of the top and
+    columns are halved there; the grille and bumpers of other ends cover that band."""
+    top = max(low + CAP_CELL, high - CAP_BAND) if fine else np.inf
+    rows = np.arange(low + CAP_CELL, high - 0.3 * CAP_CELL, CAP_CELL)
+    if fine:
+        rows = np.concatenate([rows[rows < top], np.arange(top, high - 0.3 * CAP_FINE, CAP_FINE)])
+    columns = np.arange(left + CAP_CELL, right - 0.3 * CAP_CELL, CAP_CELL)
+    halves = np.arange(left + 0.5 * CAP_CELL, right - 0.3 * CAP_CELL, CAP_CELL) if fine else []
+    return ([(0, float(x), -np.inf) for x in columns] + [(2, float(z), -np.inf) for z in rows]
+            + [(0, float(x), top) for x in halves])
 
 
 def end_inset(body: Body, s: float, radii: tuple[float, float]) -> float:
@@ -199,3 +220,18 @@ def _round_ends(body: Body, s: float, half: list, w: float, waist: float) -> lis
         return half
     top, floor = max(z for _x, z in half), min(z for _x, z in half)
     return [(x - across * min(x / w, 1.0) ** 4, z - over * (z - waist) / (top - waist if z > waist else waist - floor)) for x, z in half]
+
+
+def hood_patch(body: Body, front: float, inner_end: float, outer_end: float, cols: int, rows: int) -> np.ndarray:
+    """The part of the hood's right side between its pressed crease and its shut line, from ``front`` back to a slanting
+    rear edge that reaches ``inner_end`` on the crease and ``outer_end`` on the shut line: ``(cols, rows, 3)`` points
+    ``(x, s, z)``, columns from the crease outwards and rows from the front, the end shaped."""
+    grid = np.zeros((cols, rows, 3))
+    for i, across in enumerate(np.linspace(0.0, 1.0, cols)):
+        for j, s in enumerate(np.linspace(front, inner_end + (outer_end - inner_end) * across, rows)):
+            half, marks = section(body, float(s))
+            line = np.array(half[marks['lip_in']:marks['hood_crease'] + 1][::-1])
+            along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+            x, z = (np.interp(across * along[-1], along, line[:, k]) for k in (0, 1))
+            grid[i, j] = x, raked(body, float(s), float(z), float(x)), z
+    return grid

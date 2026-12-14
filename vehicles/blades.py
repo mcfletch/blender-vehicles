@@ -14,13 +14,31 @@ from vehicles.era import Style
 from vehicles.profile import at
 from vehicles.spec import Spec
 
-__all__ = ['Panel', 'bar_height', 'panels', 'slot_span']
+__all__ = ['Opening', 'Panel', 'bar_height', 'headlamp_opening', 'panels', 'slot_span']
 
 #: Columns across a strip.
 COLUMNS = 25
 #: How far the air slot and the valance stand off the body, metres: a coarser level's body, drawn centimetres from the finest,
 #: must not rise through them.
 PROUD = 0.024
+
+
+@dataclass(frozen=True)
+class Opening:
+    """A lamp let into the hood (:func:`vehicles.surface.hood_patch`): from ``front`` back to ``inner_end`` on the hood's
+    crease and ``outer_end`` on its shut line, metres from the nose, and ``depth`` deep."""
+
+    front: float
+    inner_end: float
+    outer_end: float
+    depth: float
+
+
+def headlamp_opening(spec: Spec, style: Style) -> Opening | None:
+    """The blade headlamps' openings, one each side of the hood, or None for a car with other lamps."""
+    if style.headlamps != 'blade' or spec.body.hood_form is None:
+        return None
+    return Opening(front=0.012, inner_end=0.17, outer_end=0.36, depth=0.035)
 
 
 @dataclass(frozen=True)
@@ -69,21 +87,6 @@ def slot_span(spec: Spec) -> tuple[float, float]:
     return foot, foot + 0.125
 
 
-def _headlamps(spec: Spec) -> list[Panel]:
-    half = _half_width(spec)
-    inner = at(spec.body.crown, 0.1) - 0.085
-    x0, x1 = 0.40 * half, 0.86 * half
-    centre = lambda t: inner + 0.04 * t
-    height = lambda t: (0.03 + 0.045 * t) * (1.0 - 0.7 * max(t - 0.85, 0.0) / 0.15)
-    made = [_strip('headlamp.right.housing', 'nose', 'dark', x0 - 0.012, x1 + 0.008, centre, lambda t: height(t) + 0.016, PROUD),
-            _strip('headlamp.right.lens', 'nose', 'lens_clear', x0, x1, centre, height, PROUD + 0.004, 'headlamp.right')]
-    share = 0.3             # the turn signal runs under the outer seven tenths of the lamp
-    under = lambda t: centre(share + (1 - share) * t) - 0.5 * height(share + (1 - share) * t) - 0.022
-    made.append(_strip('turn.front.right.lens', 'nose', 'lens_amber', x0 + share * (x1 - x0), x1, under, lambda t: 0.014, PROUD + 0.004,
-                       'turn.front.right'))
-    return made
-
-
 def _tail_bar(spec: Spec) -> list[Panel]:
     half, z = _half_width(spec), bar_height(spec)
     x1 = 0.86 * half
@@ -117,11 +120,9 @@ def _valance(spec: Spec) -> list[Panel]:
 
 
 def panels(spec: Spec, style: Style) -> list[Panel]:
-    """The strips a car of ``style`` wears: blade headlamps with a turn signal under each, a light bar across the tail, and on
+    """The strips a car of ``style`` wears: a light bar across the tail, and on
     ends that are the bumpers a low dark panel behind and, where there is no grille, an air slot ahead. Both sides."""
     right: list[Panel] = []
-    if style.headlamps == 'blade':
-        right += _headlamps(spec)
     if style.tail_lamps == 'bar':
         right += _tail_bar(spec)
     if spec.bumper.integral:

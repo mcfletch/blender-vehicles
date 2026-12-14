@@ -812,6 +812,7 @@ def measure(car, early: list[str]) -> dict:
         glazed = spec.cabin.backlight[0]                      # an estate's load space is cut close to its tail
         folded.append(sum(f.area for f in mesh.polygons
                           if abs(car.y(end) - f.center.y) < 0.12 and sign * f.normal.y < -0.6
+                          and mesh.materials[f.material_index].name != car.mat['housing'].name    # a lamp's recess has walls
                           and not (f.center.z > spec.cabin.foot_z - spec.cabin.skirt - 0.01
                                    and car.y(0.0) - f.center.y < glazed[0] + 0.01)))
     shell.to_mesh_clear()

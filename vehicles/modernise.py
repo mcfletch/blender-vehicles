@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from vehicles.blades import bar_height, slot_span
 from vehicles.era import SMOOTH, Style
-from vehicles.profile import Point
+from vehicles.profile import Point, bent_over, eased
 from vehicles.spec import Spec
 
 __all__ = ['end_profile', 'modernise']
@@ -26,12 +26,16 @@ RAKE = 0.1
 
 def end_profile(points: Sequence[Point], end_s: float) -> tuple[tuple[float, float], ...]:
     """``(z, setback)`` for :class:`~vehicles.spec.Body`'s rake from the traced outline ``points`` of the end at ``end_s``:
-    at each height, how far in from the end the outline stands, at most :data:`RAKE`."""
+    at each height, how far in from the end the outline stands, at most :data:`RAKE`.
+
+    A painted end curves one way: a hollow in the traced outline is bridged, and the corners between its points are
+    rounded off."""
     found: dict[float, float] = {}
     for s, z in points:
         height, back = round(z, 2), abs(end_s - s)
         found[height] = min(back, found.get(height, back))
-    return tuple((z, min(back, RAKE)) for z, back in sorted(found.items()))
+    outline = sorted((z, -min(back, RAKE)) for z, back in found.items())
+    return tuple((z, -back) for z, back in eased(bent_over(outline)))
 
 
 def modernise(spec: Spec, style: Style, year: int) -> Spec:
