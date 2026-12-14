@@ -17,7 +17,7 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from vehicles.levels import rings
+from vehicles.levels import folded_over, rings
 
 __all__ = ['STEPS', 'Surface', 'reduced', 'shade_like', 'thinned', 'within']
 
@@ -83,7 +83,7 @@ def _under(full: Surface, points: list[Vector], proud: float) -> bool:
 
 def within(full: Surface, coarse: Surface, tolerance: float, proud: float | None = None) -> bool:
     """Whether ``coarse`` and ``full`` are each within ``tolerance`` of the other, with no more of ``coarse`` folded back
-    than a square of the tolerance's side, which a sliver a cut left is well under. With ``proud``, ``coarse`` also stands no more
+    than the slivers a cut leaves (:func:`vehicles.levels.folded_over`). With ``proud``, ``coarse`` also stands no more
     than that outside ``full``, so that a panel does not rise through what lies on it."""
     if not coarse.triangles:
         return False
@@ -94,13 +94,13 @@ def within(full: Surface, coarse: Surface, tolerance: float, proud: float | None
     if proud is not None and not _under(full, over, proud):
         return False
     least = math.cos(math.radians(FOLD))
-    folded = 0.0
+    folded = []
     for (a, b, c), normal in zip(coarse.triangles, coarse.normals):
         a, b, c = coarse.points[a], coarse.points[b], coarse.points[c]
         if normal.length_squared and not any(full.normals[i].dot(normal) >= least
                                              for _p, _n, i, _d in full.tree.find_nearest_range((a + b + c) / 3, tolerance)):
-            folded += (b - a).cross(c - a).length / 2
-    return folded <= tolerance ** 2
+            folded.append((b - a).cross(c - a).length / 2)
+    return not folded_over(folded, tolerance)
 
 
 def thinned(mesh: bpy.types.Mesh, built: int, keep: int, tolerance: float) -> bpy.types.Mesh:

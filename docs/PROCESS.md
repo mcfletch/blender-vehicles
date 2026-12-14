@@ -170,7 +170,7 @@ corners between its points are rounded off. Its light bar and dark panels are
 thin plates laid on the body (`vehicles.blades`).
 
 A blade headlamp is an opening in the hood (`vehicles.blades.headlamp_opening`),
-bounded by the hood's own lines: the pressed crease on the inner side and the
+bounded by the hood's own lines: the foot of the pressed crease on the inner side and the
 shut line on the outer (`vehicles.surface.hood_patch`). The skin inside is cut
 away into a recess, which holds the projectors, and closed by a cover flush with
 the metal, shaped from the same surface (`vehicles.modern.headlamp`). The

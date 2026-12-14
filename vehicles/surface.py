@@ -7,11 +7,14 @@ import numpy as np
 from vehicles.profile import at, smooth
 from vehicles.spec import Body
 
-__all__ = ['body_half_width', 'cap_cuts', 'end_inset', 'face', 'fender_offset', 'hood_end', 'hood_patch',
+__all__ = ['PAINT_LIP', 'body_half_width', 'cap_cuts', 'end_inset', 'face', 'fender_offset', 'hood_end', 'hood_patch',
            'raked', 'section', 'stations', 'tumble']
 
 #: A crown this far under the fender crest, in metres, is level with it: the two are read from different tables.
 LEVEL = 1e-6
+#: The paint left between an opening in the hood and the foot of its crease, metres: a cut along the crease's own edge
+#: leaves slivers.
+PAINT_LIP = 0.006
 #: The least the shoulder lies below the fender crest, in metres: the crest's lip is 22 mm deep.
 CREST_CLEAR = 0.035
 #: The cell of the grid closing an end of the loft, in metres.
@@ -223,15 +226,16 @@ def _round_ends(body: Body, s: float, half: list, w: float, waist: float) -> lis
 
 
 def hood_patch(body: Body, front: float, inner_end: float, outer_end: float, cols: int, rows: int) -> np.ndarray:
-    """The part of the hood's right side between its pressed crease and its shut line, from ``front`` back to a slanting
-    rear edge that reaches ``inner_end`` on the crease and ``outer_end`` on the shut line: ``(cols, rows, 3)`` points
-    ``(x, s, z)``, columns from the crease outwards and rows from the front, the end shaped."""
+    """The part of the hood's right side between the foot of its pressed crease and its shut line, from ``front`` back to a
+    slanting rear edge that reaches ``inner_end`` at the crease and ``outer_end`` on the shut line: ``(cols, rows, 3)``
+    points ``(x, s, z)``, columns from the crease outwards and rows from the front, the end shaped."""
     grid = np.zeros((cols, rows, 3))
     for i, across in enumerate(np.linspace(0.0, 1.0, cols)):
         for j, s in enumerate(np.linspace(front, inner_end + (outer_end - inner_end) * across, rows)):
             half, marks = section(body, float(s))
-            line = np.array(half[marks['lip_in']:marks['hood_crease'] + 1][::-1])
+            line = np.array(half[marks['lip_in']:marks['hood_step'] + 1][::-1])
             along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
-            x, z = (np.interp(across * along[-1], along, line[:, k]) for k in (0, 1))
+            reach = PAINT_LIP + across * (along[-1] - PAINT_LIP)
+            x, z = (np.interp(reach, along, line[:, k]) for k in (0, 1))
             grid[i, j] = x, raked(body, float(s), float(z), float(x)), z
     return grid

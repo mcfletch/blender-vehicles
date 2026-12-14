@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from vehicles.levels import BUDGETS, TRIM, closeness, drawn, faults, held, likeness, proud, rings, scheduled, segments
+from vehicles.levels import BUDGETS, TRIM, closeness, drawn, faults, folded_over, held, likeness, proud, rings, scheduled, segments
 
 COVERAGE = (0.25, 0.08, 0.025, 0.0)
 SOUND = {'body': [200_000, 40_000, 9_000, 4_000], 'door.left': [20_000, 4_000, 1_000, 400],
@@ -68,6 +68,14 @@ def test_a_small_or_unpainted_part_may_move_either_way() -> None:
 
 def _found(differs: float, patch: float, recoloured: float = 0.1) -> dict[str, float]:
     return {'differs': differs, 'patch': patch, 'recoloured': recoloured}
+
+
+def test_a_few_slivers_folded_back_are_let_by_and_more_than_that_is_not() -> None:
+    square = 0.0025 ** 2
+    assert not folded_over([], 0.0025)
+    assert not folded_over([1.2 * square, 1.2 * square], 0.0025)     # what two cuts leave at a corner
+    assert folded_over([4.1 * square], 0.0025)
+    assert folded_over([0.9 * square] * 5, 0.0025)
 
 
 def test_levels_that_look_like_the_full_car_pass() -> None:

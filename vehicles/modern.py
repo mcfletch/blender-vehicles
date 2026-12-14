@@ -81,7 +81,7 @@ def headlamp(car: Build, tree: BVHTree, opening: Opening, side: int) -> bpy.type
         _sheet(car, car.name(*part.split('.')), [column[rows] for column in grid[columns]], lift, material)
 
     floor = 0.006 - opening.depth
-    plate('headlamp.%s.housing' % label, slice(None), slice(None), floor, car.mat['housing'])
+    plate('headlamp.%s.housing' % label, slice(None, None, 2), slice(None, None, 3), floor, car.mat['housing'])    # dark: coarser
     plate('headlamp.%s.strip' % label, slice(1, 3), slice(6, -2), floor + 0.012, car.mat['chrome'])
     for k, (column, row) in enumerate(((5, 14), (9, 17))):
         point, normal = grid[column][row]

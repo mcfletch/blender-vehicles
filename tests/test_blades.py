@@ -1,6 +1,8 @@
 """The slim lamps and dark panels of a smooth car."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
@@ -9,7 +11,7 @@ from vehicles.blades import headlamp_opening, panels
 from vehicles.derive import lamps
 from vehicles.era import style
 from vehicles.inventory import LIGHTS
-from vehicles.surface import hood_patch, raked, section
+from vehicles.surface import PAINT_LIP, hood_patch, raked, section
 
 
 def _made():
@@ -79,10 +81,15 @@ def test_a_headlamp_is_an_opening_bounded_by_the_hood_s_own_lines() -> None:
     lamp = headlamp_opening(spec, style(choices))
     grid = hood_patch(spec.body, lamp.front, lamp.inner_end, lamp.outer_end, cols=9, rows=13)
     assert grid.shape == (9, 13, 3)
-    for column, key in ((grid[0], 'hood_crease'), (grid[-1], 'lip_in')):    # its sides lie along the two lines
-        for x, s, z in column:
-            half, marks = section(spec.body, _station(spec.body, x, s, z, key))
-            assert (x, z) == pytest.approx(half[marks[key]], abs=2e-3)
+    for x, s, z in grid[-1]:                              # its outer side lies along the shut line,
+        half, marks = section(spec.body, _station(spec.body, x, s, z, 'lip_in'))
+        assert (x, z) == pytest.approx(half[marks['lip_in']], abs=2e-3)
+    for x, s, z in grid[0]:                               # and its inner a lip of paint outside the foot of the crease
+        half, marks = section(spec.body, _station(spec.body, x, s, z, 'hood_step'))
+        assert math.dist((x, z), half[marks['hood_step']]) == pytest.approx(PAINT_LIP, abs=2e-3)
+    for x, s, z in grid.reshape(-1, 3):                   # none of it runs up over the crease's step
+        half, marks = section(spec.body, _station(spec.body, x, s, z, 'hood_step'))
+        assert x >= half[marks['hood_step']][0] - 2e-3
     assert (grid[:, :, 0] > 0).all()                       # the right-hand lamp
     assert grid[-1, -1, 1] > grid[0, -1, 1] + 0.1          # swept back further on its outer side
     assert lamp.depth >= 0.02

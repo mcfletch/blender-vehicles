@@ -25,8 +25,8 @@ PROUD = 0.024
 
 @dataclass(frozen=True)
 class Opening:
-    """A lamp let into the hood (:func:`vehicles.surface.hood_patch`): from ``front`` back to ``inner_end`` on the hood's
-    crease and ``outer_end`` on its shut line, metres from the nose, and ``depth`` deep."""
+    """A lamp let into the hood (:func:`vehicles.surface.hood_patch`): from ``front`` back to ``inner_end`` at the foot of the
+    hood's crease and ``outer_end`` on its shut line, metres from the nose, and ``depth`` deep."""
 
     front: float
     inner_end: float

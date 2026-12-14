@@ -9,7 +9,7 @@ import math
 from collections.abc import Sequence
 
 __all__ = ['BUDGETS', 'DEPARTS', 'DISTANCES', 'GROUP_LEVELS', 'GROUP_TOLERANCE', 'PATCH', 'TRIM', 'closeness', 'drawn', 'drawn_at',
-           'faults', 'held', 'likeness', 'pixel', 'proud', 'scheduled', 'rings', 'segments']
+           'faults', 'folded_over', 'held', 'likeness', 'pixel', 'proud', 'scheduled', 'rings', 'segments']
 
 #: How many times a level's tolerance each kind of group is held to, 1 where not named: a wheel's outline is a circle against
 #: the road and shows its corners before a panel does, and the cabin is seen only through the glass.
@@ -27,6 +27,9 @@ CLOSEST = 0.002
 #: comes outside it by no more than this share of the tolerance, so that it does not rise through them.
 BROAD = 1.0
 PROUD = 0.25
+
+#: The most a reduction may have folded back in all, in squares of its tolerance's side.
+FOLDS = 4
 
 #: How many levels each kind of group has (None: one at every distance), and the coverage below which it is not drawn
 #: (None: always drawn). The cabin and what is in it are not drawn at the furthest distance.
@@ -108,6 +111,12 @@ def rings(profile: Sequence[Sequence[float]], bands: Sequence[object], tolerance
 def proud(tolerance: float, size: float, painted: bool) -> float | None:
     """How far outside itself a part held to ``tolerance`` may come, where that is limited: for painted skin."""
     return max(tolerance * PROUD, CLOSEST) if painted and size >= BROAD else None
+
+
+def folded_over(areas: Sequence[float], tolerance: float) -> bool:
+    """Whether the faces a reduction folded back, of these ``areas`` in square metres, are more than the slivers a cut leaves:
+    more than :data:`FOLDS` squares of the tolerance's side between them."""
+    return sum(areas) > FOLDS * tolerance ** 2
 
 
 def pixel(radius: float, coverage: float) -> float:
